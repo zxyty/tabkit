@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { V, mat, std, box, cyl, bar, rod, bentWire, roundRect, slab, canvasTexture, decal } from './common.ts';
 
-export type Live = { attrs: Record<string, any>; on?: boolean; /** 电路通着电没有（不传当作通着） */ powered?: boolean; phase: number; /** RGB 灯三个通道的亮度 0–1，和已经烧坏的通道 */ glow?: { r: number; g: number; b: number }; dead?: string[] };
+export type Live = { attrs: Record<string, any>; on?: boolean; /** 电路通着电没有（不传当作通着） */ powered?: boolean; phase: number; /** RGB 灯三个通道的亮度 0–1，和已经烧坏的通道 */ glow?: { r: number; g: number; b: number }; dead?: string[]; /** 电机的转速（弧度每秒，带方向） */ speed?: number };
 export type Built = { group: THREE.Group; pickable: THREE.Object3D[]; update?: (live: Live) => void };
 const center = (pins: THREE.Vector3[]) => pins.reduce((a, b) => a.add(b.clone()), V(0, 0, 0)).multiplyScalar(1 / pins.length);
 const flatPin = (group: THREE.Group, q: THREE.Vector3, fromY: number, w = 0.6, t = 0.3) => group.add(bar(V(q.x, fromY, q.z), V(q.x, q.y - 3, q.z), w, t));
@@ -148,6 +148,49 @@ export function buildPir(pins: THREE.Vector3[], def: any): Built {
   return { group, pickable: [board, ...lens.children] };
 }
 
+/** 铝电解电容：铝壳外面套一层深色的塑料皮，负极那一侧印着一条浅色带子和「−」；顶上的铝面压着十字形的防爆纹；底下是黑色橡胶塞 */
+export function buildEcap(pins: THREE.Vector3[], def: any, attrs: Record<string, any> = {}): Built {
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, v = def.variants.value[attrs.value ?? def.variants.default.value], r = v.dia / 2, h = v.h, y0 = top + 1.6;
+  const neg = pins[1].x >= pins[0].x ? 1 : -1;
+  const skin = canvasTexture(1024, 256, (g, W, H) => {
+    g.fillStyle = '#1b2a4d'; g.fillRect(0, 0, W, H); g.fillStyle = '#c9ced8'; g.fillRect(W * 0.43, 0, W * 0.14, H);                       // 负极这一侧的浅色带
+    g.fillStyle = '#1b2a4d'; for (let k = 0; k < 4; k++) g.fillRect(W * 0.5 - 16, H * (0.14 + k * 0.22), 32, 9);                           // 带子上一串「−」
+    g.fillStyle = '#e8ecf3'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const u of [0.25, 0.75]) { g.font = 'bold 62px ui-sans-serif, system-ui, sans-serif'; g.fillText(v.mark, W * u, H * 0.4); g.font = '40px ui-sans-serif, system-ui, sans-serif'; g.fillText(`${def.ratings.v_max.value}V  105°C`, W * u, H * 0.72); }
+  });
+  const sleeve = new THREE.MeshStandardMaterial({ map: skin, roughness: 0.38 }), alu = new THREE.MeshStandardMaterial({ color: '#c9ccd2', metalness: 0.9, roughness: 0.35 });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h - 0.9, 48, 1, true), sleeve); body.position.set(c.x, y0 + (h - 0.9) / 2 + 0.3, c.z); body.rotation.y = neg > 0 ? -Math.PI / 2 : Math.PI / 2;
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(r - 0.28, 0.3, 10, 48), std('#1b2a4d', 0.38)); lip.rotation.x = Math.PI / 2; lip.position.set(c.x, y0 + h - 0.62, c.z);       // 塑料皮在顶上卷进去的那一圈
+  const groove = new THREE.Mesh(new THREE.TorusGeometry(r - 0.02, 0.22, 8, 48), std('#162241', 0.45)); groove.rotation.x = Math.PI / 2; groove.position.set(c.x, y0 + 1.3, c.z); groove.scale.z = 0.5;   // 靠下的一道滚槽
+  group.add(body, lip, groove, cyl(r - 0.3, 0.3, alu, c.x, y0 + h - 0.5, c.z, 40), cyl(r - 0.25, 0.9, std('#141416', 0.8), c.x, y0 + 0.2, c.z, 40));
+  for (const a of [0, Math.PI / 2]) { const cut = box((r - 0.7) * 2, 0.05, 0.16, std('#8f939b', 0.5, 0.6), c.x, y0 + h - 0.33, c.z); cut.rotation.y = a + Math.PI / 4; group.add(cut); }
+  const s = Math.min(r - 0.9, v.pitch / 2);
+  for (const [q, k] of [[pins[0], -neg], [pins[1], neg]] as const) { const ax = c.x + k * s; group.add(Math.abs(ax - q.x) < 0.1 ? rod(V(ax, y0, c.z), V(q.x, top - 3, q.z), 0.25) : bentWire([V(ax, y0, c.z), V(ax, y0 - 0.5, c.z), V(q.x, top + 0.5, q.z), V(q.x, top - 3, q.z)], 0.25, 0.5)); }
+  return { group, pickable: [body] };
+}
+/** 130 小马达：两侧削平的铁壳，后面是白色塑料端盖和两片接线铜片，前面伸出一根 2mm 的轴，轴上套了一个三叶小风扇（为了看得出它在转）。躺在引脚后面，轴朝前 */
+export function buildMotor(pins: THREE.Vector3[], def: any): Built {
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [mw, mh, ml] = def.mechanical.can, yc = top + mh / 2 + 0.3, z1 = c.z - 4.5, z0 = z1 - ml;
+  const steel = new THREE.MeshStandardMaterial({ color: '#b9bdc6', metalness: 0.92, roughness: 0.3 });
+  const sh = new THREE.Shape(), R = mw / 2, a = Math.acos((mh / 2) / R); sh.absarc(0, 0, R, -Math.PI / 2 + a, Math.PI / 2 - a, false); sh.absarc(0, 0, R, Math.PI / 2 + a, Math.PI * 1.5 - a, false); sh.closePath();   // 圆柱上下各削掉一片
+  const can = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: ml - 1, bevelEnabled: true, bevelThickness: 0.5, bevelSize: 0.5, bevelOffset: -0.5, bevelSegments: 2, curveSegments: 32 }), steel); can.position.set(c.x, yc, z0 + 0.5);
+  const cap = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 3.2, bevelEnabled: false, curveSegments: 32 }), std('#e9e7df', 0.5)); cap.scale.set(0.97, 0.97, 1); cap.position.set(c.x, yc, z0 - 3.0);
+  const nose = cyl(3.1, 1.6, steel, c.x, yc, z1 + 0.5, 28); nose.rotation.x = Math.PI / 2;
+  for (const s of [-1, 1]) group.add(box(4.2, 2.2, 0.5, steel, c.x + s * R * 0.42, yc + mh / 2 - 0.05, z0 + ml * 0.5).rotateX(Math.PI / 2), box(0.4, 3.2, 2.4, mat.gold, c.x + s * 5.2, yc, z0 - 4.2));     // 壳上的散热窗、端盖上的接线铜片
+  group.add(can, cap, nose);
+  const rotor = new THREE.Group(); rotor.position.set(c.x, yc, z1 + 1.2);
+  const shaft = cyl(1.0, 9, mat.steel, 0, 0, 3.2, 16); shaft.rotation.x = Math.PI / 2; rotor.add(shaft);
+  const hub = cyl(2.6, 3.2, std('#f2b632', 0.45), 0, 0, 6.6, 24); hub.rotation.x = Math.PI / 2; rotor.add(hub);
+  const blade = new THREE.Shape(); blade.moveTo(2.2, -1.5); blade.quadraticCurveTo(8.5, -3.6, 12.5, -1.0); blade.quadraticCurveTo(13.2, 1.4, 11.2, 2.8); blade.quadraticCurveTo(6.5, 2.2, 2.2, 1.5); blade.closePath();
+  for (let k = 0; k < 3; k++) { const arm = new THREE.Group(); arm.rotation.z = (k / 3) * Math.PI * 2; const bl = new THREE.Mesh(new THREE.ExtrudeGeometry(blade, { depth: 0.6, bevelEnabled: false, curveSegments: 10 }), std('#f2b632', 0.45)); bl.rotation.x = -0.45; bl.position.z = 6.3; bl.scale.set(0.56, 0.62, 1); arm.add(bl); rotor.add(arm); }
+  group.add(rotor);
+  for (const [q, col, sx] of [[pins[0], '#d92b2b', -1], [pins[1], '#151517', 1]] as const) { const from = V(c.x + sx * 5.2, yc - 1.2, z0 - 4.6), curve = new THREE.CatmullRomCurve3([from, V(from.x + sx * 7, top + 2.5, from.z + 2), V(c.x + sx * (R + 5), top + 3.2, c.z - 6), V(q.x + sx * 2.5, top + 6, q.z - 1.5), V(q.x, top + 3.4, q.z)], false, 'catmullrom', 0.5);
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.6, 10), std(col, 0.46)), rod(V(q.x, top + 3.5, q.z), V(q.x, top - 3, q.z), 0.3, mat.solder)); }
+  let angle = 0, last = 0;
+  // 真的每秒转两百圈，画出来只是一团影子；这里按比例放慢到看得清方向和快慢
+  return { group, pickable: [can, cap], update: ({ speed, phase }) => { const dt = Math.max(0, Math.min(0.1, phase - last)); last = phase; angle += dt * Math.sign(speed ?? 0) * Math.min(34, Math.abs(speed ?? 0) / 36); rotor.rotation.z = -angle; } };
+}
+
 /** 共阴 RGB 灯：5mm 的雾面透镜里并排三颗芯片（红、绿、蓝），四只脚，最长的那只是公共负极。三个通道的光在雾面透镜里混成一种颜色 */
 export function buildRgb(pins: THREE.Vector3[], def: any): Built {
   const group = new THREE.Group(), c = center(pins), top = pins[0].y, y0 = top + 4.0;
@@ -166,4 +209,4 @@ export function buildRgb(pins: THREE.Vector3[], def: any): Built {
   } };
 }
 
-export const SHAPES: Record<string, (pins: THREE.Vector3[], def: any) => Built> = { rgb: buildRgb, trimpot: buildTrimpot, ldr: buildLdr, ntc: buildNtc, buzzer: buildBuzzer, slide: buildSlide, pir: buildPir };
+export const SHAPES: Record<string, (pins: THREE.Vector3[], def: any, attrs?: Record<string, any>) => Built> = { rgb: buildRgb, ecap: buildEcap, motor: buildMotor, trimpot: buildTrimpot, ldr: buildLdr, ntc: buildNtc, buzzer: buildBuzzer, slide: buildSlide, pir: buildPir };

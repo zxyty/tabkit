@@ -1,0 +1,87 @@
+{
+  "$schema": "../../packages/parts-sdk/schema/part.schema.json",
+  "id": "cap-ceramic",
+  "name": {
+    "zh-CN": "瓷片电容"
+  },
+  "short": {
+    "zh-CN": "瓷片电容"
+  },
+  "category": "passive",
+  "shape": "template",
+  "variants": {
+    "value": {
+      "100n": {
+        "farads": 1e-7,
+        "label": "100nF（104）"
+      },
+      "1u": {
+        "farads": 0.000001,
+        "label": "1µF（105）"
+      }
+    },
+    "default": {
+      "value": "100n"
+    },
+    "labels": {
+      "value": "容量"
+    }
+  },
+  "pins": [
+    {
+      "id": "1",
+      "name": {
+        "zh-CN": "一端（不分正负）"
+      },
+      "col": 0
+    },
+    {
+      "id": "2",
+      "name": {
+        "zh-CN": "另一端"
+      },
+      "col": 1
+    }
+  ],
+  "model": {
+    "kind": "capacitor",
+    "a": "1",
+    "b": "2",
+    "params": {
+      "farads": "$value.farads"
+    }
+  },
+  "ratings": {
+    "v_max": {
+      "value": 50,
+      "unit": "V",
+      "note": {
+        "zh-CN": "耐压"
+      }
+    }
+  },
+  "docs": {
+    "zh-CN": "容量很小的电容，不分正负极。壳上印的三位数是容量：104 就是 10 后面跟 4 个零皮法，也就是 100nF。最常见的用法是紧挨着芯片的电源脚和地之间放一颗，吸掉电源上又快又小的抖动。"
+  },
+  "limits": {
+    "zh-CN": "通用规格，不对应某一个型号。仿真每一毫秒算一步：这么小的电容充放电通常比 1 毫秒快得多，所以它在这里几乎看不出作用（接上和不接，读数差不多）；它在真电路里滤掉的高频干扰，这里本来也没有模拟。外形画的都是 104 的样子。"
+  },
+  "visual": {
+    "shapes": [],
+    "template": {
+      "type": "disc",
+      "r": 2.3,
+      "t": 1.5,
+      "color": "#c98a3a",
+      "face": "plain",
+      "stand": "edge"
+    }
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "瓷片电容 104 50V 直插"
+    },
+    "price_cny": 0.05
+  },
+  "license": "Apache-2.0"
+}

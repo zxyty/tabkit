@@ -12,7 +12,7 @@ import { WifiAp } from '../../devices/src/wifi-ap.ts';
 
 export type SimEvent =
   | { t: number; kind: 'pin'; id: string; mode: 'out' | 'in'; level: 0 | 1; pull?: 'up' | 'down' | null; pwm?: { duty: number; freq: number } }
-  | { t: number; kind: 'reading'; i: Record<string, number>; v: Record<string, number> }
+  | { t: number; kind: 'reading'; i: Record<string, number>; v: Record<string, number>; /** 电机这一刻的转速（弧度每秒） */ w?: Record<string, number> }
   | { t: number; kind: 'damage'; id: string; becomes: string; text: string; value: number; limit: number; over: string }
   | { t: number; kind: 'press'; id: string; pressed: boolean }
   | { t: number; kind: 'input'; id: string; level: 0 | 1; floating: boolean; volts: number }
@@ -63,7 +63,7 @@ export class Sim {
   events: SimEvent[] = [];
   /** 板子启动花了多少仿真时间（不算在情景时间里） */
   bootSeconds = 0;
-  private lastReading = '';
+  private lastReading = ''; private spinning: Record<string, boolean> = {};
   private floating: Set<string> | null = null;
   private serialLine = ''; private serialErr = false;
   private seed = 0x9e3779b9;
@@ -270,10 +270,12 @@ export class Sim {
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
     this.watchLoads(s); this.watchRelays(s);
+    // 电机转没转（转速超过每秒 20 弧度，约每分钟 190 转，才算转起来）
+    const w = this.circuit.omega; for (const [id, v] of Object.entries(w)) { const on = Math.abs(v) > 20; if (on !== !!this.spinning[id]) { this.spinning[id] = on; this.events.push({ t: this.t, kind: 'state', id, on }); } }
     // 电流或者节点电压变了都记一条：电位器、传感器分压这类，调节时总电流不变，只有电压在变。悬空节点的电压没有意义，不算
     this.floating ??= this.circuit.floatingNodes();
-    const key = Object.values(s.i).map((x) => x.toFixed(5)).join(',') + '|' + Object.entries(s.v).map(([n, x]) => (this.floating!.has(n) ? '' : x.toFixed(2))).join(',');
-    if (key !== this.lastReading) { this.lastReading = key; this.events.push({ t: this.t, kind: 'reading', i: { ...s.i }, v: { ...s.v } }); }
+    const hasW = Object.keys(w).length > 0, key = Object.values(s.i).map((x) => x.toFixed(5)).join(',') + '|' + Object.entries(s.v).map(([n, x]) => (this.floating!.has(n) ? '' : x.toFixed(2))).join(',') + (hasW ? '|' + Object.values(w).map((x) => Math.round(x / 10)).join(',') : '');
+    if (key !== this.lastReading) { this.lastReading = key; this.events.push({ t: this.t, kind: 'reading', i: { ...s.i }, v: { ...s.v }, ...(hasW ? { w: { ...w } } : {}) }); }
     const broke = this.circuit.step(this.dt);
     this.t += this.dt;
     for (const e of broke) { this.floating = null; this.events.push({ t: e.t, kind: 'damage', id: e.id, becomes: e.becomes, text: e.text, value: e.value, limit: e.limit, over: e.rule.over }); }

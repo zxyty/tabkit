@@ -222,7 +222,7 @@ function momentAt(t: number): Moment & { reading: any; damaged: any[] } {
     else if (e.kind === 'wifi') { m.wifi.push(e); if (e.t > t - 0.3) m.air = true; }
   }
   m.reading = atT(run.events.filter((e) => e.kind === 'reading') as any[], t);
-  if (m.reading) Object.assign(m.amps, m.reading.i, wireAmps(m.reading.i));
+  if (m.reading) Object.assign(m.amps, m.reading.i, wireAmps(m.reading.i)); (m as any).speed = m.reading?.w ?? {};
   return m;
 }
 let lastFrame = performance.now();
@@ -383,6 +383,22 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
   else if (selected?.part) {
     const p = diagram.parts.find((x) => x.id === selected!.part)!, def = defs[p.type], c: any = net.comps.find((x) => x.id === p.id);
     if (c?.kind === 'diode') { const st = m.state[p.id]; rows.push(['状态', st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : (m.light[p.id] ?? 0) > 0.05 ? '亮着' : '灭着', st ? 'bad' : '']); rows.push(['两端电压', fmt(r.v[c.a] - r.v[c.k], 'V')]); rows.push(['电流', fmt(r.i[p.id], 'A'), r.i[p.id] > def.ratings.if_max.value ? 'bad' : '']); }
+    else if (def.model?.kind === 'capacitor') {
+      const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0, v = vAt(def.model.a) - vAt(def.model.b), i = r.i[p.id] ?? 0, st = m.state[p.id], F = +attrsOf(def, p).value ? def.variants.value[attrsOf(def, p).value].farads : 0;
+      rows.push(['状态', st === 'short' ? '坏了（内部短路）' : Math.abs(i) < 2e-5 ? (Math.abs(v) < 0.05 ? '空的' : '稳住了，不再充放') : i > 0 ? '正在充电' : '正在放电', st ? 'bad' : '']);
+      rows.push(['两端电压', fmt(v, 'V'), def.ratings?.vr_max && v < -def.ratings.vr_max.value ? 'bad' : '']); rows.push([i >= 0 ? '流进来的电流' : '流出去的电流', fmt(Math.abs(i), 'A')]);
+      if (def.ratings?.vr_max && v < -0.3) rows.push(['提醒', '接反了：电解电容的负极（有白条的那边）要接在电压低的一侧', 'bad']);
+    }
+    else if (def.model?.kind === 'npn') {
+      const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0, mm = def.model, ic = r.i[p.id] ?? 0, ib = r.i[p.id + '#b'] ?? 0, vce = vAt(mm.c) - vAt(mm.e), vbe = vAt(mm.b) - vAt(mm.e), st = m.state[p.id];
+      rows.push(['状态', st ? '烧坏了' : ib < 1e-6 ? '截止：基极没有电流，集电极不通' : vce < 0.3 ? '饱和：完全导通，像一个合上的开关' : '放大：集电极电流是基极电流的 ' + Math.round(ic / ib) + ' 倍', st ? 'bad' : '']);
+      rows.push(['基极电流', fmt(ib, 'A')]); rows.push(['集电极电流', fmt(ic, 'A'), ic > def.ratings.i_max.value ? 'bad' : '']); rows.push(['基极到发射极的电压', fmt(vbe, 'V')]); rows.push(['集电极到发射极的电压', fmt(vce, 'V')]); rows.push(['它自己发热', fmt(Math.abs(ic * vce), 'W'), Math.abs(ic * vce) > def.ratings.p_max.value ? 'bad' : '']);
+    }
+    else if (def.model?.kind === 'motor') {
+      const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0, v = vAt(def.model.a) - vAt(def.model.b), i = r.i[p.id] ?? 0, w = (m as any).speed?.[p.id] ?? 0, rpm = w * 60 / (2 * Math.PI);
+      rows.push(['状态', Math.abs(w) > 20 ? (w > 0 ? '在转' : '在反着转') : Math.abs(i) > 0.05 ? '堵着没转起来（电流很大）' : '没转', Math.abs(w) <= 20 && Math.abs(i) > 0.05 ? 'bad' : '']);
+      rows.push(['转速', `每分钟 ${Math.round(Math.abs(rpm) / 10) * 10} 转`]); rows.push(['两端电压', fmt(v, 'V')]); rows.push(['电流', fmt(Math.abs(i), 'A')]); rows.push(['反电动势', fmt(Math.abs(def.model.params.kv * w), 'V')]);
+    }
     else if (def.model?.kind === 'rgb') {
       const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0;
       for (const ch of def.model.channels) { const id = `${p.id}#${ch.id}`, st = m.state[id], i = r.i[id] ?? 0; rows.push([ch.label.replace('芯片', ''), st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : (m.light[id] ?? 0) > 0.05 ? `亮着，${fmt(i, 'A')}` : '灭着', st || i > def.ratings.if_max.value ? 'bad' : '']); }
@@ -736,6 +752,14 @@ function drawSignals(svg: SVGSVGElement, W: number, H: number) {
   { const byPart = new Map<string, Array<[number, number]>>();
     for (const e of r.events as any[]) if (e.kind === 'state') { const q = byPart.get(e.id) ?? []; q.push([e.t, e.on ? 1 : 0]); byPart.set(e.id, q); }
     for (const [id, pts] of byPart) { const d = defs[diagram.parts.find((p) => p.id === id)?.type ?? '']; lanes.push({ label: `${id} ${T(d?.model?.active?.says) ?? '动作'}`, color: '#ffd27a', pts }); }
+    // 电容上的电压、电机的转速：连续变化的量，按这次通电里的最大值画成 0–1
+    const curves = new Map<string, { pts: Array<[number, number]>; max: number; unit: string }>();
+    for (const e of r.events as any[]) if (e.kind === 'reading') {
+      for (const q of diagram.parts) { const d = defs[q.type], k = d?.model?.kind;
+        if (k === 'capacitor') { const v = (e.v[net.netOf(`${q.id}:${d.model.a}`)] ?? 0) - (e.v[net.netOf(`${q.id}:${d.model.b}`)] ?? 0), c = curves.get(`${q.id} 电压`) ?? { pts: [], max: 0.1, unit: 'V' }; c.pts.push([e.t, v]); c.max = Math.max(c.max, Math.abs(v)); curves.set(`${q.id} 电压`, c); }
+        else if (k === 'motor' && e.w) { const v = Math.abs(e.w[q.id] ?? 0) * 60 / (2 * Math.PI), c = curves.get(`${q.id} 转速`) ?? { pts: [], max: 100, unit: '转/分' }; c.pts.push([e.t, v]); c.max = Math.max(c.max, v); curves.set(`${q.id} 转速`, c); } }
+    }
+    for (const [label, c] of curves) lanes.push({ label, color: '#ff9f6b', pts: c.pts.map(([t, v]) => [t, Math.abs(v) / c.max] as [number, number]), note: `最高 ${c.unit === 'V' ? fmt(c.max, 'V') : Math.round(c.max / 10) * 10 + ' ' + c.unit}` });
     const changed = new Map<string, Array<[number, number]>>();
     for (const e of r.events as any[]) if (e.kind === 'attr') { const p = diagram.parts.find((q) => q.id === e.id), d = defs[p?.type ?? ''], c = (d?.controls ?? []).find((q: any) => q.attr === e.attr); if (!p || !c) continue;
       const norm = (v: any) => (c.kind === 'choice' ? c.options.findIndex((o: any) => String(o[0]) === String(v)) / Math.max(1, c.options.length - 1) : (+v - c.min) / (c.max - c.min)), key = `${e.id} ${c.label}`;

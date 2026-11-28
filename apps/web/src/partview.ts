@@ -66,6 +66,8 @@ export const PART_VIEWS: Record<string, View> = {
   } },
   rgb: { note: '共阴 RGB 灯：左边没亮，中间红 + 绿 = 黄，右边三色全亮 = 白', target: [0, 12, 6], dist: 62, board: true, add: (s) => { [[9, 0, 0, 0], [15, 1, 1, 0], [21, 1, 1, 1]].forEach(([c, r, g, b]) => { const m = SHAPES.rgb([0, 1, 2, 3].map((k) => hole(c + k, 'c')), defOf('led-rgb')); m.update!({ attrs: {}, phase: 0, glow: { r, g, b } }); s.add(m.group); }); } },
   relay: { note: '5V 继电器模块（触点引到了排针上，方便插面包板）', target: [4, 10, 24], dist: 150, board: true, add: (s) => { const def = defOf('relay-5v'), m = buildCustom(def.pins.map((p: any) => hole(10 + p.col, 'a')), def); m.update?.({ attrs: {}, on: true, phase: 0 }); s.add(m.group); } },
+  ecap: { note: '铝电解电容：10µF、100µF、470µF、1000µF；最右边是瓷片电容 100nF', target: [0, 12, 6], dist: 60, board: true, add: (s) => { ['10u', '100u', '470u', '1000u'].forEach((value, k) => s.add(SHAPES.ecap([hole(5 + k * 6, 'c'), hole(6 + k * 6, 'c')], defOf('cap-electrolytic'), { value }).group)); s.add(buildCustom([hole(27, 'c'), hole(28, 'c')], defOf('cap-ceramic')).group); } },
+  motor: { note: '130 小马达（轴上套了个小风扇，看得出转没转）和 S8050 三极管', target: [0, 12, 0], dist: 84, board: true, add: (s) => { const m = SHAPES.motor([hole(12, 'c'), hole(13, 'c')], defOf('motor-130')); m.update!({ attrs: {}, phase: 0.05, speed: 600 }); s.add(m.group, buildCustom([0, 1, 2].map((k) => hole(22 + k, 'c')), defOf('npn-s8050')).group); } },
   router: { note: '迷你路由器（示意外形，不对应具体型号）', target: [0, 34, -6], dist: 215, board: false, add: (s) => { const m = buildRouter(defOf('wifi-router'), 'Tabkit-Home', true); m.group.rotation.y = -0.4; m.lights[0].emissiveIntensity = 2; m.lights[1].emissiveIntensity = 1.4; s.add(m.group); } },
 };
 

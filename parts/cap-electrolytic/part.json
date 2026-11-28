@@ -1,0 +1,128 @@
+{
+  "$schema": "../../packages/parts-sdk/schema/part.schema.json",
+  "id": "cap-electrolytic",
+  "name": {
+    "zh-CN": "铝电解电容"
+  },
+  "short": {
+    "zh-CN": "电解电容"
+  },
+  "category": "passive",
+  "shape": "ecap",
+  "variants": {
+    "value": {
+      "10u": {
+        "farads": 0.00001,
+        "dia": 5,
+        "h": 11,
+        "pitch": 2,
+        "mark": "10µF",
+        "label": "10µF"
+      },
+      "100u": {
+        "farads": 0.0001,
+        "dia": 6.3,
+        "h": 11,
+        "pitch": 2.5,
+        "mark": "100µF",
+        "label": "100µF"
+      },
+      "470u": {
+        "farads": 0.00047,
+        "dia": 8,
+        "h": 12,
+        "pitch": 3.5,
+        "mark": "470µF",
+        "label": "470µF"
+      },
+      "1000u": {
+        "farads": 0.001,
+        "dia": 10,
+        "h": 16,
+        "pitch": 5,
+        "mark": "1000µF",
+        "label": "1000µF"
+      }
+    },
+    "default": {
+      "value": "100u"
+    },
+    "labels": {
+      "value": "容量"
+    }
+  },
+  "pins": [
+    {
+      "id": "POS",
+      "name": {
+        "zh-CN": "正极（长脚）"
+      },
+      "col": 0
+    },
+    {
+      "id": "NEG",
+      "name": {
+        "zh-CN": "负极（短脚，壳上有白条的那边）"
+      },
+      "col": 1
+    }
+  ],
+  "model": {
+    "kind": "capacitor",
+    "a": "POS",
+    "b": "NEG",
+    "params": {
+      "farads": "$value.farads"
+    }
+  },
+  "ratings": {
+    "v_max": {
+      "value": 16,
+      "unit": "V",
+      "note": {
+        "zh-CN": "耐压"
+      }
+    },
+    "vr_max": {
+      "value": 1,
+      "unit": "V",
+      "note": {
+        "zh-CN": "能承受的反向电压"
+      }
+    }
+  },
+  "damage": [
+    {
+      "over": "vr_max",
+      "after": 0.5,
+      "becomes": "short",
+      "explain": {
+        "zh-CN": "电解电容接反了：反向电压 {v}，里面的氧化膜被破坏，鼓包、内部短路"
+      }
+    },
+    {
+      "over": "v_max",
+      "after": 0.2,
+      "becomes": "short",
+      "explain": {
+        "zh-CN": "电压 {v} 超过了耐压 {v_max}，被击穿"
+      }
+    }
+  ],
+  "docs": {
+    "zh-CN": "存电的小罐子。给它接上电压，它要一点时间才充满；断开电源，它又能把存的电慢慢放出来。充放的快慢由「电阻 × 电容」决定：10kΩ 配 100µF 是 1 秒。常见用法：接在电源正负极之间，把电压的抖动抹平；和电阻一起做延时；让灯慢慢暗下去。电解电容分正负极：长脚是正极，壳上印着白条的那一侧是负极，接反会鼓包甚至炸开。"
+  },
+  "limits": {
+    "zh-CN": "通用规格，不对应某一个型号：耐压按 16V、反向超过 1V 持续半秒就算损坏，尺寸按常见的径向电解电容画（5×11、6.3×11、8×12、10×16mm），都没有对照某一份数据手册。按理想电容算：没有漏电流、没有内阻（ESR），容量也没有误差（真的常见 ±20%）。仿真每一毫秒算一步，所以充放电比 1 毫秒还快的过程（比如 100nF 配 1kΩ）看不到细节；有 PWM 的电路里把一个 PWM 周期当成 1 毫秒来算，平均值是对的，纹波的大小只是近似。真的电容接反会发热鼓包，这里只表现成内部短路。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/parts2.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "铝电解电容 100uF 16V 直插"
+    },
+    "price_cny": 0.1
+  },
+  "license": "Apache-2.0"
+}
