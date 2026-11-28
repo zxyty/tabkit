@@ -1,6 +1,7 @@
 // 在服务器上用无头 Chromium 给页面截图，顺带报页面错误（没有显卡，3D 是软件渲染，一张要几十秒）：
 //   CHROME=/path/to/chrome-headless-shell node tools/shot.mjs URL OUT_DIR [--w 1440 --h 900] [--steps steps.json]
-// steps.json: [{ name, js?, wait? }]，每步先在页面里跑 js（可用 window.tk），等 wait 毫秒，截一张 OUT_DIR/<name>.png。
+// steps.json: [{ name, js?, click?, then?, wait?, shot? }]：先在页面里跑 js（可用 window.tk）；click 是返回 [x, y] 的 js，用真实鼠标事件点那里，
+// 点完跑 then 并打印结果；等 wait 毫秒；截一张 OUT_DIR/<name>.png（shot: false 不截）。
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const [url, out] = process.argv.slice(2);
@@ -34,7 +35,14 @@ fs.mkdirSync(out, { recursive: true });
 const t0 = Date.now();
 for (const s of steps) {
   if (s.js) { const r = await ev(`(async () => { ${s.js} })()`); if (r !== undefined) console.log(s.name, '→', JSON.stringify(r)); }
+  if (s.click) {                                   // 真实鼠标点击：click 是一段返回 [x, y]（页面像素）的 js
+    const at = await ev(`(() => { ${s.click} })()`);
+    if (!Array.isArray(at)) console.log(s.name, '点击位置算不出来：', JSON.stringify(at));
+    else for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1, pointerType: 'mouse' });
+    if (s.then) { await sleep(300); const r = await ev(`(async () => { ${s.then} })()`); console.log(s.name, '→', JSON.stringify(r)); }
+  }
   await sleep(s.wait ?? 800);
+  if (s.shot === false) continue;
   const shot = await send('Page.captureScreenshot', { format: 'png' });
   fs.writeFileSync(`${out}/${s.name}.png`, Buffer.from(shot.result.data, 'base64'));
   console.log('截图', s.name, '横向溢出', await ev('document.documentElement.scrollWidth - innerWidth'), `${((Date.now() - t0) / 1000).toFixed(0)}s`);

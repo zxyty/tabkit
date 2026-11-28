@@ -1,5 +1,6 @@
 // 第 1 课的页面：3D 工作台上接线 → 通电（真固件 + 电路求解）→ 回放 → 「为什么」证据链 → 提示 / 修好 → 过关。
 import { createScene, terminalPos, type Moment } from './scene.ts';
+import { setupAI } from './ai.ts';
 import { buildNetlist, type Diagram, type PartDef } from '../../../packages/board/src/index.ts';
 import { Circuit, fmt } from '../../../packages/circuit/src/index.ts';
 import { applyOps, type Op, type Run, type Step } from '../../../packages/lessons-sdk/src/index.ts';
@@ -21,12 +22,14 @@ let run: Run | null = null, busy = false, cursor = 0, playing = false, burned = 
 let selected: { part?: string; wire?: string } | null = null;
 let arming: null | { kind: 'wire'; wire: string; end: 'from' | 'to' } | { kind: 'part'; type: string; attrs: Record<string, any> } = null;
 let hintLevel = 0, rightTab = 'why', uid = 1;
+// AI 老师的演示：工作台上暂时放着它改过的副本，学生自己的电路存在 mine 里，点「回到我的电路」换回来
+let demo: null | { say: string; mine: { diagram: Diagram; run: Run | null } } = null;
 const scenario = (lesson as any).scenarios[0];
 const firmware = { hex, source, file: 'blink.ino' };
 
 const scene = createScene($('scene') as HTMLCanvasElement, { defs, onPick });
 $('lessonTitle').textContent = T((lesson as any).title);
-$('views').replaceChildren(...[['desk', '桌面'], ['board', '面包板'], ['top', '俯视']].map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: (e: Event) => { scene.view(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, t)));
+$('views').replaceChildren(...[['desk', '桌面'], ['uno', '开发板'], ['board', '面包板'], ['top', '俯视']].map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: (e: Event) => { scene.view(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, t)));
 
 // ── 网表和预检（每次改线都立刻重算，不用通电）──────────────
 let net = buildNetlist(diagram, defs), pre: ReturnType<Circuit['preflight']> = [];
@@ -50,20 +53,86 @@ function wireAmps(i: Record<string, number>) {
 // ── 运行：后台线程跑完整个情景，再回放 ───────────────────
 const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
 let jobId = 0;
-function simulate(): Promise<Run> {
+function simulate(d: Diagram = diagram): Promise<Run> {
   return new Promise((resolve, reject) => {
     const id = ++jobId, on = ({ data }: MessageEvent) => { if (data.id !== id) return; worker.removeEventListener('message', on); data.error ? reject(new Error(data.error)) : resolve(data.run); };
     worker.addEventListener('message', on);
-    worker.postMessage({ id, job: { lesson, scenario, diagram, defs, firmware } });
+    worker.postMessage({ id, job: { lesson, scenario, diagram: d, defs, firmware } });
   });
 }
-async function start() {
-  if (busy) return;
+async function start(): Promise<Run | null> {
+  if (busy) return null;
+  if (demo) exitDemo();
   busy = true; cancelArm(); render();
-  try { run = await simulate(); cursor = 0; burned = new Set(); playing = true; if (!run.pass) setRight('why'); }
+  try { run = await simulate(); cursor = 0; burned = new Set(); playing = true; if (!run.pass && !ai?.busy) setRight('why'); }
   catch (e: any) { toast('运行出错：' + e.message, 6000); }
   busy = false; render();
+  return run;
 }
+/** 改动能不能做：孔存在、没被占、元件盒里还有 */
+function validate(ops: Op[], base: Diagram = demo?.mine.diagram ?? diagram): string | null {
+  let d: Diagram; try { d = applyOps(base, ops); } catch (e: any) { return e.message; }
+  const used = new Map<string, string>();
+  const claim = (t: string, who: string) => { if (!terminalPos(t)) return `${t} is not a hole or pin on this bench`; if (t.startsWith('bb:') && used.has(t)) return `hole ${t} is already taken by ${used.get(t)}`; used.set(t, who); return null; };
+  for (const p of d.parts) { if (!defs[p.type]) return `no part type ${p.type}`; for (const h of Object.values(p.at ?? {})) { const e = claim(h, p.id); if (e) return e; } }
+  for (const w of d.wires) for (const t of [w.from, w.to]) { const e = claim(t, w.id); if (e) return e; }
+  for (const b of (lesson as any).box) if (defs[b.part]?.model && d.parts.filter((p) => p.type === b.part).length > (b.count ?? 1)) return `the box has only ${b.count ?? 1} of ${b.part}`;
+  for (const p of d.parts) if (defs[p.type]?.model?.kind === 'resistor' && p.at) { const [a, b] = Object.values(p.at).map((h) => /^bb:([a-j])(\d+)$/.exec(h)); if (!a || !b || a[1] !== b[1] || Math.abs(+a[2] - +b[2]) !== 4) return `a resistor's two legs must be in the same row, 4 holes apart (e.g. c8 and c12)`; }
+  return null;
+}
+/** 「把一个两脚元件串进这根导线」：孔位由这里算，保证真的是串联。
+ *  做法：导线这一头原来插在某一列，把它挪到旁边一列空着的金属片上，元件一只脚插那一列，另一只脚插回原来那一列。 */
+function expandOps(raw: any[], base: Diagram): Op[] {
+  let d = base; const out: Op[] = [];
+  for (const o of raw) {
+    if (o.op !== 'insert_series') { out.push(o); d = applyOps(d, [o]); continue; }
+    const w = d.wires.find((x) => x.id === o.wire); if (!w) throw new Error(`no wire ${o.wire}; wires: ${d.wires.map((x) => x.id).join(', ')}`);
+    const end: 'from' | 'to' = o.end ?? (w.to.startsWith('bb:') ? 'to' : 'from'), m = /^bb:([a-j])(\d+)$/.exec(w[end]);
+    if (!m) throw new Error(`insert_series needs the end of the wire that is in a breadboard hole (rows a-j); ${o.wire}.${end} is ${w[end]}`);
+    const def = defs[o.type]; if (!def?.model || def.pins?.length !== 2) throw new Error(`insert_series works with two-pin parts in the box (resistor, led-5mm), not ${o.type}`);
+    const span = o.type === 'resistor' ? 4 : 1, rows = 'abcde'.includes(m[1]) ? 'abcde' : 'fghij', col = +m[2];
+    const taken = new Set<string>(); for (const p of d.parts) for (const h of Object.values(p.at ?? {})) taken.add(h); for (const x of d.wires) { taken.add(x.from); taken.add(x.to); }
+    const stripFree = (c: number) => c >= 1 && c <= 30 && [...rows].every((r) => !taken.has(`bb:${r}${c}`));
+    let done = false;
+    for (const c2 of [col - span, col + span]) {
+      if (done || !stripFree(c2)) continue;
+      const row = [...rows].find((r) => !taken.has(`bb:${r}${col}`) && r !== m[1]); if (!row) continue;
+      const wireRow = [...rows].find((r) => r !== row)!, id = o.id ?? `${o.type === 'resistor' ? 'r' : 'led'}${++uid}`, pins = def.pins.map((p: any) => p.id);
+      // 二极管有方向：电流从导线那一侧流进来还是流出去，由调用方用 flip 指定；默认第一只脚朝导线
+      const near = `bb:${row}${c2}`, far = `bb:${row}${col}`, at = o.flip ? { [pins[0]]: far, [pins[1]]: near } : { [pins[0]]: near, [pins[1]]: far };
+      const two: Op[] = [{ op: 'move_wire', wire: w.id, end, to: `bb:${wireRow}${c2}` }, { op: 'add_part', part: { id, type: o.type, attrs: o.attrs ?? {}, at } }];
+      out.push(...two); d = applyOps(d, two); done = true;
+    }
+    if (!done) throw new Error(`no free column next to column ${col} for the part; place it yourself with add_part and move_wire`);
+  }
+  return out;
+}
+/** 改动之后电路长什么样：电气节点，以及哪些元件引脚哪也没接上 */
+function topology(d: Diagram) {
+  const n = buildNetlist(d, defs), nodes: string[] = [], floating: string[] = [];
+  for (const [name, ts] of Object.entries(n.nets)) {
+    const pins = ts.filter((t) => !t.startsWith('bb:'));
+    if (pins.length) nodes.push(`${name === '0' ? 'GND' : name}: ${pins.join(', ')}`);
+    if (pins.length === 1 && !pins[0].startsWith('uno:')) floating.push(pins[0]);
+  }
+  return { nodes, floating };
+}
+/** AI 的改动先过这一关：展开 → 能不能做 → 有没有悬空的脚 */
+function planOps(raw: any[]): { error: string } | { ops: Op[]; diagram: Diagram; nodes: string[] } {
+  const base = demo?.mine.diagram ?? diagram; let ops: Op[];
+  try { ops = expandOps(raw, base); } catch (e: any) { return { error: e.message }; }
+  const bad = validate(ops, base); if (bad) return { error: bad };
+  const d = applyOps(base, ops), topo = topology(d);
+  if (topo.floating.length) return { error: `after these changes ${topo.floating.join(', ')} would be connected to nothing, so no current can flow through that part. Resulting nodes: ${topo.nodes.join(' | ')}. Remember: holes a-e of one column are one node. To put a part in series use insert_series.` };
+  return { ops, diagram: d, nodes: topo.nodes };
+}
+async function enterDemo(ops: Op[], say: string): Promise<Run> {
+  const mine = demo?.mine ?? { diagram, run }, d = applyOps(mine.diagram, ops);
+  busy = true; render();
+  try { const r = await simulate(d); demo = { say, mine }; diagram = d; run = r; cursor = 0; burned = new Set(); playing = true; cancelArm(); relink(); return r; }
+  finally { busy = false; render(); }
+}
+function exitDemo() { if (!demo) return; diagram = demo.mine.diagram; run = demo.mine.run; demo = null; cursor = 0; playing = false; burned = new Set(run ? momentAt(0).damaged.map((d) => d.id) : []); relink(); render(); }
 $('run').onclick = start;
 $('reset').onclick = () => { diagram = structuredClone(startDiagram) as Diagram; run = null; cursor = 0; playing = false; hintLevel = 0; selected = null; relink(); render(); };
 $('play').onclick = () => { if (!run) return; if (cursor >= run.seconds - 0.01) { cursor = 0; burned = new Set(); } playing = !playing; render(); };
@@ -85,7 +154,7 @@ function tick() {
   if (run && playing) { cursor = Math.min(run.seconds, cursor + dt); if (cursor >= run.seconds) { playing = false; render(); } }
   const m = momentAt(cursor);
   const fresh = m.damaged.find((d) => !burned.has(d.id)); if (fresh) burned.add(fresh.id);
-  scene.setMoment(m, playing && fresh ? fresh.id : undefined);
+  scene.power(!!run); scene.setMoment(m, playing && fresh ? fresh.id : undefined);
   $('clock').textContent = run ? `${cursor.toFixed(2)} 秒` : '没通电';
   drawScrub(); liveReadout(m); markChain();
   requestAnimationFrame(tick);
@@ -116,6 +185,7 @@ function renderNav() {
 // ── 接线编辑：点导线插头再点孔 = 挪线；点元件盒再点孔 = 放元件 ──
 function occupied() { const s = new Set<string>(); for (const p of diagram.parts) for (const h of Object.values(p.at ?? {})) s.add(h); for (const w of diagram.wires) { s.add(w.from); s.add(w.to); } return s; }
 function arm(a: NonNullable<typeof arming>) {
+  if (demo) { toast('现在是 AI 老师的演示，先点「回到我的电路」'); return; }
   arming = a; scene.armHoles(true, new Set(), occupied());
   $('armbar').hidden = false; $('armText').textContent = a.kind === 'wire' ? '点一个孔，把这头插过去' : `点一个孔放${a.type === 'resistor' ? '电阻的一只脚（另一只脚在右边第 4 个孔）' : ' LED 的长脚（短脚在右边一个孔）'}`;
   renderNav();
@@ -123,6 +193,7 @@ function arm(a: NonNullable<typeof arming>) {
 function cancelArm() { arming = null; scene.armHoles(false); $('armbar').hidden = true; }
 $('armCancel').onclick = () => { cancelArm(); renderNav(); };
 function edit(ops: Op[], say?: string) {
+  if (demo) exitDemo();
   try { diagram = applyOps(diagram, ops); } catch (e: any) { toast(e.message); return; }
   run = null; cursor = 0; playing = false; cancelArm(); relink(); render(); if (say) toast(say);
 }
@@ -146,7 +217,7 @@ function onPick(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?:
 }
 
 // ── 右栏 ────────────────────────────────────────────────
-function setRight(name: string) { rightTab = name; document.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rt === name))); document.querySelectorAll<HTMLElement>('[data-rp]').forEach((p) => { p.hidden = p.dataset.rp !== name; }); renderRight(); }
+function setRight(name: string) { rightTab = name; document.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rt === name))); document.querySelectorAll<HTMLElement>('[data-rp]').forEach((p) => { p.hidden = p.dataset.rp !== name; }); if (name === 'ai') $('aiDot').hidden = true; renderRight(); }
 document.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => { b.onclick = () => setRight(b.dataset.rt!); });
 const LANE: Record<string, [string, string]> = { code: ['程序', '#a993ff'], circuit: ['电路', '#6fd2f5'], board: ['开发板', '#f5b14c'], result: ['结果', '#ff5f72'] };
 function chainNow(): Step[] | null { if (!run || run.pass) return null; return (run.chains.find((c) => c.promise === 'alive') ?? run.chains[0])?.steps ?? null; }
@@ -197,7 +268,7 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
   box.innerHTML = `<h4>光标这一刻</h4>` + rows.map(([k, v, cls]) => `<div class="row"><span>${esc(k)}</span><small class="mono ${cls ?? ''}">${esc(v)}</small></div>`).join('');
 }
 function renderCode() {
-  const hot = chainNow()?.find((s) => s.line)?.line;
+  const hot = hotLine ?? chainNow()?.find((s) => s.line)?.line;
   $('code').replaceChildren(el('p', { class: 'sub' }, 'blink.ino：这就是板子上在跑的程序（编译成真的 AVR 固件）。这一课先不用改它。'),
     el('pre', { class: 'src mono' }, ...source.replace(/\n$/, '').split('\n').map((l, i) => el('div', { class: i + 1 === hot ? 'hl' : '' }, el('span', { class: 'ln' }, String(i + 1)), l || ' '))));
 }
@@ -234,7 +305,29 @@ function renderHead() {
   const chips: string[] = []; if (run) { const led = Object.keys(run.lights)[0], rd = run.events.filter((e) => e.kind === 'reading') as any[], peak = Math.max(0, ...rd.map((e) => e.i[led] ?? 0)); chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
   $('chips').innerHTML = chips.map((c) => `<span class="chip2">${c}</span>`).join(''); $('play').textContent = playing ? '❚❚' : '▶'; ($('play') as HTMLButtonElement).disabled = !run;
 }
-function render() { renderNav(); renderHead(); renderRight(); }
+function render() { renderNav(); renderHead(); renderRight(); $('demobar').hidden = !demo; if (demo) $('demoText').textContent = `AI 老师的演示：${demo.say}`; }
+$('demoBack').onclick = exitDemo;
+
+// ── AI 老师 ─────────────────────────────────────────────
+let hotLine: number | null = null;
+const ai = setupAI({
+  lesson, defs, source,
+  mine: () => { const d = demo?.mine.diagram ?? diagram, n = demo ? buildNetlist(d, defs) : net; let p = pre; if (demo) { try { p = new Circuit(structuredClone(n.comps)).preflight(); } catch { p = []; } } return { diagram: d, run: demo ? demo.mine.run : run, net: n, pre: p }; },
+  shown: () => ({ run, net, cursor }),
+  plan: planOps, dryRun: (d) => simulate(d), apply: (ops) => edit(ops),
+  start, demo: enterDemo,
+  hintLevel: () => hintLevel,
+  point(target, t) {
+    if (t != null && run) { cursor = Math.max(0, Math.min(run.seconds, t)); playing = false; burned = new Set(momentAt(cursor).damaged.map((d) => d.id)); }
+    const code = /^code:(\d+)$/.exec(target);
+    if (code) { hotLine = +code[1]; renderCode(); document.querySelector('.src .hl')?.scrollIntoView({ block: 'center' }); flashTab('code'); return null; }
+    const p = diagram.parts.find((x) => x.id === target), at = p ? (p.at && Object.values(p.at)[0]) ?? (p.type === 'arduino-uno' ? 'uno:D13' : null) : terminalPos(target) ? target : null;
+    if (!at) return `nothing called ${target} on the bench`;
+    scene.focus(at); selected = p ? { part: p.id } : null; renderPart(); flashTab('part'); render();
+    return null;
+  },
+});
+function flashTab(name: string) { const b = document.querySelector<HTMLElement>(`[data-rt="${name}"]`); if (!b || rightTab === name) return; b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 2400); }
 
 relink(); render(); requestAnimationFrame(tick);
-(window as any).tk = { start, edit, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos };
+(window as any).tk = { start, edit, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, ai, get demo() { return demo; }, exitDemo };

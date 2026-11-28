@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Diagram, PartDef } from '../../../packages/board/src/index.ts';
+import { buildUno, UNO_PINS, UNO_SIZE } from './models/uno.ts';
 
 export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1> };
 type Opts = { defs: Record<string, PartDef>; onPick: (hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) => void };
 
 const P = 2.54;
 const BB = { x: 28, z: 0, cols: 30 };                       // 面包板中心
-const UNO = { x: -72, z: 0, w: 68.6, d: 53.4 };
+const UNO = { x: -76, z: 0 };                                // Uno 中心；板上坐标 (bx, by) → 世界 (UNO.x − w/2 + bx, UNO.z + d/2 − by)
 const ROWZ: Record<string, number> = { a: 13.97, b: 11.43, c: 8.89, d: 6.35, e: 3.81, f: -3.81, g: -6.35, h: -8.89, i: -11.43, j: -13.97 };
 const RAILZ: Record<string, number> = { bn: 19.6, bp: 22.14, tn: -19.6, tp: -22.14 };
 const TOP = 9.6;                                             // 面包板顶面高度
@@ -25,12 +26,8 @@ export function terminalPos(t: string): THREE.Vector3 | null {
     return null;
   }
   if (part === 'uno') {
-    const d = /^D(\d+)$/.exec(pin), a = /^A(\d)$/.exec(pin), y = 11;
-    // 数字排针在远侧（z 负），从左到右 D13…D8、空一格、D7…D0；电源和模拟排针在近侧
-    if (d) { const n = +d[1]; return new THREE.Vector3(UNO.x - 9.5 + (n >= 8 ? (13 - n) * P : (13 - n) * P + 1.6), y, UNO.z - UNO.d / 2 + 2.5); }
-    if (a) return new THREE.Vector3(UNO.x + 16 + +a[1] * P, y, UNO.z + UNO.d / 2 - 2.5);
-    const pw: Record<string, number> = { '3V3': 0, '5V': 1, GND: 2, GND2: 3 };
-    if (pw[pin] != null) return new THREE.Vector3(UNO.x - 4 + pw[pin] * P, y, UNO.z + UNO.d / 2 - 2.5);
+    const p = UNO_PINS[pin]; if (!p) return null;
+    return new THREE.Vector3(UNO.x - UNO_SIZE.w / 2 + p[0], UNO_SIZE.lift + UNO_SIZE.t + UNO_SIZE.header, UNO.z + UNO_SIZE.d / 2 - p[1]);
   }
   return null;
 }
@@ -51,9 +48,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.55;
   const camera = new THREE.PerspectiveCamera(36, 1, 1, 3000);
-  camera.position.set(-24, 165, 200);
+  camera.position.set(-28, 150, 190);
   const controls = new OrbitControls(camera, canvas);
-  controls.target.set(-24, 6, 4); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.48; controls.minDistance = 60; controls.maxDistance = 520;
+  controls.target.set(-28, 6, 2); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.48; controls.minDistance = 60; controls.maxDistance = 520;
   const sun = new THREE.DirectionalLight('#fff4e0', 2.2); sun.position.set(-120, 260, 140); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -200, right: 200, top: 200, bottom: -200, near: 10, far: 700 }); sun.shadow.bias = -0.0004;
   scene.add(sun, new THREE.HemisphereLight('#cfd8ff', '#2a2420', 0.35));
@@ -92,35 +89,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     holes.forEach((h, i) => { const p = terminalPos(h)!; m.setPosition(p.x, TOP - 0.2, p.z); im.setMatrixAt(i, m); im.setColorAt(i, new THREE.Color('#1b1b1d')); });
     im.userData.holes = holes; scene.add(im); holeMeshes.push(im);
   }
-  // Uno：蓝色板、排母、USB 口、电源口、主芯片、丝印
-  {
-    const g = new THREE.Group(); g.position.set(UNO.x, 0, UNO.z);
-    const c = document.createElement('canvas'); c.width = 1372; c.height = 1068; const x = c.getContext('2d')!, s = 20;
-    x.fillStyle = '#0d5c75'; x.fillRect(0, 0, c.width, c.height);
-    x.strokeStyle = 'rgba(160,230,240,.22)'; x.lineWidth = 2; for (let i = 0; i < 26; i++) { x.beginPath(); const y0 = 120 + i * 30; x.moveTo(300, y0); x.lineTo(700 + (i % 5) * 40, y0); x.lineTo(760 + (i % 5) * 40, y0 + 60); x.stroke(); }
-    x.fillStyle = '#e8f6f8'; x.font = '700 64px system-ui, sans-serif'; x.fillText('UNO', 820, 620); x.font = '500 30px system-ui, sans-serif'; x.fillText('ARDUINO', 820, 665);
-    x.font = '600 24px ui-monospace, Consolas, monospace'; x.textAlign = 'center';
-    for (let n = 0; n <= 13; n++) { const p = terminalPos(`uno:D${n}`)!; x.fillText(String(n), (p.x - UNO.x + UNO.w / 2) * s, 118); }
-    x.fillText('DIGITAL (PWM~)', 900, 160);
-    for (const [name, label] of [['3V3', '3V3'], ['5V', '5V'], ['GND', 'GND'], ['GND2', 'GND']]) { const p = terminalPos(`uno:${name}`)!; x.save(); x.translate((p.x - UNO.x + UNO.w / 2) * s + 8, c.height - 110); x.rotate(-Math.PI / 2); x.textAlign = 'left'; x.fillText(label, 0, 0); x.restore(); }
-    for (let n = 0; n <= 5; n++) { const p = terminalPos(`uno:A${n}`)!; x.fillText(`A${n}`, (p.x - UNO.x + UNO.w / 2) * s, c.height - 110); }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const edge = new THREE.MeshStandardMaterial({ color: '#0b4a5e', roughness: 0.6 });
-    const pcb = new THREE.Mesh(new THREE.BoxGeometry(UNO.w, 1.6, UNO.d), [edge, edge, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }), edge, edge, edge]); pcb.position.y = 3; g.add(pcb);
-    const black = new THREE.MeshStandardMaterial({ color: '#17171a', roughness: 0.55 });
-    const header = (x0: number, x1: number, z: number) => { const h = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + P, 8.5, 2.5), black); h.position.set((x0 + x1) / 2 - UNO.x, 3.8 + 4.25, z - UNO.z); g.add(h); };
-    header(terminalPos('uno:D13')!.x - P * 2, terminalPos('uno:D8')!.x, terminalPos('uno:D13')!.z); header(terminalPos('uno:D7')!.x, terminalPos('uno:D0')!.x, terminalPos('uno:D0')!.z);
-    header(terminalPos('uno:3V3')!.x - P * 2, terminalPos('uno:GND2')!.x + P, terminalPos('uno:5V')!.z); header(terminalPos('uno:A0')!.x, terminalPos('uno:A5')!.x, terminalPos('uno:A0')!.z);
-    const usb = new THREE.Mesh(new THREE.BoxGeometry(16, 11, 12), metal); usb.position.set(-UNO.w / 2 + 5, 3.8 + 5.5, -UNO.d / 2 + 16); g.add(usb);
-    const jack = new THREE.Mesh(new THREE.BoxGeometry(14, 11, 9), black); jack.position.set(-UNO.w / 2 + 6, 3.8 + 5.5, UNO.d / 2 - 9); g.add(jack);
-    const chip = new THREE.Mesh(new THREE.BoxGeometry(35, 4, 8), black); chip.position.set(12, 3.8 + 2 + 2.5, 10); g.add(chip);
-    const sock = new THREE.Mesh(new THREE.BoxGeometry(37, 2.5, 10), new THREE.MeshStandardMaterial({ color: '#2a2a2e', roughness: 0.7 })); sock.position.set(12, 3.8 + 1.25, 10); g.add(sock);
-    const xtal = new THREE.Mesh(new THREE.CapsuleGeometry(1.8, 7, 4, 12), metal); xtal.rotation.z = Math.PI / 2; xtal.position.set(-12, 3.8 + 1.8, -2); g.add(xtal);
-    for (const [fx, fz] of [[-UNO.w / 2 + 3, -UNO.d / 2 + 3], [UNO.w / 2 - 3, -UNO.d / 2 + 6], [-UNO.w / 2 + 3, UNO.d / 2 - 3], [UNO.w / 2 - 3, UNO.d / 2 - 6]]) { const f = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 2.2, 16), new THREE.MeshStandardMaterial({ color: '#2b2b2f', roughness: 0.9 })); f.position.set(fx, 1.1, fz); g.add(f); }
-    g.userData.part = 'uno'; scene.add(shadow(g));
-    // 板载 L 灯（接在 D13 上）
-    const l = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.9), new THREE.MeshStandardMaterial({ color: '#3a2a10', emissive: '#ff9d2e', emissiveIntensity: 0 })); l.position.set(UNO.x + 2, 4.2, UNO.z - 12); l.name = 'uno-L'; scene.add(l);
-  }
+  // Uno：按官方机械尺寸建的模型（models/uno.ts）
+  const uno = buildUno();
+  uno.group.position.set(UNO.x - UNO_SIZE.w / 2, 0, UNO.z + UNO_SIZE.d / 2); uno.group.userData.part = 'uno'; scene.add(shadow(uno.group));
 
   // 元件和导线：每次接线图变了就重建
   const dyn = new THREE.Group(); scene.add(dyn);
@@ -175,7 +146,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     }
   }
 
-  let moment: Moment = { light: {}, state: {}, amps: {}, pins: {} }, phase = 0, selected: string | null = null, armed = false;
+  let moment: Moment = { light: {}, state: {}, amps: {}, pins: {} }, phase = 0, selected: string | null = null, armed = false, powered = false;
   function setMoment(m: Moment, burst?: string) {
     moment = m;
     if (burst && leds[burst]) { const at = leds[burst].light.position.clone(); for (let i = 0; i < 9; i++) { const mesh = new THREE.Mesh(new THREE.SphereGeometry(1.2 + Math.random() * 1.4, 10, 8), new THREE.MeshBasicMaterial({ color: '#b9b9b9', transparent: true, opacity: 0.5, depthWrite: false })); mesh.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3)); scene.add(mesh); smoke.push({ mesh, born: performance.now() + i * 60, at }); } }
@@ -185,10 +156,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       const b = moment.light[id] ?? 0, dead = moment.state[id] === 'open' || moment.state[id] === 'short';
       const over = Math.max(0, (moment.amps[id] ?? 0) / 0.02 - 1);                 // 过流时发白、过亮
       l.dome.emissiveIntensity = dead ? 0 : b * 2.2 + over * 1.5; l.dome.emissive.copy(l.tint).lerp(new THREE.Color('#fff'), Math.min(0.7, over * 0.25));
-      l.dome.color.copy(dead ? new THREE.Color('#3a2a22') : l.tint); l.dome.opacity = dead ? 0.95 : 0.82;
+      l.dome.color.copy(dead ? new THREE.Color('#3a2a22') : l.tint).multiplyScalar(dead ? 1 : 0.32 + 0.68 * Math.min(1, b + over));   // 不亮的时候是暗的有色塑料，亮了才鲜艳 l.dome.opacity = dead ? 0.95 : 0.82;
       l.light.intensity = dead ? 0 : b * 900 * (1 + over);
     }
-    const L = scene.getObjectByName('uno-L') as THREE.Mesh; if (L) (L.material as THREE.MeshStandardMaterial).emissiveIntensity = moment.pins['uno:D13'] ? 3 : 0;
+    uno.led.L.emissiveIntensity = moment.pins['uno:D13'] ? 3.5 : 0; uno.led.ON.emissiveIntensity = powered ? 2.5 : 0;
     phase += dt;
     for (const [id, w] of Object.entries(wires)) {
       const a = Math.abs(moment.amps[`wire:${id}`] ?? 0), on = a > 1e-4, pos = w.flow.geometry.getAttribute('position') as THREE.BufferAttribute, n = pos.count;
@@ -229,12 +200,17 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   let last = performance.now();
   renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; controls.update(); frame(dt); renderer.render(scene, camera); });
   const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
-    desk: [new THREE.Vector3(-24, 165, 200), new THREE.Vector3(-24, 6, 4)],
-    top: [new THREE.Vector3(-24, 330, 1), new THREE.Vector3(-24, 0, 0)],
+    desk: [new THREE.Vector3(-28, 150, 190), new THREE.Vector3(-28, 6, 2)],
+    top: [new THREE.Vector3(-28, 320, 1), new THREE.Vector3(-28, 0, 0)],
+    uno: [new THREE.Vector3(-70, 70, 78), new THREE.Vector3(-74, 6, 0)],
     board: [new THREE.Vector3(34, 62, 72), new THREE.Vector3(28, 10, 2)],
   };
   return {
     build, setMoment, armHoles,
+    /** 板子有没有通电（电源灯亮不亮） */
+    power(on: boolean) { powered = on; },
+    /** 端点在页面上的位置（像素），lift 是抬高多少毫米（点插头用）。测试脚本靠它模拟真实点击 */
+    screenOf(t: string, lift = 0): [number, number] | null { const p = terminalPos(t); if (!p) return null; camera.updateMatrixWorld(); const v = p.clone().setY(p.y + lift).project(camera), r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
     select(id: string | null) { selected = id; },
     view(name: string) { const v = VIEWS[name]; if (v) { camera.position.copy(v[0]); controls.target.copy(v[1]); } },
     focus(t: string) { const p = terminalPos(t); if (p) { controls.target.lerp(p, 0.8); camera.position.lerp(new THREE.Vector3(p.x + 10, 70, p.z + 80), 0.8); } },

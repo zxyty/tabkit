@@ -3,5 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "AI 转发（密钥只在服务器）、固件编译（arduino-cli / mpy-cross）、静态资源。"
+  "description": "AI 转发（密钥只在服务器）、固件编译（arduino-cli / mpy-cross）、静态资源。",
+  "scripts": {
+    "start": "node agent.mjs"
+  },
+  "dependencies": {
+    "@langchain/core": "^1.5.1",
+    "@langchain/langgraph": "^1.7.5",
+    "@langchain/openai": "^1.8.5",
+    "zod": "^4.6.7"
+  }
 }

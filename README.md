@@ -9,7 +9,11 @@
 
 ![按提示串上 220Ω 电阻后：每秒闪一次，电流约 12mA，过关](docs/images/lesson01-fixed.png)
 
-（两张图都是无头 Chromium 打开页面跑出来的真实画面，没有显卡，3D 是软件渲染。）
+![AI 老师：先在电路副本上演示「串 10kΩ 会怎样」，再提出改动，学生点确认后才改](docs/images/lesson01-ai.png)
+
+![Uno 模型按官方机械尺寸建：导线插的就是实物上那个孔](docs/images/uno.png)
+
+（这些图都是无头 Chromium 打开页面跑出来的真实画面，没有显卡，3D 是软件渲染。）
 
 ## 现在能做什么
 
@@ -19,13 +23,20 @@
   - 没通电也会预检：按现在的接法，谁会超额定值。
   - 三级提示，第三级可以「帮我接上」；也可以自己动手：点导线插头再点孔 = 挪线，点元件盒再点孔 = 放元件。
   - 串上 220Ω 后：闪 10 次，约 12mA，过关。
-- 还没有：AI 老师、ESP32、Pico、Linux 节点、物理世界、PCB。路线见设计文档。
+- **AI 老师**（需要在服务器上配一个 OpenAI 兼容接口的密钥）：它读得到这块面包板的接线、每个引脚的电压电流和这次通电的记录。
+  - 指着元件和代码行讲原因，数字来自实测。
+  - 能演示：在电路的临时副本上跑「如果……会怎样」，学生自己的电路不动。
+  - 要改学生的电路只能提议，学生点确认才生效。提议之前页面先在后台试跑，有引脚悬空或达不到课程要求的方案会退回给它重想，学生看不到。
+  - 串联元件用「串进这根线」操作，孔位由页面算（早期让模型自己数孔，它把电阻接成了和 LED 并联）。
+- 还没有：ESP32、Pico、Linux 节点、物理世界、PCB。路线见设计文档。
 
 ## 运行
 
 ```sh
 pnpm install
 pnpm dev          # 打开 http://127.0.0.1:5311/
+# AI 老师（可选）：把密钥放在 ~/.deepseek.key，或用 LLM_KEY_FILE / LLM_BASE / LLM_MODEL 指到别的 OpenAI 兼容接口
+node apps/server/agent.mjs
 node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson01.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
@@ -40,7 +51,8 @@ node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/less
 | `packages/board` | 接线图 → 网表（面包板内部连通关系） |
 | `packages/sim-core` | 仿真时钟：芯片、电路、损伤按同一个时间推进，记录事件 |
 | `packages/lessons-sdk` | 任务检查、证据链、改动操作 |
-| `apps/web` | 页面：3D 工作台、时间坞、检查器 |
+| `apps/web` | 页面：3D 工作台、时间坞、检查器、AI 老师的聊天和工具 |
+| `apps/server` | AI 老师的服务端：模型调用在这里，工具交给页面执行，密钥不到浏览器 |
 | `parts/` | 元件库，一个元件一个目录（电气模型、额定值、损坏方式、说明） |
 | `lessons/` | 课程 |
 | 其余 `packages/*` | 规划中的模块，目前是占位 |

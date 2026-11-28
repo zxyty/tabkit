@@ -1,6 +1,32 @@
 [
-  { "name": "1-start", "wait": 2500 },
-  { "name": "2-burning", "js": "await tk.start(); tk.setCursor(0.2); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1200 },
-  { "name": "3-burnt", "js": "tk.hint(3); tk.setCursor(0.6);", "wait": 1200 },
-  { "name": "4-fixed", "js": "tk.edit([{op:'move_wire',wire:'w1',end:'to',to:'bb:a8'},{op:'add_part',part:{id:'r1',type:'resistor',attrs:{ohms:220},at:{'1':'bb:c8','2':'bb:c12'}}}]); await tk.start(); tk.setCursor(1.2); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1200 }
+ {
+  "name": "1-start",
+  "wait": 2500
+ },
+ {
+  "name": "1b-uno",
+  "js": "document.querySelector('[data-v=uno]').click();",
+  "wait": 1500
+ },
+ {
+  "name": "1c-desk",
+  "js": "document.querySelector('[data-v=desk]').click();",
+  "shot": false,
+  "wait": 300
+ },
+ {
+  "name": "2-burning",
+  "js": "await tk.start(); tk.setCursor(0.2); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };",
+  "wait": 1200
+ },
+ {
+  "name": "3-burnt",
+  "js": "tk.hint(3); tk.setCursor(0.6);",
+  "wait": 1200
+ },
+ {
+  "name": "4-fixed",
+  "js": "tk.edit([{op:'move_wire',wire:'w1',end:'to',to:'bb:a8'},{op:'add_part',part:{id:'r1',type:'resistor',attrs:{ohms:220},at:{'1':'bb:c8','2':'bb:c12'}}}]); await tk.start(); tk.setCursor(1.2); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };",
+  "wait": 1200
+ }
 ]

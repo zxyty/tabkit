@@ -39,6 +39,7 @@
         <div class="title"><span class="badge" id="hBadge">·</span><div><b id="hTitle"></b><small id="hSub"></small></div></div>
         <div class="views" id="views" role="group" aria-label="镜头"></div>
       </div>
+      <div class="armbar demobar" id="demobar" hidden><span id="demoText"></span><button id="demoBack" class="small primary">回到我的电路</button></div>
       <div class="armbar" id="armbar" hidden><span id="armText"></span><button id="armCancel" class="small">取消</button></div>
     </div>
     <div class="dock">
@@ -51,12 +52,24 @@
       <button role="tab" data-rt="why" aria-selected="true">为什么</button>
       <button role="tab" data-rt="part" aria-selected="false">元件</button>
       <button role="tab" data-rt="code" aria-selected="false">代码</button>
-      <button role="tab" data-rt="ai" aria-selected="false">AI 老师</button>
+      <button role="tab" data-rt="ai" aria-selected="false">AI 老师 <i class="aidot" id="aiDot" hidden></i></button>
     </div>
     <div class="rpanel scroll" data-rp="why" id="why"></div>
     <div class="rpanel scroll" data-rp="part" id="part" hidden></div>
     <div class="rpanel scroll" data-rp="code" id="code" hidden></div>
-    <div class="rpanel scroll" data-rp="ai" id="ai" hidden><p class="dim">AI 老师还没接上（下一步）。它会读这块面包板的网表、每个引脚的电压电流和这次运行的记录，在你的电路上演示给你看，改动要你点确认。现在先用左边的三级提示。</p></div>
+    <div class="rpanel aipanel" data-rp="ai" hidden>
+      <div class="aiinfo"><i></i><small id="aiInfo"></small></div>
+      <div id="chat" class="chat" aria-live="polite">
+        <div class="hello" id="hello">
+          <p>它看得到你这块面包板：每根线接在哪、每个引脚的电压电流、这次通电的全部记录。它会指着东西讲、在你的电路副本上演示给你看；要改你的电路，得你点确认。</p>
+          <div class="quick" id="quick"></div>
+        </div>
+      </div>
+      <form id="ask" class="ask">
+        <textarea id="askText" rows="2" placeholder="问它，例如：为什么要串电阻？" aria-label="给 AI 老师的消息"></textarea>
+        <button id="askBtn" class="primary" disabled>发送</button>
+      </form>
+    </div>
   </aside>
 </main>
 <div id="toast" class="toast" role="status" hidden></div>

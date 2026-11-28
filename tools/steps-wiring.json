@@ -1,0 +1,30 @@
+[
+ {
+  "name": "w1-pick-plug",
+  "wait": 2500,
+  "click": "return tk.scene.screenOf('bb:a12', 5);",
+  "then": "return { armbar: !document.getElementById('armbar').hidden, text: document.getElementById('armText').textContent };",
+  "shot": false
+ },
+ {
+  "name": "w2-move-wire",
+  "click": "return tk.scene.screenOf('bb:a8');",
+  "then": "return tk.diagram.wires.map(w => w.id + ':' + w.from + '>' + w.to);"
+ },
+ {
+  "name": "w3-pick-resistor",
+  "js": "document.querySelectorAll('.boxitem')[1].click(); return { armbar: !document.getElementById('armbar').hidden };",
+  "shot": false,
+  "wait": 300
+ },
+ {
+  "name": "w4-place-resistor",
+  "click": "return tk.scene.screenOf('bb:c8');",
+  "then": "return tk.diagram.parts.filter(p => p.type === 'resistor').map(p => JSON.stringify(p.at));"
+ },
+ {
+  "name": "w5-run",
+  "js": "await tk.start(); tk.setCursor(1.2); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };",
+  "wait": 1200
+ }
+]
