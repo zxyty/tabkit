@@ -15,6 +15,7 @@ export type Op =
   | { op: 'move_wire'; wire: string; end: 'from' | 'to'; to: string }
   | { op: 'add_part'; part: Diagram['parts'][number] }
   | { op: 'remove_part'; id: string }
+  | { op: 'move_part'; id: string; at: Record<string, string> }
   | { op: 'add_wire'; wire: Diagram['wires'][number] }
   | { op: 'remove_wire'; id: string }
   | { op: 'set_attr'; id: string; attr: string; value: any };
@@ -25,6 +26,7 @@ export function applyOps(diagram: Diagram, ops: Op[]): Diagram {
   for (const o of ops) {
     if (o.op === 'move_wire') { const w = d.wires.find((x) => x.id === o.wire); if (!w) throw new Error(`没有导线 ${o.wire}`); w[o.end] = o.to; }
     else if (o.op === 'add_part') { if (d.parts.some((p) => p.id === o.part.id)) throw new Error(`已经有元件 ${o.part.id}`); d.parts.push(o.part); }
+    else if (o.op === 'move_part') { const p = d.parts.find((x) => x.id === o.id); if (!p) throw new Error(`没有元件 ${o.id}`); p.at = { ...o.at }; }
     else if (o.op === 'remove_part') d.parts = d.parts.filter((p) => p.id !== o.id);
     else if (o.op === 'add_wire') d.wires.push(o.wire);
     else if (o.op === 'remove_wire') d.wires = d.wires.filter((w) => w.id !== o.id);
@@ -55,7 +57,14 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
   const flips = (id: string) => (lights[id] ?? []).filter(([, b], i, a) => (b > 0.05) !== ((i ? a[i - 1][1] : 0) > 0.05)).map(([t]) => t);
   const pressTimes = (id: string) => sim.events.filter((e) => e.kind === 'press' && e.id === id && e.pressed).map((e) => e.t);
   const crashed = sim.events.find((e) => e.kind === 'serial' && e.error);
-  const checks: Check[] = scenario.expect.map((x: any): Check => {
+  // 检查里写的那颗灯被学生拿掉重放过（换了 id）：就看板上现在的那一颗
+  const theLight = (id: string) => (lit.includes(id) ? id : lit[0] ?? id);
+  const checks: Check[] = scenario.expect.map((x0: any): Check => {
+    const x = x0.light ? { ...x0, light: theLight(x0.light) } : x0;
+    if (x.light && x.glow) {                                              // 灯一直亮着，电流在范围里
+      const i = state[x.light] && state[x.light] !== 'ok' ? 0 : Math.max(0, sim.solution().i[x.light] ?? 0), [lo, hi] = x.glow;
+      return { ...x, pass: i >= lo && i <= hi, amps: i, detail: !lit.length ? '板上没有 LED' : i < 1e-4 ? 'LED 没有亮：流过它的电流是 0' : i < lo ? `LED 只有一点点亮：电流 ${fmt(i, 'A')}，至少要 ${fmt(lo, 'A')}` : i > hi ? `电流 ${fmt(i, 'A')}，超过了 ${fmt(hi, 'A')}` : `LED 亮着，电流 ${fmt(i, 'A')}` };
+    }
     if (x.i2c != null) {                                                  // 板子在总线上找到了这个地址
       const ok = sim.events.find((e) => e.kind === 'i2c' && e.addr === x.i2c && e.ok), bad = sim.events.find((e) => e.kind === 'i2c' && !e.ok && e.why) as any;
       return { ...x, pass: !!ok, detail: ok ? `地址 0x${x.i2c.toString(16)} 有应答` : bad?.why ? `地址 0x${x.i2c.toString(16)} 没有应答` : `程序没有去找地址 0x${x.i2c.toString(16)}` };
@@ -108,6 +117,18 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
         if (over) stepsOut.push({ t: went.t, lane: 'board', kind: 'note', text: `${pin} 自己也超了：输出 ${fmt(over.value, 'A')}，单脚上限 ${fmt(over.rated, 'A')}。时间长了引脚也会坏`, part: src.id });
       }
       stepsOut.push({ t: d.t, lane: 'circuit', kind: 'broken', text: d.text, data: `通电 ${((d.t - (went?.t ?? 0)) * 1000).toFixed(0)} 毫秒后`, part: d.id });
+    } else if (c.glow && lit.length) {
+      // 没有元件损坏，灯就是不亮：顺着回路找断在哪、或者电流从哪抄了近路
+      const led = diagram.parts.find((p) => p.id === c.light)!, m = defs[led.type].model, na = sim.net.netOf(`${led.id}:${m.a}`), nk = sim.net.netOf(`${led.id}:${m.k}`), s = sim.solution();
+      const isBoard = (t: string) => !!defs[diagram.parts.find((p) => p.id === t.split(':')[0])?.type ?? '']?.breadboard;
+      const others = (n: string) => (sim.net.nets[n] ?? []).filter((t) => !isBoard(t) && !t.startsWith(led.id + ':'));
+      const hole = (pin: string) => led.at?.[pin]?.split(':')[1] ?? '?', bat = diagram.parts.find((p) => defs[p.type]?.model?.kind === 'battery');
+      if (bat) stepsOut.push({ t: 0, lane: 'circuit', kind: 'trigger', text: `电池盒给出 ${defs[bat.type].model.volts}V。电流要从正极出发，一路经过元件，回到负极，形成一个圈，灯才会亮`, part: bat.id });
+      if (na === nk) stepsOut.push({ t: 0, lane: 'board', kind: 'path', broken: true, text: `LED 的两只脚插在 ${hole(m.a)} 和 ${hole(m.k)}：这两个孔在同一列，面包板里面是同一条金属片。电流直接从金属片走了，不经过 LED`, data: '同一条金属片上的孔 = 已经用导线连在一起', part: led.id });
+      else if (!others(na).length || !others(nk).length) { const open = !others(na).length ? m.a : m.k; stepsOut.push({ t: 0, lane: 'board', kind: 'path', broken: true, text: `LED 的${open === m.a ? '长脚（正极）' : '短脚（负极）'}插在 ${hole(open)}，这条金属片上没有接别的东西：回路在这里断开了`, data: '要有别的元件或导线也插在这一列的孔里', part: led.id }); }
+      else if ((s.v[nk] ?? 0) - (s.v[na] ?? 0) > 0.5) stepsOut.push({ t: 0, lane: 'circuit', kind: 'path', broken: true, text: 'LED 接反了：它只让电流从长脚（正极）流向短脚（负极）。现在短脚那边的电压更高，电流过不去', data: `长脚 ${fmt(s.v[na] ?? 0, 'V')}，短脚 ${fmt(s.v[nk] ?? 0, 'V')}`, part: led.id });
+      else stepsOut.push({ t: 0, lane: 'circuit', kind: 'path', broken: true, text: '从电池正极到负极的这一圈没有接通：顺着导线一段一段看，哪两个该连的地方没插在同一条金属片上', part: led.id });
+      stepsOut.push({ t: 0.05, lane: 'circuit', kind: 'reading', text: `流过 LED 的电流是 ${fmt(Math.max(0, s.i[led.id] ?? 0), 'A')}`, data: '大约 1mA 以上才看得出亮，这颗灯额定 20mA', part: led.id });
     } else if (sim.events.some((e) => e.kind === 'i2c' && !e.ok && e.why)) {
       // I2C 上找不到器件：程序怎么配的总线 → 接线上哪里不对 → 程序在哪一行因此出错
       const src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const k = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return k < 0 ? undefined : k + 1; };

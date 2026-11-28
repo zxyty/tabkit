@@ -8,22 +8,45 @@ import { buildUno, UNO_PINS, UNO_SIZE } from './models/uno.ts';
 import { buildC3DevKitM1, C3_PINS, C3_SIZE } from './models/esp32c3-devkitm1.ts';
 
 export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
-type Opts = { defs: Record<string, PartDef>; onPick: (hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) => void };
+type Opts = { defs: Record<string, PartDef>; onPick: (hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) => void; onHover?: (hole: string | null) => void };
 
 const P = 2.54;
-const BB = { x: 28, z: 0, cols: 30 };                       // 面包板中心
+const BB = { x: 28, z: 0, cols: 30, w: 30 * P + 6, d: 54 };   // 第一块面包板的中心和外形（400 孔的半尺寸板：约 82 × 54 × 8.5mm）
 const UNO = { x: -76, z: 0 };                                // Uno 中心；板上坐标 (bx, by) → 世界 (UNO.x − w/2 + bx, UNO.z + d/2 − by)
 const ROWZ: Record<string, number> = { a: 13.97, b: 11.43, c: 8.89, d: 6.35, e: 3.81, f: -3.81, g: -6.35, h: -8.89, i: -11.43, j: -13.97 };
 const RAILZ: Record<string, number> = { bn: 19.6, bp: 22.14, tn: -19.6, tp: -22.14 };
-const TOP = 9.6;                                             // 面包板顶面高度
+const TOP = 8.5;                                             // 面包板顶面高度
+/** 电源轨上第 i 个孔（1–25）对着第几列：5 个一组，组和组之间空一列，从第 2 列排到第 30 列 */
+const railCol = (i: number) => i + Math.floor((i - 1) / 5) + 1;
+/** 每块面包板的中心。第一块在老位置；后面的按 attrs.dock 拼在前一块的后面（back，默认）、前面（front）或右边（right），和实物靠燕尾槽拼接一样紧挨着 */
+const BBS = new Map<string, { x: number; z: number }>([['bb', { x: BB.x, z: BB.z }]]);
+export function layoutBoards(d: Diagram, defs: Record<string, PartDef>): boolean {
+  const next = new Map<string, { x: number; z: number }>(); let prev = { x: BB.x, z: BB.z }, first = true;
+  for (const p of d.parts) {
+    if (!defs[p.type]?.breadboard) continue;
+    const dock = p.attrs?.dock ?? 'back', at = first ? prev : dock === 'right' ? { x: prev.x + BB.w, z: prev.z } : dock === 'front' ? { x: prev.x, z: prev.z + BB.d } : { x: prev.x, z: prev.z - BB.d };
+    next.set(p.id, at); prev = at; first = false;
+  }
+  if (!next.size) next.set('bb', { x: BB.x, z: BB.z });
+  const same = next.size === BBS.size && [...next].every(([k, v]) => BBS.get(k)?.x === v.x && BBS.get(k)?.z === v.z);
+  if (!same) { BBS.clear(); for (const [k, v] of next) BBS.set(k, v); }
+  return !same;
+}
+export const boardIds = () => [...BBS.keys()];
+/** 一个孔属于哪条金属片：'bb:e12' → 'bb:g0c12'，'bb:tp.3' → 'bb:tp' */
+export function stripOf(t: string): string | null {
+  const [part, pin] = t.split(':'), m = /^([a-j])(\d+)$/.exec(pin ?? ''), r = /^([a-z]{2})\.(\d+)$/.exec(pin ?? '');
+  if (!BBS.has(part)) return null;
+  return m ? `${part}:g${'abcde'.includes(m[1]) ? 0 : 1}c${m[2]}` : r && RAILZ[r[1]] != null ? `${part}:${r[1]}` : null;
+}
 
 /** 端点 → 世界坐标（毫米）。'bb:e12'、'bb:tp.3'、'uno:D13'、'uno:GND' */
 export function terminalPos(t: string): THREE.Vector3 | null {
-  const [part, pin] = t.split(':');
-  if (part === 'bb') {
+  const [part, pin] = t.split(':'), at = BBS.get(part);
+  if (at) {
     const m = /^([a-j])(\d+)$/.exec(pin), r = /^([a-z]{2})\.(\d+)$/.exec(pin);
-    if (m) return new THREE.Vector3(BB.x + (+m[2] - 15.5) * P, TOP, BB.z + ROWZ[m[1]]);
-    if (r && RAILZ[r[1]] != null) return new THREE.Vector3(BB.x + (+r[2] - 13) * P * 1.2, TOP, BB.z + RAILZ[r[1]]);
+    if (m && +m[2] >= 1 && +m[2] <= BB.cols) return new THREE.Vector3(at.x + (+m[2] - 15.5) * P, TOP, at.z + ROWZ[m[1]]);
+    if (r && RAILZ[r[1]] != null && +r[2] >= 1 && +r[2] <= 25) return new THREE.Vector3(at.x + (railCol(+r[2]) - 15.5) * P, TOP, at.z + RAILZ[r[1]]);
     return null;
   }
   if (part === 'uno') {
@@ -34,8 +57,10 @@ export function terminalPos(t: string): THREE.Vector3 | null {
 }
 export function allHoles(): string[] {
   const out: string[] = [];
-  for (const r of Object.keys(ROWZ)) for (let c = 1; c <= BB.cols; c++) out.push(`bb:${r}${c}`);
-  for (const r of Object.keys(RAILZ)) for (let i = 1; i <= 25; i++) out.push(`bb:${r}.${i}`);
+  for (const id of BBS.keys()) {
+    for (const r of Object.keys(ROWZ)) for (let c = 1; c <= BB.cols; c++) out.push(`${id}:${r}${c}`);
+    for (const r of Object.keys(RAILZ)) for (let i = 1; i <= 25; i++) out.push(`${id}:${r}.${i}`);
+  }
   return out;
 }
 
@@ -69,27 +94,43 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd2', metalness: 0.9, roughness: 0.28 });
   const shadow = (o: THREE.Object3D) => { o.traverse((m) => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
 
-  // 面包板：白色塑料体 + 孔（实例化的小方孔）+ 电源轨色线 + 行列标记
-  const holeMeshes: THREE.InstancedMesh[] = [];
-  const holes = allHoles();
-  {
-    const w = BB.cols * P + 6, d = 54;
-    const c = document.createElement('canvas'); c.width = 1640; c.height = 1080; const g = c.getContext('2d')!, sx = c.width / w, sz = c.height / d;
+  // 面包板：白色塑料体 + 孔（实例化的小方孔）+ 电源轨色线 + 行列标记 + 里面的金属片（透视时才看得见）
+  let holes: string[] = [], holeIM: THREE.InstancedMesh = null as any;
+  const bbGroup = new THREE.Group(); scene.add(bbGroup);
+  const strips = new Map<string, THREE.Mesh>(); let xrayOn = false, hot: string | null = null;
+  const bbTex = (() => {
+    const w = BB.w, d = BB.d, c = document.createElement('canvas'); c.width = 1640; c.height = 1080; const g = c.getContext('2d')!, sx = c.width / w, sz = c.height / d;
     g.fillStyle = '#f1efe8'; g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = '#d9d6cc'; g.fillRect(0, (d / 2 - 1.5) * sz, c.width, 3 * sz);                                 // 中间的槽
-    for (const [r, col] of [['bp', '#e5484d'], ['bn', '#3b82f6'], ['tp', '#e5484d'], ['tn', '#3b82f6']] as const) { g.fillStyle = col; g.fillRect(3 * sx, (d / 2 + RAILZ[r] + (RAILZ[r] > 0 ? (r === 'bp' ? 1.3 : -1.6) : (r === 'tp' ? -1.6 : 1.3))) * sz, c.width - 6 * sx, 0.35 * sz); }
-    g.fillStyle = '#8a877d'; g.font = `${1.5 * sz}px ui-monospace, Consolas, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [r, col] of [['bp', '#e5484d'], ['bn', '#3b82f6'], ['tp', '#e5484d'], ['tn', '#3b82f6']] as const) { g.fillStyle = col; g.fillRect((w / 2 - 13.5 * P - 1.6) * sx, (d / 2 + RAILZ[r] + (RAILZ[r] > 0 ? (r === 'bp' ? 1.3 : -1.6) : (r === 'tp' ? -1.6 : 1.3))) * sz, (28 * P + 3.2) * sx, 0.35 * sz); }
+    g.font = `bold ${1.7 * sz}px ui-monospace, Consolas, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const [r, sign, col] of [['bp', '+', '#e5484d'], ['bn', '−', '#3b82f6'], ['tp', '+', '#e5484d'], ['tn', '−', '#3b82f6']] as const) { g.fillStyle = col; g.fillText(sign, 1.7 * sx, (d / 2 + RAILZ[r]) * sz); g.fillText(sign, c.width - 1.7 * sx, (d / 2 + RAILZ[r]) * sz); }
+    g.fillStyle = '#8a877d'; g.font = `${1.5 * sz}px ui-monospace, Consolas, monospace`;
     for (let col = 1; col <= BB.cols; col++) if (col === 1 || col % 5 === 0) { const x = (w / 2 + (col - 15.5) * P) * sx; g.fillText(String(col), x, (d / 2 + 16.3) * sz); g.fillText(String(col), x, (d / 2 - 16.3) * sz); }
     for (const [r, z] of Object.entries(ROWZ)) { g.fillText(r, 1.6 * sx, (d / 2 + z) * sz); g.fillText(r, c.width - 1.6 * sx, (d / 2 + z) * sz); }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    const side = new THREE.MeshStandardMaterial({ color: '#e9e6dd', roughness: 0.6 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(w, TOP, d), [side, side, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }), side, side, side]);
-    body.position.set(BB.x, TOP / 2, BB.z); scene.add(shadow(body));
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1.05, 0.5, 1.05), new THREE.MeshStandardMaterial({ color: '#1b1b1d', roughness: 0.8 }), holes.length);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; return tex;
+  })();
+  const copper = () => new THREE.MeshStandardMaterial({ color: '#f0a23c', metalness: 0.55, roughness: 0.35, emissive: '#ff9a1f', emissiveIntensity: 0.25, transparent: true, opacity: 0.78, depthWrite: false });
+  function paintStrips() { for (const [k, m] of strips) { const on = k === hot; m.visible = xrayOn || on; const mat = m.material as THREE.MeshStandardMaterial; mat.emissiveIntensity = on ? 2.4 : 0.25; mat.opacity = on ? 1 : 0.7; mat.color.set(on ? '#ffd27a' : '#f0a23c'); m.scale.set(on ? 1.5 : 1, on ? 3 : 1, 1); m.renderOrder = on ? 6 : 3; (mat as any).depthTest = !on; } }
+  function buildBoards() {
+    bbGroup.clear(); strips.clear(); holes = allHoles();
+    const side = new THREE.MeshStandardMaterial({ color: '#e9e6dd', roughness: 0.6 }), top = new THREE.MeshStandardMaterial({ map: bbTex, roughness: 0.55 });
+    for (const [id, at] of BBS) {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(BB.w, TOP, BB.d), [side, side, top, side, side, side]);
+      body.position.set(at.x, TOP / 2, at.z); bbGroup.add(shadow(body));
+      // 侧面的燕尾榫：实物靠它一块接一块拼起来
+      for (const dx of [-24, 0, 24]) { const tab = new THREE.Mesh(new THREE.BoxGeometry(5, TOP * 0.55, 1.6), side); tab.position.set(at.x + dx, TOP * 0.3, at.z - BB.d / 2 - 0.8); bbGroup.add(tab); }
+      for (const dz of [-14, 14]) { const tab = new THREE.Mesh(new THREE.BoxGeometry(1.6, TOP * 0.55, 5), side); tab.position.set(at.x + BB.w / 2 + 0.8, TOP * 0.3, at.z + dz); bbGroup.add(tab); }
+      // 金属片：中间每列上下各一条（5 个孔），电源轨每条一整根
+      for (let c = 1; c <= BB.cols; c++) for (const [g, z] of [[0, (ROWZ.a + ROWZ.e) / 2], [1, (ROWZ.f + ROWZ.j) / 2]] as const) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 4 * P + 1.7), copper()); m.position.set(at.x + (c - 15.5) * P, TOP + 0.14, at.z + z); m.visible = false; m.renderOrder = 3; bbGroup.add(m); strips.set(`${id}:g${g}c${c}`, m); }
+      for (const [r, z] of Object.entries(RAILZ)) { const m = new THREE.Mesh(new THREE.BoxGeometry(28 * P + 1.7, 0.22, 1.5), copper()); m.position.set(at.x + 0.5 * P, TOP + 0.14, at.z + z); m.visible = false; m.renderOrder = 3; bbGroup.add(m); strips.set(`${id}:${r}`, m); }
+    }
+    holeIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1.05, 0.5, 1.05), new THREE.MeshStandardMaterial({ color: '#1b1b1d', roughness: 0.8 }), holes.length);
     const m = new THREE.Matrix4();
-    holes.forEach((h, i) => { const p = terminalPos(h)!; m.setPosition(p.x, TOP - 0.2, p.z); im.setMatrixAt(i, m); im.setColorAt(i, new THREE.Color('#1b1b1d')); });
-    im.userData.holes = holes; scene.add(im); holeMeshes.push(im);
+    holes.forEach((h, i) => { const p = terminalPos(h)!; m.setPosition(p.x, TOP - 0.2, p.z); holeIM.setMatrixAt(i, m); holeIM.setColorAt(i, new THREE.Color('#1b1b1d')); });
+    bbGroup.add(holeIM); paintStrips();
   }
+  buildBoards();
   // Uno：按官方机械尺寸建的模型（models/uno.ts）
   // 开发板在 build 里按接线图放：Uno 摆在面包板左边；ESP32-C3-DevKitM-1 直接插在面包板上
   let uno: ReturnType<typeof buildUno> | null = null, esp: ReturnType<typeof buildC3DevKitM1> | null = null;
@@ -108,6 +149,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   const leg = (from: THREE.Vector3, to: THREE.Vector3, r = 0.28) => { const d = to.clone().sub(from), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), metal); m.position.copy(from).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; };
 
   function build(d: Diagram) {
+    if (layoutBoards(d, opts.defs)) buildBoards();
     diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k];
     const first = boards.children.length === 0 && !uno && !esp;
     for (const p of d.parts) {
@@ -123,20 +165,55 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     for (const p of d.parts) {
       const def = opts.defs[p.type]; if (!def?.model || !p.at) continue;
       const g = new THREE.Group(); g.userData.part = p.id;
-      if (def.model.kind === 'i2c' && def.model.screen) {
-        // 0.96 寸 OLED 模块：排针在模块上沿，模块朝人这边平躺在面包板上方，画面正对着看的人
+      if (def.model.kind === 'battery') {
+        // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
+        const pos = terminalPos(p.at[def.model.pos])!, neg = terminalPos(p.at[def.model.neg])!, b0 = BBS.get(pos && p.at[def.model.pos].split(':')[0])!;
+        const [bw, bd, bh] = def.mechanical.holder, cx = b0.x - BB.w / 2 - 12 - bw / 2, cz = b0.z + BB.d / 2 - bd / 2 + 6;
+        const tray = new THREE.Mesh(new THREE.BoxGeometry(bw, bh * 0.62, bd), new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.55 })); tray.position.set(cx, bh * 0.31, cz); tray.userData.part = p.id; g.add(tray);
+        const wrap = (() => { const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d')!; const gr = x.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, '#1f7a4d'); gr.addColorStop(0.72, '#1f7a4d'); gr.addColorStop(0.74, '#d8a531'); gr.addColorStop(1, '#d8a531'); x.fillStyle = gr; x.fillRect(0, 0, 512, 128); x.fillStyle = '#fff'; x.font = 'bold 44px ui-sans-serif, system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillText('AA  1.5V', 60, 64); x.font = 'bold 60px ui-sans-serif, system-ui'; x.fillText('+', 440, 62); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.center.set(0.5, 0.5); t.rotation = Math.PI / 2; t.anisotropy = 8; return t; })();
+        const [cl, cr] = def.mechanical.cell;
+        for (let k = 0; k < 3; k++) {
+          const dir = k % 2 ? -1 : 1, z = cz + (k - 1) * (bd / 3 - 0.6), cell = new THREE.Mesh(new THREE.CylinderGeometry(cr, cr, cl - 1.5, 28), [new THREE.MeshStandardMaterial({ map: wrap, roughness: 0.4, metalness: 0.2 }), metal, metal]);
+          cell.rotation.z = -dir * Math.PI / 2; cell.position.set(cx, cr + 1.6, z); cell.userData.part = p.id;
+          const nub = new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 1.5, 16), metal); nub.rotation.z = Math.PI / 2; nub.position.set(cx + dir * (cl / 2), cr + 1.6, z);
+          const spring = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 4.4, 3, 12, 1, true), metal); spring.rotation.z = Math.PI / 2; spring.position.set(cx - dir * (cl / 2 + 1), cr + 1.6, z);
+          g.add(cell, nub, spring);
+        }
+        for (const [to, col, dz] of [[pos, '#d92b2b', -bd / 2 + 6], [neg, '#151517', bd / 2 - 6]] as const) {
+          const from = new THREE.Vector3(cx + bw / 2, bh * 0.4, cz + dz), mid = from.clone().lerp(to, 0.5);
+          const curve = new THREE.CatmullRomCurve3([from, from.clone().add(new THREE.Vector3(7, 3, 0)), mid.clone().setY(TOP + 16), to.clone().setY(TOP + 9), to.clone().setY(TOP + 2.5)], false, 'catmullrom', 0.5);
+          const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.65, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 })); tube.userData.part = p.id;
+          g.add(tube, leg(to.clone().setY(TOP - 3), to.clone().setY(TOP + 3), 0.3));
+        }
+      } else if (def.model.kind === 'i2c' && def.model.screen) {
+        // 0.96 寸 OLED 模块（四针 I2C）：排针焊在板子上沿、朝下插进面包板，模块平躺在板子上方，屏幕朝上。
+        // 尺寸见 parts/oled-ssd1306/part.json 的 mechanical：玻璃和显示区来自面板规格书，电路板是市面上最常见的那一版。
         const pts = Object.values(p.at).map((h) => terminalPos(h)!), cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, pz = pts[0].z, mech = def.mechanical;
-        const [pw, pd, pt] = mech.pcb, [gw, gd, gt] = mech.glass, [aw, ad] = mech.active, z0 = pz - mech.header_from_top, yb = TOP + 2.54;
-        const pcb = new THREE.Mesh(new THREE.BoxGeometry(pw, pt, pd), new THREE.MeshStandardMaterial({ color: '#16408f', roughness: 0.5 })); pcb.position.set(cx, yb + pt / 2, z0 + pd / 2); pcb.userData.part = p.id;
-        const glass = new THREE.Mesh(new THREE.BoxGeometry(gw, gt, gd), new THREE.MeshStandardMaterial({ color: '#050608', roughness: 0.35, metalness: 0, envMapIntensity: 0.12 })); glass.position.set(cx, yb + pt + gt / 2, z0 + 4.6 + gd / 2); glass.userData.part = p.id;
+        const [pw, pd, pt] = mech.pcb, [gw, gd, gt] = mech.glass, [aw, ad] = mech.active, z0 = pz - mech.header_from_top, yb = TOP + 2.54, gz = z0 + mech.glass_from_top, names = def.pins.map((q: any) => q.id);
+        const S = 24, c = document.createElement('canvas'); c.width = Math.round(pw * S); c.height = Math.round(pd * S); const x = c.getContext('2d')!;
+        x.fillStyle = '#10397f'; x.fillRect(0, 0, c.width, c.height);
+        x.strokeStyle = 'rgba(120,170,255,.16)'; x.lineWidth = 0.25 * S; for (let k = 0; k < 7; k++) { x.beginPath(); x.moveTo((3 + k * 3.4) * S, 3.4 * S); x.lineTo((3 + k * 3.4) * S, (mech.glass_from_top - 0.2) * S); x.stroke(); }
+        for (const [hx, hz] of mech.holes as number[][]) { x.fillStyle = '#d2b24a'; x.beginPath(); x.arc(hx * S, hz * S, 1.75 * S, 0, 7); x.fill(); x.fillStyle = '#0b0b0d'; x.beginPath(); x.arc(hx * S, hz * S, 1.05 * S, 0, 7); x.fill(); }
+        x.font = `bold ${1.05 * S}px ui-sans-serif, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+        names.forEach((n: string, k: number) => { const px = (pw / 2 + (k - (names.length - 1) / 2) * P) * S; x.fillStyle = '#d7dbe0'; x.beginPath(); x.arc(px, mech.header_from_top * S, 0.95 * S, 0, 7); x.fill(); x.fillStyle = '#f2f4f7'; x.fillText(n, px, (mech.header_from_top + 1.9) * S); });
+        const ptex = new THREE.CanvasTexture(c); ptex.colorSpace = THREE.SRGBColorSpace; ptex.anisotropy = 8;
+        const edge = new THREE.MeshStandardMaterial({ color: '#0d2f69', roughness: 0.6 });
+        const pcb = new THREE.Mesh(new THREE.BoxGeometry(pw, pt, pd), [edge, edge, new THREE.MeshStandardMaterial({ map: ptex, roughness: 0.45 }), edge, edge, edge]); pcb.position.set(cx, yb + pt / 2, z0 + pd / 2); pcb.userData.part = p.id;
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(gw, gt, gd), new THREE.MeshPhysicalMaterial({ color: '#06070a', roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 0.35 })); glass.position.set(cx, yb + pt + gt / 2, gz + gd / 2); glass.userData.part = p.id;
         const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 64; canvas.getContext('2d')!.fillRect(0, 0, 128, 64);
         const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
         const glow = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
-        const face = new THREE.Mesh(new THREE.PlaneGeometry(aw, ad), glow); face.rotation.x = -Math.PI / 2; face.position.set(cx, yb + pt + gt + 0.02, z0 + 4.6 + 2.2 + ad / 2); face.userData.part = p.id;
+        const az = gz + mech.active_from_glass_top;
+        const bezel = new THREE.Mesh(new THREE.PlaneGeometry(aw + 1.6, ad + 1.6), new THREE.MeshBasicMaterial({ color: '#0b0d12' })); bezel.rotation.x = -Math.PI / 2; bezel.position.set(cx, yb + pt + gt + 0.012, az + ad / 2);
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(aw, ad), glow); face.rotation.x = -Math.PI / 2; face.position.set(cx, yb + pt + gt + 0.02, az + ad / 2); face.userData.part = p.id;
+        // 玻璃下沿：驱动芯片（一条细长的灰色硅片）和折到背面去的软排线
+        const chip = new THREE.Mesh(new THREE.PlaneGeometry(13.5, 0.9), new THREE.MeshBasicMaterial({ color: '#3a3f4a' })); chip.rotation.x = -Math.PI / 2; chip.position.set(cx, yb + pt + gt + 0.014, az + ad + 2.3);
+        const fpcMat = new THREE.MeshStandardMaterial({ color: '#b8742a', roughness: 0.55, metalness: 0.15 });
+        const fpc = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.18, pd - mech.glass_from_top - gd + 1.2), fpcMat); fpc.position.set(cx, yb + pt + 0.1, gz + gd + (pd - mech.glass_from_top - gd) / 2 - 0.6);
+        const fold = new THREE.Mesh(new THREE.BoxGeometry(12.2, pt + 0.5, 0.3), fpcMat); fold.position.set(cx, yb + pt / 2, z0 + pd + 0.15);   // 软排线从板子下沿折到背面
         const header = new THREE.Mesh(new THREE.BoxGeometry(pts.length * P, 2.54, 2.5), new THREE.MeshStandardMaterial({ color: '#19191c', roughness: 0.5 })); header.position.set(cx, TOP + 1.27, pz);
-        const flex = new THREE.Mesh(new THREE.BoxGeometry(12, 0.2, 3.2), new THREE.MeshStandardMaterial({ color: '#b5651d', roughness: 0.6 })); flex.position.set(cx, yb + pt + 0.1, z0 + 4.6 + gd + 1.6);
-        g.add(pcb, glass, face, header, flex, ...pts.map((q) => leg(q.clone().setY(TOP - 3), q.clone().setY(yb + pt + 0.6), 0.32)));
-        for (const [dx, dz] of [[-1, 2.2], [1, 2.2], [-1, pd - 2.2], [1, pd - 2.2]]) { const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, pt + 0.1, 16), new THREE.MeshStandardMaterial({ color: '#c9b037', metalness: 0.8, roughness: 0.35 })); hole.position.set(cx + dx * (pw / 2 - 2.2), yb + pt / 2, z0 + dz); g.add(hole); }
+        g.add(pcb, glass, bezel, face, chip, fpc, fold, header, ...pts.map((q) => leg(q.clone().setY(TOP - 3), q.clone().setY(yb + pt + 0.9), 0.32)));
+        for (const q of pts) { const joint = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.9, 12), metal); joint.position.set(q.x, yb + pt + 0.45, q.z); g.add(joint); }
         screens[p.id] = { canvas, tex, shown: null, glow };
       } else if (def.model.kind === 'switch') {
         // 6×6 轻触按键：四只脚跨在中缝两边，黑色方壳，上面是圆按帽（按下去会沉一点）
@@ -222,7 +299,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   }
 
   // 孔高亮：摆元件 / 挪导线时，能插的孔亮起来
-  const holeIM = holeMeshes[0], cBase = new THREE.Color('#1b1b1d'), cArm = new THREE.Color('#3ad17f'), cBad = new THREE.Color('#ff5f72');
+  const cBase = new THREE.Color('#1b1b1d'), cArm = new THREE.Color('#3ad17f'), cBad = new THREE.Color('#ff5f72');
   function armHoles(on: boolean, bad: Set<string> = new Set(), busy: Set<string> = new Set()) {
     armed = on;
     holes.forEach((h, i) => holeIM.setColorAt(i, !on || busy.has(h) ? cBase : bad.has(h) ? cBad : cArm));
@@ -239,7 +316,16 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       if (o?.userData.wire) { opts.onPick({ wire: o.userData.wire, end: o.userData.end }); return; }
       if (o?.userData.part) { opts.onPick({ part: o.userData.part }); return; }
     }
+    const bare = ray.intersectObject(holeIM)[0]; if (bare?.instanceId != null) { opts.onPick({ hole: holes[bare.instanceId] }); return; }
     opts.onPick(null);
+  });
+  // 鼠标滑过一个孔：它所在的那条金属片亮一下（触屏上靠点）
+  let hoverAt = 0;
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' || e.buttons || performance.now() - hoverAt < 60) return; hoverAt = performance.now();
+    const r = canvas.getBoundingClientRect(); ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, camera);
+    const hit = ray.intersectObject(holeIM)[0], hole = hit?.instanceId != null ? holes[hit.instanceId] : null;
+    opts.onHover?.(hole);
   });
 
   function resize() { const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w / h < 1 ? 50 : 36; camera.updateProjectionMatrix(); }
@@ -254,8 +340,15 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   };
   function view(name: string) {
     if (name === 'esp' && espAt) { camera.position.set(espAt.x - 6, 62, espAt.z + 70); controls.target.copy(espAt); return; }
-    const v = !uno && name === 'desk' ? [new THREE.Vector3(BB.x - 2, 100, 118), new THREE.Vector3(BB.x, 8, 2)] : !uno && name === 'top' ? [new THREE.Vector3(BB.x, 235, 1), new THREE.Vector3(BB.x, 0, 0)] : VIEWS[name];
-    if (v) { camera.position.copy(v[0]); controls.target.copy(v[1]); }
+    if (uno && VIEWS[name]) { camera.position.copy(VIEWS[name][0]); controls.target.copy(VIEWS[name][1]); return; }
+    // 没有 Uno：按面包板（和电池盒）占的范围取景
+    const xs = [...BBS.values()].map((b) => b.x), zs = [...BBS.values()].map((b) => b.z), hasBat = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'battery');
+    const x0 = Math.min(...xs) - BB.w / 2 - (hasBat ? 78 : 0), x1 = Math.max(...xs) + BB.w / 2, z0 = Math.min(...zs) - BB.d / 2, z1 = Math.max(...zs) + BB.d / 2 + (hasBat ? 8 : 0);
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, k = Math.max(hasBat ? 0.85 : 1, (x1 - x0) / 118, (z1 - z0) / 66) * (camera.aspect < 1 ? 1.25 : 1);
+    if (name === 'top') { camera.position.set(cx, 235 * k, cz + 1); controls.target.set(cx, 0, cz); }
+    else if (name === 'close') { const b = [...BBS.values()][0]; camera.position.set(b.x, 128 * (camera.aspect < 1 ? 1.5 : 1), b.z + 34); controls.target.set(b.x, TOP, b.z + 14); }      // 讲解用：凑近了从上往下看第一块面包板，画面下方留给讲解卡片
+    else if (name === 'board') { const b = [...BBS.values()][0]; camera.position.set(b.x, 150, b.z + 46); controls.target.set(b.x, TOP, b.z + 2); }
+    else { camera.position.set(cx - 2, 100 * k, cz + 118 * k); controls.target.set(cx, 8, cz + 2); }
   }
   return {
     build, setMoment, armHoles,
@@ -264,6 +357,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     /** 端点在页面上的位置（像素），lift 是抬高多少毫米（点插头用）。测试脚本靠它模拟真实点击 */
     screenOf(t: string, lift = 0): [number, number] | null { const p = terminalPos(t); if (!p) return null; camera.updateMatrixWorld(); const v = p.clone().setY(p.y + lift).project(camera), r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
     select(id: string | null) { selected = id; },
+    /** 看面包板里面：把所有金属片显示出来 */
+    xray(on: boolean) { xrayOn = on; paintStrips(); },
+    /** 让一个孔所在的那条金属片亮起来（null = 都不亮） */
+    strip(hole: string | null) { const k = hole ? stripOf(hole) : null; if (k === hot) return; hot = k; paintStrips(); },
     view,
     focus(t: string) { const p = terminalPos(t); if (p) { controls.target.lerp(p, 0.8); camera.position.lerp(new THREE.Vector3(p.x + 10, 70, p.z + 80), 0.8); } },
   };

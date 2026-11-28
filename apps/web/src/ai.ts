@@ -61,7 +61,7 @@ export function setupAI(ctx: AiCtx) {
   const TOOLS: Record<string, (a: any) => Promise<any> | any> = {
     look_at_bench() {
       const { diagram, run, net, pre } = ctx.mine(), L = ctx.lesson;
-      const nets = Object.entries(net.nets).map(([n, ts]) => [n === '0' ? 'GND' : n, ts.filter((t) => !/^bb:/.test(t))] as const).filter(([, ts]) => ts.length).map(([n, ts]) => `${n}: ${ts.join(', ')}`);
+      const nets = Object.entries(net.nets).map(([n, ts]) => [n === '0' ? 'GND' : n, ts.filter((t) => !/^bb\d*:/.test(t))] as const).filter(([, ts]) => ts.length).map(([n, ts]) => `${n}: ${ts.join(', ')}`);
       return {
         lesson: { title: T(L.title), learn: L.learn, requirements: L.promises.map((p: any) => ({ id: p.id, text: T(p.text) })), scenario: T(L.scenarios[0].name) },
         box: L.box.filter((b: any) => ctx.defs[b.part]?.model).map((b: any) => ({ type: b.part, attrs: b.attrs, left: (b.count ?? 1) - diagram.parts.filter((p) => p.type === b.part).length })),

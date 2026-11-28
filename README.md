@@ -5,6 +5,10 @@
 零基础的人从「点亮一颗 LED」走到「几块板子联网、带外壳、能出 PCB」：在 3D 桌面上把元件插到面包板上、写代码、跑真的固件。
 接错、烧坏、跑不通时，它会指着那根线、那个引脚、那一行代码告诉你**为什么**，再带你修好。
 
+![第 0 课：讲解时把面包板「看穿」，橙色的是孔下面的金属片，亮起来的是第 12 列 a–e 那一条](docs/images/lesson00-guide.png)
+
+![第 0 课修好以后：电池、电阻、LED 在面包板上连成回路，LED 亮着，电流 11mA](docs/images/lesson00-lit.png)
+
 ![第 1 课：不串电阻，LED 0.3 秒后烧断，右边是从代码行到这颗 LED 的证据链](docs/images/lesson01-burnt.png)
 
 ![按提示串上 220Ω 电阻后：每秒闪一次，电流约 12mA，过关](docs/images/lesson01-fixed.png)
@@ -27,6 +31,12 @@
 
 ## 现在能做什么
 
+- **第 0 课「面包板：不用焊接搭电路」**（默认打开的就是它）：给完全没碰过的人。没有开发板也没有程序，只有电池盒、电阻、LED。
+  - 先是六步讲解：面包板是干什么的 → 把板子「看穿」，看孔下面的金属片 → 中间每列 5 个孔是一条 → 两边电源轨是一整排 → 电流要绕一圈 → 轮到你。每一步工作台跟着换镜头、亮起对应的金属片。
+  - 随时点任何一个孔：它所在的那条金属片亮起来，右边列出这条金属片上现在插着什么、它们因此连在了一起；右上角「看内部」把所有金属片都显示出来。
+  - 起始接法里 LED 的两只脚插在同一列，被金属片短接，不亮。「为什么」直接说出是哪两个孔、为什么电流没经过 LED。接反、回路断开、不串电阻（会烧）也都各有说法。
+  - 修好后约 11mA（4.5V − LED 约 2V，落在 220Ω 上）。
+- **不够用就再拼一块面包板**：元件盒下面的按钮，和实物一样靠侧面的燕尾榫拼上去；两块板子里面的金属片不相通，要用导线连过去。
 - **第 1 课「点亮一颗 LED（顺便烧一颗）」**：Arduino Uno 跑真的 `blink.ino` 固件（avr8js），电路实时求解。
   - 起始电路没有限流电阻：LED 上约 84mA（额定 20mA），0.3 秒后烧断，两条要求都没守住。
   - 「为什么」里是一条证据链：程序哪一行让 D13 输出高电平 → 回路里没有电阻 → 电流是额定的 4.2 倍 → 烧断 → 后果。点任意一环，工作台回到那一刻。
@@ -63,6 +73,7 @@
   - 还没有：蓝牙、I2C 从机、SPI 主机、RMT（板载 RGB 灯）、定时器组的计数器、看门狗超时、深度睡眠；PWM 没有模拟渐变；按键没有模拟抖动；悬空输入的「噪声」是随机翻转，只表示它不可靠，不代表真实的干扰波形。没专门实现的寄存器是「写什么读回什么」。
   - 两处和真芯片不同、需要知道的地方：乐鑫发布的 ROM 文件里，ROM 启动时要拷进内存的初始数据没有放在 ROM 地址上，这里按程序头记录的位置拼了回去，有一个 4 字节的槽位没找到对应的数据，留空了；ADC 各衰减档的满量程是近似值，eFuse 里没有校准数据。
   - 开发板 ESP32-C3-DevKitM-1 的元件定义和 3D 模型：板 25.40 × 38.91、排针中心距 22.86、针距 2.54 是官方尺寸图上印的数，模组 13.2 × 16.6 × 2.4 来自模组手册；元件位置是从官方尺寸图上量的（约 ±0.3mm），板厚 1.6 是假定。
+- 元件模型尽量照实物：面包板的电源轨孔位（5 个一组、组间空一格）、400 孔板的外形；0.96 寸 OLED 的玻璃和显示区尺寸来自面板规格书，电路板上有丝印、焊盘、安装孔、驱动芯片和软排线；三节 5 号电池盒按 AA 电池的标准尺寸。每个元件的 `part.json` 里写了哪些数是规格书上的、哪些是照实物比例估的。
 - 模型核对页：`/model.html?m=esp32c3&view=top`（或 `m=uno`），正交俯视加毫米网格，标注的尺寸是从模型里量出来的。
 - 还没有：Pico、Linux 节点、物理世界、PCB。路线见设计文档。
 
@@ -73,7 +84,7 @@ pnpm install
 pnpm dev          # 打开 http://127.0.0.1:5311/
 # AI 老师（可选）：把密钥放在 ~/.deepseek.key，或用 LLM_KEY_FILE / LLM_BASE / LLM_MODEL 指到别的 OpenAI 兼容接口
 node apps/server/agent.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

@@ -1,0 +1,57 @@
+{
+  "id": "battery-3aa",
+  "name": {
+    "zh-CN": "电池盒（3 节 5 号，4.5V）",
+    "en": "3×AA battery holder (4.5 V)"
+  },
+  "category": "power",
+  "pins": [
+    {
+      "id": "POS",
+      "name": {
+        "zh-CN": "正极（红线）"
+      }
+    },
+    {
+      "id": "NEG",
+      "name": {
+        "zh-CN": "负极（黑线）"
+      },
+      "ground": true
+    }
+  ],
+  "model": {
+    "kind": "battery",
+    "pos": "POS",
+    "neg": "NEG",
+    "volts": 4.5,
+    "rs": 0.45
+  },
+  "mechanical": {
+    "holder": [
+      58,
+      47.5,
+      16.5
+    ],
+    "cell": [
+      50.5,
+      7.1
+    ],
+    "note": {
+      "zh-CN": "5 号（AA）电池直径 14.5mm、长 50.5mm（IEC 60086 的 LR6 上限）。电池盒外形各家不同，这里取常见的三节并排款约 58 × 47.5 × 16.5mm。内阻按新碱性电池每节约 0.15Ω 算，三节串联 0.45Ω；电压按每节 1.5V（新电池空载实际约 1.6V，用久了会降）。"
+    }
+  },
+  "docs": {
+    "zh-CN": "三节 1.5V 的电池首尾相接（串联），电压加起来是 4.5V。红线是正极，黑线是负极：电流从红线出去，绕一圈从黑线回来。两根线千万不要直接碰在一起（短路），电池会发烫。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/scene.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "电池盒 3节5号 带线"
+    },
+    "price_cny": 2
+  },
+  "license": "Apache-2.0"
+}

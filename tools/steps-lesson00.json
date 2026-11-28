@@ -1,0 +1,9 @@
+[
+  { "name": "1-guide", "wait": 3000 },
+  { "name": "2-strips", "js": "tk.showGuide(2); return document.getElementById('guide').textContent.slice(0, 40);", "wait": 1200 },
+  { "name": "3-rails", "js": "tk.showGuide(3); return document.getElementById('guide').textContent.slice(0, 40);", "wait": 1200 },
+  { "name": "4-dark", "js": "tk.showGuide(-1); await tk.start(); tk.setCursor(1); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "5-hole", "click": "tk.setRight('part'); return tk.scene.screenOf('bb:b12', 0);", "then": "return { sel: tk.selected, text: document.getElementById('part').textContent.slice(0, 120) };", "wait": 1200 },
+  { "name": "6-lit", "js": "tk.pick(null); tk.hint(3); [...document.querySelectorAll('.hint button.primary')].at(-1).click(); await tk.start(); tk.setCursor(1); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "7-two-boards", "js": "[...document.querySelectorAll('.boxitem.wide')][0].click(); await new Promise(r => setTimeout(r, 300)); tk.setXray(true); return { boards: tk.diagram.parts.filter(p => p.type === 'breadboard-half').map(p => p.id), hole: !!tk.terminalPos('bb2:c5') };", "wait": 1500 }
+]

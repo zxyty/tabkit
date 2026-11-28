@@ -42,7 +42,8 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
   // 端点的规范名：面包板孔换成它所在的金属片
   const canon = (t: string): string => {
     const [part, pin] = t.split(':'); const def = defOf(part);
-    if (def.breadboard) { const s = strip(def, pin); if (!s) { problems.push({ kind: 'bad-hole', part, text: `${t} 不是面包板上的孔` }); return t; } return `${part}:${s}`; }
+    if (def.breadboard) { if (/^g\d+c\d+$/.test(pin) || def.breadboard.rails.includes(pin)) return t;                    // 已经是金属片的名字
+      const s = strip(def, pin); if (!s) { problems.push({ kind: 'bad-hole', part, text: `${t} 不是面包板上的孔` }); return t; } return `${part}:${s}`; }
     return t;
   };
   for (const p of diagram.parts) for (const [pin, hole] of Object.entries(p.at ?? {})) union(`${p.id}:${pin}`, canon(hole));
@@ -75,6 +76,7 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
       comps.push({ id: p.id, kind: 'resistor', a: n('vcc'), b: n('gnd'), ohms: m.supply?.load_ohms ?? 1000, label: text(def.name) }); owner[p.id] = { part: p.id };
       if (m.pullups) for (const line of ['scl', 'sda']) { const id = `${p.id}#pull-${line}`; comps.push({ id, kind: 'resistor', a: n('vcc'), b: n(line), ohms: m.pullups.ohms, label: `${text(def.name)} 上的上拉电阻` }); owner[id] = { part: p.id }; }
     }
+    else if (m?.kind === 'battery') { comps.push({ id: p.id, kind: 'vsource', a: netOf(`${p.id}:${m.pos}`), b: netOf(`${p.id}:${m.neg}`), volts: m.volts, rs: m.rs, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'switch') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: attrs.pressed ? SWITCH_ON : SWITCH_OFF, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     if (def.mcu) {
       const railsDone = new Set<string>();
