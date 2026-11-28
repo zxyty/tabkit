@@ -149,5 +149,8 @@
     "digital-input",
     "floating-input",
     "pull-up"
-  ]
+  ],
+  "explain_pass": {
+    "zh-CN": "在时间轴上拖一下：松开时 GPIO4 被内部 45kΩ 上拉电阻拉到 3.3V（读到 1），按下时被按键接到地（读到 0）。灯亮时 3.3V 减去 LED 的约 2V，落在 220Ω 和引脚内阻上，电流约 4mA。"
+  }
 }

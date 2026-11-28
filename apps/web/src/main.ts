@@ -23,7 +23,8 @@ if (isEsp) {
   try { const [rom, flash] = await Promise.all(['esp32c3_rev3_rom.elf', 'micropython.bin'].map(async (f) => { const r = await fetch('/fw/' + f); if (!r.ok) throw new Error(f); return new Uint8Array(await r.arrayBuffer()); })); espFiles = { rom, flash }; }
   catch (e: any) { espMissing = `服务器上没有 ${e.message}：先在仓库里运行 tools/get-esp32c3.sh`; }
 }
-const firmwareNow = (): Firmware => (isEsp ? { rom: espFiles!.rom, flash: espFiles!.flash, code: source, source, file: codeFile } : { hex: hex!, source, file: codeFile });
+const extraFiles = Object.fromEntries(Object.entries((lesson.start.files ?? {}) as Record<string, string>).map(([name, p]) => [name, RAW[lessonDir + p.replace('./', '')]]));
+const firmwareNow = (): Firmware => (isEsp ? { rom: espFiles!.rom, flash: espFiles!.flash, code: source, source, file: codeFile, files: extraFiles } : { hex: hex!, source, file: codeFile });
 
 const defs = Object.fromEntries(Object.entries(import.meta.glob('../../../parts/*/part.json', { eager: true, import: 'default' })).map(([, d]: any) => [d.id, d])) as Record<string, PartDef>;
 const $ = (id: string) => document.getElementById(id)!;
@@ -162,7 +163,7 @@ $('play').onclick = () => { if (!run) return; if (cursor >= run.seconds - 0.01) 
 // 光标所在时刻的样子
 const atT = <E extends { t: number }>(list: E[], t: number) => { let v: E | null = null; for (const e of list) { if (e.t > t) break; v = e; } return v; };
 function momentAt(t: number): Moment & { reading: any; damaged: any[] } {
-  const m = { light: {} as Record<string, number>, state: {} as Record<string, string>, amps: {} as Record<string, number>, pins: {} as Record<string, 0 | 1>, pressed: {} as Record<string, boolean>, inputs: {} as Record<string, { level: 0 | 1; floating: boolean; volts: number }>, modes: {} as Record<string, { mode: string; pull?: string | null }>, reading: null as any, damaged: [] as any[] };
+  const m = { light: {} as Record<string, number>, state: {} as Record<string, string>, amps: {} as Record<string, number>, pins: {} as Record<string, 0 | 1>, pressed: {} as Record<string, boolean>, inputs: {} as Record<string, { level: 0 | 1; floating: boolean; volts: number }>, modes: {} as Record<string, { mode: string; pull?: string | null }>, screens: {} as Record<string, { on: boolean; invert: boolean; lit: number; ram: Uint8Array; t: number }>, reading: null as any, damaged: [] as any[] };
   if (!run) return m;
   for (const [id, series] of Object.entries(run.lights)) { let b = 0; for (const [tt, v] of series) { if (tt > t) break; b = v; } m.light[id] = b; }
   for (const e of run.events) {
@@ -171,6 +172,7 @@ function momentAt(t: number): Moment & { reading: any; damaged: any[] } {
     else if (e.kind === 'pin') { m.pins[e.id] = e.mode === 'out' ? e.level : 0; m.modes[e.id] = { mode: e.mode, pull: e.pull }; if (e.mode === 'out') delete m.inputs[e.id]; }
     else if (e.kind === 'press') m.pressed[e.id] = e.pressed;
     else if (e.kind === 'input') m.inputs[e.id] = { level: e.level, floating: e.floating, volts: e.volts };
+    else if (e.kind === 'screen') m.screens[e.id] = e;
   }
   m.reading = atT(run.events.filter((e) => e.kind === 'reading') as any[], t);
   if (m.reading) Object.assign(m.amps, m.reading.i, wireAmps(m.reading.i));
@@ -268,7 +270,7 @@ function renderWhy() {
     return;
   }
   if (run?.pass) { put(box, el('div', { class: 'okbox' }, el('h3', {}, '过关了'), ...run.checks.map((c) => el('div', { class: 'okline' }, el('b', {}, '✓'), el('span', {}, T((lesson as any).promises.find((p: any) => p.id === c.promise).text)), el('small', {}, c.detail))),
-    el('p', { class: 'dim' }, isEsp ? '在时间轴上拖一下：松开时 GPIO4 被内部 45kΩ 上拉电阻拉到 3.3V（读到 1），按下时被按键接到地（读到 0）。灯亮时 3.3V 减去 LED 的约 2V，落在 220Ω 和引脚内阻上，电流约 4mA。' : '在时间轴上拖一下，看 LED 亮的时候电流是多少：5V 减去 LED 的 2V，剩下 3V 落在电阻和引脚内阻上，所以电流约 12mA，在额定 20mA 以内。'))); return; }
+    el('p', { class: 'dim' }, T(lesson.explain_pass) ?? ''))); return; }
   // 还没通电：预检
   if (pre.length) put(box, el('p', { class: 'sub' }, '还没通电，但按现在的接法可以先算一遍：'), ...pre.map((p) => { const unit = p.over.startsWith('v') ? 'V' : 'A';
     return el('div', { class: 'warn' }, el('b', {}, partName(p.id)), el('p', {}, `通电后会到 ${fmt(p.value, unit)}，它的上限是 ${fmt(p.rated, unit)}。`)); }), el('p', { class: 'dim' }, '想亲眼看看会怎样，就点「通电运行」——虚拟的元件烧了可以重来。'));
@@ -284,6 +286,7 @@ function renderPart() {
   if (!p) { put(box, el('p', { class: 'dim' }, '点工作台上的元件或导线，这里会显示它是什么、每只脚干什么、能承受多少，以及光标那一刻它身上的电压和电流。')); return; }
   const def = defs[p.type], gp = def.gpio;
   put(box, el('h3', {}, T(def.name)), def.docs && typeof def.docs === 'object' ? el('p', { class: 'dim' }, T(def.docs)) : null,
+    def.model?.kind === 'i2c' ? el('canvas', { id: 'screenView', class: 'screenview', width: 128, height: 64 }) : null,
     el('div', { class: 'kv', id: 'live' }),
     def.pins && !def.mcu ? el('div', {}, el('h4', {}, '引脚'), ...def.pins.map((pin: any) => el('div', { class: 'row' }, el('span', { class: 'mono' }, pin.id), el('span', {}, T(pin.name)), el('small', { class: 'mono' }, p.at?.[pin.id]?.replace('bb:', '孔 ') ?? '')))) : null,
     def.ratings || gp ? el('div', {}, el('h4', {}, '能承受多少'), ...Object.entries((def.ratings ?? gp.ratings) as Record<string, any>).map(([, r]) => el('div', { class: 'row' }, el('span', {}, T(r.note)), el('small', { class: 'mono' }, fmt(r.value, r.unit))))) : null,
@@ -297,8 +300,9 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
   else if (selected?.part) {
     const p = diagram.parts.find((x) => x.id === selected!.part)!, def = defs[p.type], c: any = net.comps.find((x) => x.id === p.id);
     if (c?.kind === 'diode') { const st = m.state[p.id]; rows.push(['状态', st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : (m.light[p.id] ?? 0) > 0.05 ? '亮着' : '灭着', st ? 'bad' : '']); rows.push(['两端电压', fmt(r.v[c.a] - r.v[c.k], 'V')]); rows.push(['电流', fmt(r.i[p.id], 'A'), r.i[p.id] > def.ratings.if_max.value ? 'bad' : '']); }
-    else if (c?.kind === 'resistor' && def.model?.kind !== 'switch') { rows.push(['两端电压', fmt(Math.abs(r.v[c.a] - r.v[c.b]), 'V')]); rows.push(['电流', fmt(Math.abs(r.i[p.id]), 'A')]); rows.push(['发热', fmt(r.i[p.id] ** 2 * c.ohms, 'W')]); }
+    else if (c?.kind === 'resistor' && def.model?.kind !== 'switch' && def.model?.kind !== 'i2c') { rows.push(['两端电压', fmt(Math.abs(r.v[c.a] - r.v[c.b]), 'V')]); rows.push(['电流', fmt(Math.abs(r.i[p.id]), 'A')]); rows.push(['发热', fmt(r.i[p.id] ** 2 * c.ohms, 'W')]); }
     else if (c?.kind === 'resistor' && def.model?.kind === 'switch') rows.push(['状态', m.pressed[p.id] ? '按下（两侧接通）' : '松开（两侧不通）']);
+    else if (def.model?.kind === 'i2c') { const sc = m.screens[p.id]; rows.push(['供电', fmt(Math.abs(r.v[c.a] - r.v[c.b]), 'V'), Math.abs(r.v[c.a] - r.v[c.b]) < def.model.supply.min ? 'bad' : '']); rows.push(['耗电', fmt(Math.abs(r.i[p.id]), 'A')]); rows.push(['画面', !sc ? '没收到过数据（黑的）' : !sc.on ? '收到了数据，显示没打开' : `亮着 ${sc.lit} 个点`, sc?.on ? '' : 'bad']); rows.push(['I2C 地址', '0x' + def.model.addr.toString(16)]); const cv = document.getElementById('screenView') as HTMLCanvasElement | null; if (cv) paintScreen(cv, sc); }
     else if (def.mcu) {
       // 程序用到的引脚：输出脚看电平和电流，输入脚看读到什么、是不是悬空
       const usedPins = isEsp ? Object.keys(m.modes).filter((id) => id.startsWith(p.id + ':')) : [`${p.id}:D13`], lim = def.gpio.ratings.i_max.value;
@@ -310,6 +314,12 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
     }
   } else if (selected?.wire) { const w = diagram.wires.find((x) => x.id === selected!.wire); if (w) { rows.push(['对地电压', fmt(r.v[net.netOf(w.from)] ?? 0, 'V')]); rows.push(['电流', fmt(Math.abs(m.amps[`wire:${w.id}`] ?? 0), 'A')]); } }
   box.innerHTML = `<h4>光标这一刻</h4>` + rows.map(([k, v, cls]) => `<div class="row"><span>${esc(k)}</span><small class="mono ${cls ?? ''}">${esc(v)}</small></div>`).join('');
+}
+/** 把屏幕显存画到一个 128×64 的画布上（一个字节是一列里竖着的 8 个点） */
+function paintScreen(cv: HTMLCanvasElement, sc?: { on: boolean; invert: boolean; ram: Uint8Array }) {
+  const g = cv.getContext('2d')!, img = g.createImageData(128, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) { const on = !!sc?.on && ((((sc.ram[(y >> 3) * 128 + x] >> (y & 7)) & 1) === 1) !== sc.invert), k = (y * 128 + x) * 4; img.data[k] = on ? 127 : 4; img.data[k + 1] = on ? 227 : 6; img.data[k + 2] = on ? 255 : 10; img.data[k + 3] = 255; }
+  g.putImageData(img, 0, 0);
 }
 function renderCode() {
   const hots = new Set([hotLine, ...(chainNow() ?? []).map((s) => s.line)].filter((n): n is number => !!n));
@@ -331,8 +341,21 @@ function renderRight() { if (rightTab === 'why') renderWhy(); else if (rightTab 
 function drawScrub() {
   const svg = $('scrub') as unknown as SVGSVGElement, W = svg.clientWidth || 600, H = svg.clientHeight || 110, L = 44, R = 14, Tp = 10, B = 22;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  if (!run) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2 + 4}" fill="#6b6b74" font-size="13" text-anchor="middle">${W < 520 ? '通电以后这里是 LED 的电流曲线' : '通电以后，这里是 LED 电流随时间的变化，拖动可以回到任意时刻'}</text>`; return; }
+  if (!run) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2 + 4}" fill="#6b6b74" font-size="13" text-anchor="middle">${W < 520 ? '通电以后这里是这次运行的过程' : '通电以后，这里是这次运行的过程（电流、按键、屏幕刷新），拖动可以回到任意时刻'}</text>`; return; }
   const end = run.seconds, x = (t: number) => L + (t / end) * (W - L - R), led = Object.keys(run.lights)[0];
+  if (!led) {
+    // 这一课没有 LED：画屏幕每次刷新时亮着多少个点，和板子在 I2C 上每次寻址有没有应答
+    const fr = run.events.filter((e) => e.kind === 'screen') as any[], bus = run.events.filter((e) => e.kind === 'i2c') as any[], top = Tp + 16, max = Math.max(400, ...fr.map((f) => f.lit)) * 1.2, y = (n: number) => top + (1 - n / max) * (H - top - B);
+    let s = `<text x="${L + 4}" y="${Tp + 8}" fill="#6b6b74" font-size="10">${fr.length ? '屏幕每次刷新时亮着的点数' : '屏幕没有收到过数据'}</text><text x="${L - 6}" y="${y(0) + 3}" fill="#6b6b74" font-size="10" text-anchor="end">0</text>`;
+    if (fr.length) { let d = `M${x(0)} ${y(0)}`, prev = 0; for (const f of fr) { const n = f.on ? f.lit : 0; d += `L${x(f.t).toFixed(1)} ${y(prev).toFixed(1)}L${x(f.t).toFixed(1)} ${y(n).toFixed(1)}`; prev = n; } d += `L${x(end)} ${y(prev)}`; s += `<path d="${d}L${x(end)} ${y(0)}Z" fill="rgba(127,227,255,.12)"/><path d="${d}" fill="none" stroke="#7fe3ff" stroke-width="2"/><text x="${L - 6}" y="${y(Math.max(...fr.map((f) => f.lit))) + 3}" fill="#6b6b74" font-size="10" text-anchor="end">${Math.max(...fr.map((f) => f.lit))}</text>`; }
+    for (const b of bus.filter((e) => !e.ok).slice(0, 6)) s += `<line x1="${x(b.t)}" x2="${x(b.t)}" y1="${top}" y2="${H - B}" stroke="#ff5f72" stroke-width="1.5"/><text x="${x(b.t) + 5}" y="${top + 12}" fill="#ff5f72" font-size="11" font-weight="700">0x${b.addr.toString(16)} 没有应答</text>`;
+    const firstOk = bus.find((e) => e.ok); if (firstOk) s += `<circle cx="${x(firstOk.t)}" cy="${top + 4}" r="4" fill="#4fd69c"/><text x="${x(firstOk.t) + 8}" y="${top + 8}" fill="#4fd69c" font-size="10">0x${firstOk.addr.toString(16)} 应答</text>`;
+    const crash = run.serial.find((q) => q.error); if (crash) s += `<text x="${W - R - 4}" y="${H - B - 6}" fill="#ff5f72" font-size="10" text-anchor="end">程序在第 ${crash.t.toFixed(2)} 秒出错停下</text>`;
+    for (let k = 0; k <= 5; k++) s += `<text x="${x(end * k / 5)}" y="${H - 6}" fill="#6b6b74" font-size="10" text-anchor="${k === 0 ? 'start' : k === 5 ? 'end' : 'middle'}">${(end * k / 5).toFixed(1)}s</text>`;
+    const cx = x(cursor), lx = Math.max(L + 28, Math.min(W - 28, cx));
+    s += `<line x1="${cx}" x2="${cx}" y1="${Tp}" y2="${H - B}" stroke="#fff" stroke-width="1.5"/><rect x="${lx - 28}" y="${H - B + 2}" width="56" height="16" rx="8" fill="#fff"/><text x="${lx}" y="${H - B + 14}" fill="#0c0c0e" font-size="10.5" font-weight="700" text-anchor="middle">${cursor.toFixed(2)}s</text>`;
+    svg.innerHTML = s; (svg as any)._x = { L, R, W, end }; return;
+  }
   const rd = run.events.filter((e) => e.kind === 'reading') as any[], real = Math.max(0, ...rd.map((e) => e.i[led] ?? 0)), peak = (real > 0.012 ? Math.max(0.025, real) : Math.max(0.006, real)) * 1.25, hasIn = run.events.some((e) => e.kind === 'input'), top = Tp + (hasIn ? 26 : 0), y = (a: number) => top + (1 - a / peak) * (H - top - B);
   let s = peak > 0.02 ? `<rect x="${L}" y="${top}" width="${W - L - R}" height="${Math.max(0, y(0.02) - top)}" fill="rgba(255,95,114,.07)"/><line x1="${L}" x2="${W - R}" y1="${y(0.02)}" y2="${y(0.02)}" stroke="rgba(255,95,114,.5)" stroke-dasharray="4 4"/><text x="${W - R - 4}" y="${y(0.02) - 4}" fill="rgba(255,95,114,.85)" font-size="10" text-anchor="end">额定 20mA，以上会伤 LED</text>` : `<text x="${W - R - 4}" y="${top + 10}" fill="#6b6b74" font-size="10" text-anchor="end">LED 电流（额定 20mA）</text>`;
   for (const a of peak > 0.02 ? [0, 0.02, peak / 1.25 > 0.04 ? Math.round(peak / 1.25 * 100) / 100 : 0.01] : [0, Math.round(real * 1000) / 1000]) s += `<text x="${L - 6}" y="${y(a) + 3}" fill="#6b6b74" font-size="10" text-anchor="end">${(a * 1000).toFixed(0)}mA</text>`;
@@ -361,7 +384,7 @@ function renderHead() {
   const P = (lesson as any).promises, failed = run?.checks.find((c) => !c.pass), goal = P.map((p: any) => T(p.text)).slice(0, 2).join('；');
   $('hTitle').textContent = busy ? (isEsp ? '正在通电：ESP32 启动 MicroPython，跑你的程序…' : '正在通电，固件在跑…') : !run ? goal : run.pass ? `过关：${P.length} 条都做到了` : dmg ? `${partName(dmg.id)}烧了` : `没做到：${T(P.find((p: any) => p.id === failed?.promise)?.text) ?? ''}`;
   $('hSub').textContent = busy ? (isEsp ? '芯片是一条指令一条指令真跑的，这种一直在忙的程序算起来比真实时间慢，稍等几秒。' : '') : !run ? (espMissing || (pre.length ? '电路已经接好了一部分。先通电看看会发生什么——虚拟的，烧了不心疼。' : isEsp ? '电路和程序都准备好了。先通电，看它是不是真的做到了。' : '接好了就通电。')) : run.pass ? '拖时间轴看看每个时刻电路里的电压和电流。' : dmg ? `通电 ${(dmg.t * 1000).toFixed(0)} 毫秒后烧断。右边「为什么」里是从程序到这颗 LED 的每一环。` : `${failed?.detail ?? ''}。右边「为什么」里是原因。`;
-  const chips: string[] = []; if (run) { const led = Object.keys(run.lights)[0], rd = run.events.filter((e) => e.kind === 'reading') as any[], peak = Math.max(0, ...rd.map((e) => e.i[led] ?? 0)), presses = run.events.filter((e) => e.kind === 'press' && e.pressed).length; chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, presses ? `按了 <b>${presses} 次</b>` : `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
+  const chips: string[] = []; if (run && !Object.keys(run.lights).length) { const fr = run.events.filter((e) => e.kind === 'screen') as any[], okBus = run.events.some((e) => e.kind === 'i2c' && e.ok); chips.push(`I2C <b>${okBus ? '找到屏幕' : '没找到屏幕'}</b>`, `屏幕刷新 <b>${fr.length} 次</b>`, `程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`); } else if (run) { const led = Object.keys(run.lights)[0], rd = run.events.filter((e) => e.kind === 'reading') as any[], peak = Math.max(0, ...rd.map((e) => e.i[led] ?? 0)), presses = run.events.filter((e) => e.kind === 'press' && e.pressed).length; chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, presses ? `按了 <b>${presses} 次</b>` : `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
   $('chips').innerHTML = chips.map((c) => `<span class="chip2">${c}</span>`).join(''); $('play').textContent = playing ? '❚❚' : '▶'; ($('play') as HTMLButtonElement).disabled = !run;
 }
 function render() { renderNav(); renderHead(); renderRight(); $('demobar').hidden = !demo; if (demo) $('demoText').textContent = `AI 老师的演示：${demo.say}`; }

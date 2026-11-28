@@ -1,0 +1,6 @@
+[
+  { "name": "1-start", "wait": 3000 },
+  { "name": "2-swapped", "js": "await tk.start(); tk.setCursor(0.5); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "3-fixed", "js": "tk.hint(3); [...document.querySelectorAll('.hint button.primary')].at(-1).click(); await tk.start(); tk.setCursor(2.6); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "4-screen", "click": "const [x, y] = tk.scene.screenOf('bb:a23', 4); return [x + 10, y + 45];", "then": "return { tab: document.querySelector('[data-rt][aria-selected=true]').textContent, live: document.getElementById('live')?.textContent };", "wait": 1200 }
+]

@@ -106,3 +106,35 @@ test('PWM（LEDC）：machine.PWM 设的频率和占空比，从引脚上看得�
   assert.ok(b.repl.exec('pwm.deinit()').ok);
   console.log(`   GPIO6：${last().pwm ? `${last().pwm!.freq.toFixed(0)}Hz ${(last().pwm!.duty * 100).toFixed(1)}%` : '已关闭'}`);
 });
+
+test('I2C：扫描总线找到 0x3C 的屏幕，整屏 1024 字节写进去和板子上画的一模一样', { skip }, async () => {
+  const { Ssd1306 } = await import('../../devices/src/ssd1306.ts');
+  const b = board(), oled = new Ssd1306(), seen: string[] = []; let frames = 0;
+  oled.onFrame = () => { frames++; };
+  b.soc.i2cDevice = (addr) => (addr === 0x3c ? oled : null);
+  b.soc.onI2c = (e) => { if (e.ack) seen.push(`${e.addr.toString(16)}${e.read ? 'r' : 'w'}`); };
+  b.repl.boot();
+  assert.equal(b.repl.exec('from machine import I2C, Pin\ni2c = I2C(0, scl=Pin(7), sda=Pin(6), freq=400000)\nprint(i2c.scan())').out, '[60]\n');
+  assert.deepEqual(b.soc.i2cPins(), { scl: 7, sda: 6 });
+  const r = b.repl.exec([
+    'import framebuf',
+    'for c in (0xAE, 0x20, 0x00, 0x8D, 0x14, 0xAF):',
+    '    i2c.writeto(0x3c, bytes([0x00, c]))',
+    'buf = bytearray(1024)',
+    'fb = framebuf.FrameBuffer(buf, 128, 64, framebuf.MONO_VLSB)',
+    'fb.text("Hello, C3!", 0, 0, 1)',
+    'fb.rect(0, 16, 128, 48, 1)',
+    'fb.pixel(127, 63, 1)',
+    'i2c.writeto(0x3c, bytes([0x00, 0x21, 0, 127, 0x22, 0, 7]))',
+    'i2c.writeto(0x3c, b"\x40" + buf)',
+    'print(sum(bin(x).count("1") for x in buf), buf[0], buf[1], i2c.readfrom(0x3c, 1)[0])',
+  ].join('\n'));
+  assert.ok(r.ok, r.err);
+  const [lit, b0, b1, status] = r.out.trim().split(' ').map(Number);
+  assert.ok(lit > 300, `板子上画了 ${lit} 个点`);
+  assert.equal(oled.lit(), lit, '屏幕显存里亮的点数应该和板子上的一样'); assert.equal(oled.ram[0], b0); assert.equal(oled.ram[1], b1);
+  assert.ok(oled.on && oled.pixel(127, 63) && oled.pixel(0, 16) && !oled.pixel(64, 40)); assert.equal(status, 0);
+  assert.ok(frames >= 1 && seen.includes('3cw') && seen.includes('3cr'));
+  // 把屏幕的前 8 行打出来看一眼
+  for (let y = 0; y < 8; y++) console.log('   ' + Array.from({ length: 80 }, (_, x) => (oled.pixel(x, y) ? '#' : '.')).join(''));
+});

@@ -13,6 +13,10 @@
 
 ![打开内部上拉后：按三下变三次，时间轴上能看到输入脚平时是 1、按下是 0](docs/images/lesson02-fixed.png)
 
+![第 3 课：SCL 和 SDA 接反，板子在 I2C 总线上找不到屏幕，证据链指到接线和 main.py 的两行](docs/images/lesson03-swapped.png)
+
+![把程序里的两个引脚号对调后：屏幕模型上是屏幕控制器显存里的实时画面，时间轴是每次刷新亮着的点数](docs/images/lesson03-fixed.png)
+
 ![AI 老师：先在电路副本上演示「串 10kΩ 会怎样」，再提出改动，学生点确认后才改](docs/images/lesson01-ai.png)
 
 ![Uno 模型按官方机械尺寸建：导线插的就是实物上那个孔](docs/images/uno.png)
@@ -40,13 +44,18 @@
   - 程序可以在「代码」里直接改，下次通电就跑新的；`print` 的内容和报错显示在串口输出里。AI 老师能提出改程序，改之前同样先后台试跑。
   - 电路和芯片是双向连的：引脚输出按驱动档的内阻驱动电路，电路里的电压按高低电平阈值回到引脚输入，GPIO0–4 的电压回到 ADC；PWM 按占空比分段求解，得到平均电流。
   - 一个和 Uno 不同的地方：GPIO5 的默认驱动档只有 10mA，不串电阻直接接绿色 LED 约 16mA，不超额定——仿真照实算，不会像第 1 课那样烧。
+- **第 3 课「ESP32：让屏幕显示字」**（`?lesson=03`）：0.96 寸 OLED 屏（SSD1306，I2C），驱动库 `ssd1306.py` 传到板子的文件系统里，`main.py` 里 `import` 它。
+  - 真的 MicroPython 经芯片的 I2C 控制器把命令和整屏 1024 字节发出去，屏幕控制器的模型（`packages/devices/src/ssd1306.ts`）按命令更新显存；3D 模型和「元件」里的画面就是这块显存。
+  - 屏幕在不在总线上由接线决定：起始接线 SCL、SDA 接反，`i2c.scan()` 是空的，第 9 行报 `OSError: [Errno 19] ENODEV`。证据链：第 6 行说了用哪两个引脚 → 两根线接反了 → 喊地址 0x3C 没有器件应答 → 程序出错停下。
+  - 改程序里的引脚号或者把两根线对调都能过；拔掉电源线会说是屏幕没电。屏幕耗电约 10mA，从板子的 3.3V 取。
+  - 这里的 I2C 是寄存器级的：模型接的是控制器收发的字节，没有模拟 SCL、SDA 两根线上的波形，所以上拉电阻太大、线太长这类问题现在仿不出来。
 - **ESP32-C3：跑真的芯片 ROM 和官方 MicroPython 固件**
   - 启动路径和真芯片一样：复位向量 → 芯片 ROM（打印 `ESP-ROM:esp32c3-api1-20210207`、`rst:0x1 (POWERON),boot:0xc (SPI_FAST_FLASH_BOOT)`）→ ROM 从闪存读出二级引导程序并用硬件 SHA-256 校验 → 引导程序装载应用 → FreeRTOS → MicroPython v1.29.0 的提示符。首次上电它自己格式化文件系统。仿真时间 0.11 秒到提示符。
   - 处理器核心 RV32IMC（`packages/mcu-esp32c3/src/rv32.ts`），用真编译器编出来的自检程序验证过：算术（含除零和溢出）、CRC32、SHA-256、递归和跳转表、异常和中断，六种编译方式的结果都和独立算出的答案一致。
-  - 芯片外设（`src/soc.ts`）：内存映射、闪存控制器和闪存芯片、缓存 MMU、中断矩阵、系统定时器、UART0、USB 串口、GPIO 和 IO_MUX、SAR ADC、SHA 加速器、eFuse、RTC 和定时器组的必要部分。
-  - 整机测试（`test/micropython.test.ts`，通过串口的原始 REPL 操作）：解释器运算；`machine.freq()` 是 160MHz；`Pin` 输出；每 100ms 翻转一次引脚，量到的间隔是 100.01ms；外部拉低引脚触发下降沿中断；ADC 读数和电压成正比；写进闪存的文件断电重启后还在；`main.py` 上电自动运行；`machine.PWM` 设的频率和占空比从引脚上读得到。
+  - 芯片外设（`src/soc.ts`）：内存映射、闪存控制器和闪存芯片、缓存 MMU、中断矩阵、系统定时器、UART0、USB 串口、GPIO 和 IO_MUX、SAR ADC、LEDC（PWM）、I2C0 主机、SHA 加速器、eFuse、RTC 和定时器组的必要部分。
+  - 整机测试（`test/micropython.test.ts`，通过串口的原始 REPL 操作）：解释器运算；`machine.freq()` 是 160MHz；`Pin` 输出；每 100ms 翻转一次引脚，量到的间隔是 100.01ms；外部拉低引脚触发下降沿中断；ADC 读数和电压成正比；写进闪存的文件断电重启后还在；`main.py` 上电自动运行；`machine.PWM` 设的频率和占空比从引脚上读得到；`machine.I2C` 扫描到 0x3C，驱动库画的字出现在屏幕控制器的显存里。
   - 速度：忙的时候约为实时的 0.6 倍（约 90–100 MIPS），睡眠时直接快进到下一次定时器到点。MicroPython 的 `sleep_ms` 最后不到 10ms 是原地空转等时间（真芯片上也是），所以每 10ms 轮询一次的程序全程在忙，6 秒的情景要算 10 秒左右。
-  - 还没有：Wi-Fi、蓝牙、I2C、SPI 主机、RMT（板载 RGB 灯）、定时器组的计数器、看门狗超时、深度睡眠；PWM 没有模拟渐变；按键没有模拟抖动；悬空输入的「噪声」是随机翻转，只表示它不可靠，不代表真实的干扰波形。没专门实现的寄存器是「写什么读回什么」。
+  - 还没有：Wi-Fi、蓝牙、I2C 从机、SPI 主机、RMT（板载 RGB 灯）、定时器组的计数器、看门狗超时、深度睡眠；PWM 没有模拟渐变；按键没有模拟抖动；悬空输入的「噪声」是随机翻转，只表示它不可靠，不代表真实的干扰波形。没专门实现的寄存器是「写什么读回什么」。
   - 两处和真芯片不同、需要知道的地方：乐鑫发布的 ROM 文件里，ROM 启动时要拷进内存的初始数据没有放在 ROM 地址上，这里按程序头记录的位置拼了回去，有一个 4 字节的槽位没找到对应的数据，留空了；ADC 各衰减档的满量程是近似值，eFuse 里没有校准数据。
   - 开发板 ESP32-C3-DevKitM-1 的元件定义和 3D 模型：板 25.40 × 38.91、排针中心距 22.86、针距 2.54 是官方尺寸图上印的数，模组 13.2 × 16.6 × 2.4 来自模组手册；元件位置是从官方尺寸图上量的（约 ±0.3mm），板厚 1.6 是假定。
 - 模型核对页：`/model.html?m=esp32c3&view=top`（或 `m=uno`），正交俯视加毫米网格，标注的尺寸是从模型里量出来的。
@@ -59,7 +68,7 @@ pnpm install
 pnpm dev          # 打开 http://127.0.0.1:5311/
 # AI 老师（可选）：把密钥放在 ~/.deepseek.key，或用 LLM_KEY_FILE / LLM_BASE / LLM_MODEL 指到别的 OpenAI 兼容接口
 node apps/server/agent.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

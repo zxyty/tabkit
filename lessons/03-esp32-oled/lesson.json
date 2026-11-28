@@ -1,0 +1,126 @@
+{
+  "id": "03-esp32-oled",
+  "title": {
+    "zh-CN": "ESP32：让屏幕显示字"
+  },
+  "learn": [
+    "I2C 总线：两根线、一个地址",
+    "SDA 和 SCL 不能接反",
+    "用驱动库和帧缓冲画图"
+  ],
+  "board": "esp32-c3-devkitm-1",
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "oled-ssd1306",
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 6
+    }
+  ],
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    },
+    "files": {
+      "ssd1306.py": "./ssd1306.py"
+    }
+  },
+  "promises": [
+    {
+      "id": "found",
+      "text": {
+        "zh-CN": "板子在 I2C 总线上找到屏幕"
+      }
+    },
+    {
+      "id": "shows",
+      "text": {
+        "zh-CN": "屏幕亮起来，显示出字"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "run3",
+      "name": {
+        "zh-CN": "通电 3 秒"
+      },
+      "run": 3,
+      "expect": [
+        {
+          "promise": "found",
+          "i2c": 60
+        },
+        {
+          "promise": "shows",
+          "screen": "oled1",
+          "lit": [
+            300,
+            4000
+          ],
+          "frames": [
+            5,
+            40
+          ]
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "程序报错说找不到设备。I2C 靠两根线说话：一根时钟（SCL），一根数据（SDA）。程序以为的和实际接的一样吗？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "看屏幕的 SCL 和 SDA 两只脚各自接到了 ESP32 的哪个引脚，再看程序里 I2C(0, scl=Pin(…), sda=Pin(…)) 是怎么写的。"
+      },
+      "point": "bb:d24"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "两根线接反了。改线或者改程序都行，这里改程序：把 scl 和 sda 的引脚号对调。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "scl=Pin(7), sda=Pin(6)",
+            "replace": "scl=Pin(6), sda=Pin(7)"
+          }
+        ]
+      }
+    }
+  ],
+  "cards": [
+    "i2c-bus",
+    "i2c-address",
+    "framebuffer"
+  ],
+  "explain_pass": {
+    "zh-CN": "I2C 上所有器件共用两根线，靠地址区分（这块屏是 0x3C）。程序先在内存里的帧缓冲上画（text、rect……），show() 再把整屏 1024 个字节发过去。点一下屏幕，在右边「元件」里能看到它现在的画面和耗电。"
+  }
+}

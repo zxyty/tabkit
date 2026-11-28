@@ -70,6 +70,11 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
     const m = def.model;
     if (m?.kind === 'diode') { comps.push({ id: p.id, kind: 'diode', a: netOf(`${p.id}:${m.a}`), k: netOf(`${p.id}:${m.k}`), vf: param(m.params.vf), n: param(m.params.n), ifRef: param(m.params.ifRef), rs: param(m.params.rs), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'resistor') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: +param(m.params.ohms), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
+    else if (m?.kind === 'i2c') {
+      const n = (k: string) => netOf(`${p.id}:${m.pins[k]}`);
+      comps.push({ id: p.id, kind: 'resistor', a: n('vcc'), b: n('gnd'), ohms: m.supply?.load_ohms ?? 1000, label: text(def.name) }); owner[p.id] = { part: p.id };
+      if (m.pullups) for (const line of ['scl', 'sda']) { const id = `${p.id}#pull-${line}`; comps.push({ id, kind: 'resistor', a: n('vcc'), b: n(line), ohms: m.pullups.ohms, label: `${text(def.name)} 上的上拉电阻` }); owner[id] = { part: p.id }; }
+    }
     else if (m?.kind === 'switch') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: attrs.pressed ? SWITCH_ON : SWITCH_OFF, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     if (def.mcu) {
       const railsDone = new Set<string>();

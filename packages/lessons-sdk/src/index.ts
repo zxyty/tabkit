@@ -56,6 +56,15 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
   const pressTimes = (id: string) => sim.events.filter((e) => e.kind === 'press' && e.id === id && e.pressed).map((e) => e.t);
   const crashed = sim.events.find((e) => e.kind === 'serial' && e.error);
   const checks: Check[] = scenario.expect.map((x: any): Check => {
+    if (x.i2c != null) {                                                  // 板子在总线上找到了这个地址
+      const ok = sim.events.find((e) => e.kind === 'i2c' && e.addr === x.i2c && e.ok), bad = sim.events.find((e) => e.kind === 'i2c' && !e.ok && e.why) as any;
+      return { ...x, pass: !!ok, detail: ok ? `地址 0x${x.i2c.toString(16)} 有应答` : bad?.why ? `地址 0x${x.i2c.toString(16)} 没有应答` : `程序没有去找地址 0x${x.i2c.toString(16)}` };
+    }
+    if (x.screen) {                                                       // 屏幕亮着，画了东西，而且在刷新
+      const frames = sim.events.filter((e) => e.kind === 'screen' && e.id === x.screen) as any[], last = frames.at(-1), lit = last?.on ? last.lit : 0;
+      const pass = !!last?.on && lit >= x.lit[0] && lit <= x.lit[1] && (!x.frames || (frames.length >= x.frames[0] && frames.length <= x.frames[1]));
+      return { ...x, pass, lit, count: frames.length, detail: !frames.length ? '屏幕一直是黑的，没有收到任何数据' : !last.on ? '屏幕收到了数据，但没有打开显示' : `屏幕亮着 ${lit} 个点，刷新了 ${frames.length} 次` };
+    }
     if (x.light && x.each_press) {                                       // 每按一下，灯在 within 秒内恰好变一次
       const f = flips(x.light), bad = pressTimes(x.each_press).filter((tp) => f.filter((t) => t >= tp && t <= tp + x.within).length !== 1);
       const n = pressTimes(x.each_press).length;
@@ -69,7 +78,7 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
       const ons = lights[x.light]?.filter(([, b], i, a) => b > 0.05 && (i === 0 || a[i - 1][1] <= 0.05)).length ?? 0;
       return { ...x, pass: ons >= x.toggles[0] && ons <= x.toggles[1], count: ons, detail: `亮了 ${ons} 次（要求 ${x.toggles[0]}–${x.toggles[1]} 次）` };
     }
-    if (x.damaged) { const bad = Object.entries(state).filter(([, s]) => s !== 'ok').map(([id]) => id); return { ...x, pass: bad.length === 0, bad, detail: bad.length ? `损坏：${bad.map(nameOf).join('、')}` : '没有元件损坏' }; }
+    if (x.damaged) { const bad = Object.entries(state).filter(([, s]) => s !== 'ok').map(([id]) => id), dead = x.running && crashed; return { ...x, pass: bad.length === 0 && !dead, bad, detail: bad.length ? `损坏：${bad.map(nameOf).join('、')}` : dead ? '程序出错停下了' : x.running ? '程序一直在跑，没有元件损坏' : '没有元件损坏' }; }
     return { ...x, pass: false, detail: '不认识的检查' };
   });
 
@@ -99,6 +108,15 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
         if (over) stepsOut.push({ t: went.t, lane: 'board', kind: 'note', text: `${pin} 自己也超了：输出 ${fmt(over.value, 'A')}，单脚上限 ${fmt(over.rated, 'A')}。时间长了引脚也会坏`, part: src.id });
       }
       stepsOut.push({ t: d.t, lane: 'circuit', kind: 'broken', text: d.text, data: `通电 ${((d.t - (went?.t ?? 0)) * 1000).toFixed(0)} 毫秒后`, part: d.id });
+    } else if (sim.events.some((e) => e.kind === 'i2c' && !e.ok && e.why)) {
+      // I2C 上找不到器件：程序怎么配的总线 → 接线上哪里不对 → 程序在哪一行因此出错
+      const src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const k = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return k < 0 ? undefined : k + 1; };
+      const bad = sim.events.find((e) => e.kind === 'i2c' && !e.ok && e.why) as any, cfg = lineOf(/\bI2C\s*\(/);
+      const errs = sim.events.filter((e) => e.kind === 'serial' && e.error) as any[], at = errs.map((e) => /File "<stdin>", line (\d+)/.exec(e.text)).filter(Boolean).at(-1), errLine = at ? +at![1] : undefined;
+      stepsOut.push({ t: 0, lane: 'code', kind: 'trigger', text: '程序在这里说了 I2C 用哪两个引脚', file: cfg ? firmware?.file : undefined, line: cfg });
+      stepsOut.push({ t: bad.t, lane: 'circuit', kind: 'path', broken: true, text: bad.why, part: bad.part });
+      stepsOut.push({ t: bad.t, lane: 'board', kind: 'reading', text: `板子在总线上喊地址 0x${bad.addr.toString(16)}，没有器件应答`, data: '应答（ACK）= 器件把数据线拉低一下，表示「我在」', part: bad.part });
+      if (crashed) stepsOut.push({ t: crashed.t, lane: 'code', kind: 'broken', text: '程序接着去用屏幕，出错停下了', data: errs.at(-1)?.text, file: errLine ? firmware?.file : undefined, line: errLine });
     } else if (c.stray?.length || c.each_press) {
       // 没有元件损坏，是行为不对。最常见的原因：输入脚悬空，读到的是噪声
       const src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const k = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return k < 0 ? undefined : k + 1; };

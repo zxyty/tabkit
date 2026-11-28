@@ -4,7 +4,7 @@
 import { Memory, RV32, type Mmio } from './rv32.ts';
 
 const KB = 1024, PAGE = 64 * KB;
-export const SRC = { GPIO: 16, UART0: 21, UART1: 22, USB_SERIAL_JTAG: 26, TG0_T0: 32, TG0_WDT: 33, TG1_T0: 34, TG1_WDT: 35, SYSTIMER0: 37, SYSTIMER1: 38, SYSTIMER2: 39, FROM_CPU0: 50 } as const;
+export const SRC = { I2C0: 29, GPIO: 16, UART0: 21, UART1: 22, USB_SERIAL_JTAG: 26, TG0_T0: 32, TG0_WDT: 33, TG1_T0: 34, TG1_WDT: 35, SYSTIMER0: 37, SYSTIMER1: 38, SYSTIMER2: 39, FROM_CPU0: 50 } as const;
 
 /** 从 ELF 里按物理地址取出要装载的段 */
 export function elfSegments(elf: Uint8Array): Array<{ paddr: number; vaddr: number; data: Uint8Array; memsz: number }> {
@@ -68,9 +68,14 @@ function sha1Block(H: Int32Array, w16: Int32Array) {
 }
 const bswap = (x: number) => ((x >>> 24) | ((x >>> 8) & 0xff00) | ((x << 8) & 0xff0000) | (x << 24)) | 0;
 
+/** 挂在 I2C 总线上的器件。主机发起一次传输：start(是不是读) → write(每个字节) / read() → stop() */
+export interface I2cDevice { start?(read: boolean): void; write(byte: number): boolean | void; read(): number; stop?(): void }
+
 export type PinState = { gpio: number; output: boolean; level: 0 | 1; pullup: boolean; pulldown: boolean; drive: number;
   /** 这个脚由 LEDC（PWM）驱动时：占空比 0–1 和频率（赫兹） */
-  pwm?: { duty: number; freq: number } };
+  pwm?: { duty: number; freq: number };
+  /** 这个脚被接到了 I2C0 的时钟线或数据线（开漏：平时放开，靠上拉变高） */
+  i2c?: 'scl' | 'sda' };
 
 export class Esp32C3 {
   mem = new Memory();
@@ -100,6 +105,36 @@ export class Esp32C3 {
   private tg = [{ cali: 0 }, { cali: 0 }];
   private adc = { intRaw: 0, intEna: 0, data: [0, 0] };
   private delayLoop = 0;
+  // I2C0 主机：按命令表执行（起始 / 写 / 读 / 停止 / 结束），一次传输瞬间完成
+  private i2c = { cmd: new Int32Array(8), tx: [] as number[], rx: [] as number[], intRaw: 0, intEna: 0, dev: null as I2cDevice | null, expectAddr: false, busy: false };
+  /** 地址 → 总线上的器件（没有就返回 null，主机会收到 NACK）。由外面的电路层提供：器件得真的接对了线才找得到 */
+  i2cDevice: (addr: number) => I2cDevice | null = () => null;
+  /** 每次寻址的结果（调试和证据链用） */
+  onI2c: (e: { addr: number; read: boolean; ack: boolean }) => void = () => {};
+  /** I2C0 现在接在哪两个脚上（GPIO 矩阵里的 53 号是时钟、54 号是数据） */
+  i2cPins(): { scl: number | null; sda: number | null } { let scl: number | null = null, sda: number | null = null; for (let n = 0; n < 22; n++) { const sig = this.gpio.funcOut[n] & 0xff; if (sig === 53) scl = n; else if (sig === 54) sda = n; } return { scl, sda }; }
+  private i2cRun() {
+    const c = this.i2c;
+    for (let k = 0; k < 8; k++) {
+      const cmd = c.cmd[k]; if (cmd < 0) continue;                                              // bit31 = 已执行
+      const op = (cmd >>> 11) & 7, n = cmd & 0xff, ackEn = !!(cmd & 0x100), ackExp = (cmd >>> 9) & 1;
+      c.cmd[k] = cmd | (1 << 31);
+      if (op === 6) { c.dev?.stop?.(); c.dev = null; c.expectAddr = true; c.busy = true; }       // 起始 / 重复起始
+      else if (op === 1) {                                                                       // 写
+        for (let j = 0; j < n; j++) {
+          if (!c.tx.length) { c.intRaw |= 1 << 6; break; }
+          const b = c.tx.shift()!; let ack: boolean;
+          if (c.expectAddr) { const addr = b >> 1, read = !!(b & 1); c.dev = this.i2cDevice(addr); ack = !!c.dev; c.dev?.start?.(read); c.expectAddr = false; this.onI2c({ addr, read, ack }); }
+          else ack = c.dev ? c.dev.write(b) !== false : false;
+          if (ackEn && (ack ? 0 : 1) !== ackExp) { c.dev?.stop?.(); c.dev = null; c.busy = false; c.tx.length = 0; c.intRaw |= 1 << 10; this.i2cIrq(); return; }  // 没有应答：NACK 中断，控制器自己发停止位放开总线（驱动接着会等「总线不忙」）
+        }
+      } else if (op === 3) { for (let j = 0; j < n; j++) c.rx.push(c.dev ? c.dev.read() & 0xff : 0xff); }   // 读
+      else if (op === 2) { c.dev?.stop?.(); c.dev = null; c.busy = false; c.intRaw |= 1 << 7; this.i2cIrq(); return; }   // 停止：传输完成
+      else if (op === 4) { c.intRaw |= 1 << 3; this.i2cIrq(); return; }                          // 结束：占着总线等下一批命令
+    }
+    this.i2cIrq();
+  }
+  private i2cIrq() { this.raise(SRC.I2C0, !!(this.i2c.intRaw & this.i2c.intEna)); }
   /** 延时循环里快进掉的周期数（调试用） */
   skipped = 0;
   /** 各 ADC 通道上的电压（伏）：通道 0–4 是 GPIO0–4，由外面的电路设置 */
@@ -267,7 +302,7 @@ export class Esp32C3 {
     const duty = Math.min(1, (this.peek(base + ch * 0x14 + 8) >>> 4) / (1 << res));
     return { duty, freq: div && clk ? clk / (div / 256) / (1 << res) : 0 };
   }
-  private pinChanged(mask: number) { for (let n = 0; n < 22; n++) if (mask & (1 << n)) { const mux = this.gpio.iomux[n], pwm = this.ledcOf(n); this.onPin({ gpio: n, output: !!(this.gpio.enable & (1 << n)), level: pwm ? (pwm.duty > 0 ? 1 : 0) : ((this.gpio.out >> n) & 1) as 0 | 1, pullup: !!(mux & (1 << 8)), pulldown: !!(mux & (1 << 7)), drive: (mux >> 10) & 3, pwm }); } }
+  private pinChanged(mask: number) { for (let n = 0; n < 22; n++) if (mask & (1 << n)) { const mux = this.gpio.iomux[n], pwm = this.ledcOf(n), sig = this.gpio.funcOut[n] & 0xff, i2c = sig === 53 ? 'scl' as const : sig === 54 ? 'sda' as const : undefined; this.onPin({ gpio: n, i2c, output: !i2c && !!(this.gpio.enable & (1 << n)), level: pwm ? (pwm.duty > 0 ? 1 : 0) : ((this.gpio.out >> n) & 1) as 0 | 1, pullup: !!(mux & (1 << 8)), pulldown: !!(mux & (1 << 7)), drive: (mux >> 10) & 3, pwm }); } }
   /** 外面的电路把某个引脚拉高 / 拉低（输入） */
   setInput(gpio: number, level: 0 | 1) {
     const old = (this.gpio.in >> gpio) & 1; if (old === level) return;
@@ -310,6 +345,16 @@ export class Esp32C3 {
         if (o >= 0x74 && o < 0x74 + 22 * 4) return this.gpio.pin[(o - 0x74) >> 2];
         if (o >= 0x554 && o < 0x554 + 22 * 4) return this.gpio.funcOut[(o - 0x554) >> 2];
         break;
+      case 0x60013: {                                                                           // I2C0
+        const c = this.i2c;
+        if (o === 0x08) return (c.rx.length << 8) | (c.tx.length << 18) | (c.busy ? 1 << 4 : 0);  // SR：收发 FIFO 里各有几个字节
+        if (o === 0x1c) return c.rx.shift() ?? 0;
+        if (o === 0x20) return c.intRaw; if (o === 0x28) return c.intEna; if (o === 0x2c) return c.intRaw & c.intEna;
+        if (o >= 0x58 && o < 0x78) return c.cmd[(o - 0x58) >> 2];
+        if (o === 0x04) return this.peek(a) & ~((1 << 5) | (1 << 10) | (1 << 11));                // 启动、复位、更新配置这几位写完自己清掉
+        if (o === 0x18) return this.peek(a) & ~(3 << 12);
+        break;
+      }
       case 0x60019: if (o < 0x78 && o % 0x14 === 0x10) return this.peek(a - 8); break;              // LEDC：「当前占空比」只读寄存器跟着设置值走（没有模拟渐变）
       case 0x60009: if (o >= 4 && o < 4 + 22 * 4) return this.gpio.iomux[(o - 4) >> 2]; break;  // IO_MUX
       case 0x60008:
@@ -397,6 +442,15 @@ export class Esp32C3 {
         else break;
         const changed = (g.out ^ oldOut) | (g.enable ^ oldEn); if (changed) this.pinChanged(changed);
         return;
+      }
+      case 0x60013: {
+        const c = this.i2c;
+        if (o === 0x04) { this.reg.set(a, v); if (v & (1 << 10)) { c.tx.length = 0; c.rx.length = 0; c.dev = null; c.busy = false; } if (v & (1 << 5)) this.i2cRun(); return; }
+        if (o === 0x18) { this.reg.set(a, v); if (v & (1 << 12)) c.rx.length = 0; if (v & (1 << 13)) c.tx.length = 0; return; }
+        if (o === 0x1c) { if (c.tx.length < 32) c.tx.push(v & 0xff); else c.intRaw |= 1 << 11; return; }
+        if (o === 0x24) { c.intRaw &= ~v; this.i2cIrq(); return; } if (o === 0x28) { c.intEna = v; this.i2cIrq(); return; }
+        if (o >= 0x58 && o < 0x78) { c.cmd[(o - 0x58) >> 2] = v & 0x7fffffff; return; }
+        break;
       }
       case 0x60019: {
         let val = v;

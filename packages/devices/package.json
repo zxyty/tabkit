@@ -1,0 +1,8 @@
+{
+  "name": "@tabkit/devices",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/ssd1306.ts",
+  "description": "接在总线上的器件的行为模型（屏幕控制器、传感器……）：按数据手册实现驱动程序实际会用到的部分。"
+}

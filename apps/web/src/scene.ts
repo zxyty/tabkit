@@ -7,7 +7,7 @@ import type { Diagram, PartDef } from '../../../packages/board/src/index.ts';
 import { buildUno, UNO_PINS, UNO_SIZE } from './models/uno.ts';
 import { buildC3DevKitM1, C3_PINS, C3_SIZE } from './models/esp32c3-devkitm1.ts';
 
-export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean> };
+export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
 type Opts = { defs: Record<string, PartDef>; onPick: (hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) => void };
 
 const P = 2.54;
@@ -102,12 +102,13 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   const wires: Record<string, { mat: THREE.MeshStandardMaterial; flow: THREE.Points; curve: THREE.Curve<THREE.Vector3>; color: THREE.Color }> = {};
   const smoke: Array<{ mesh: THREE.Mesh; born: number; at: THREE.Vector3 }> = [];
   const buttons: Record<string, { cap: THREE.Mesh; y: number }> = {};
+  const screens: Record<string, { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: unknown; glow: THREE.MeshBasicMaterial }> = {};
   let espAt: THREE.Vector3 | null = null;
   let diagram: Diagram = { parts: [], wires: [] };
   const leg = (from: THREE.Vector3, to: THREE.Vector3, r = 0.28) => { const d = to.clone().sub(from), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), metal); m.position.copy(from).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; };
 
   function build(d: Diagram) {
-    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k];
+    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k];
     const first = boards.children.length === 0 && !uno && !esp;
     for (const p of d.parts) {
       const def = opts.defs[p.type];
@@ -122,7 +123,22 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     for (const p of d.parts) {
       const def = opts.defs[p.type]; if (!def?.model || !p.at) continue;
       const g = new THREE.Group(); g.userData.part = p.id;
-      if (def.model.kind === 'switch') {
+      if (def.model.kind === 'i2c' && def.model.screen) {
+        // 0.96 寸 OLED 模块：排针在模块上沿，模块朝人这边平躺在面包板上方，画面正对着看的人
+        const pts = Object.values(p.at).map((h) => terminalPos(h)!), cx = pts.reduce((a, q) => a + q.x, 0) / pts.length, pz = pts[0].z, mech = def.mechanical;
+        const [pw, pd, pt] = mech.pcb, [gw, gd, gt] = mech.glass, [aw, ad] = mech.active, z0 = pz - mech.header_from_top, yb = TOP + 2.54;
+        const pcb = new THREE.Mesh(new THREE.BoxGeometry(pw, pt, pd), new THREE.MeshStandardMaterial({ color: '#16408f', roughness: 0.5 })); pcb.position.set(cx, yb + pt / 2, z0 + pd / 2); pcb.userData.part = p.id;
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(gw, gt, gd), new THREE.MeshStandardMaterial({ color: '#050608', roughness: 0.35, metalness: 0, envMapIntensity: 0.12 })); glass.position.set(cx, yb + pt + gt / 2, z0 + 4.6 + gd / 2); glass.userData.part = p.id;
+        const canvas = document.createElement('canvas'); canvas.width = 128; canvas.height = 64; canvas.getContext('2d')!.fillRect(0, 0, 128, 64);
+        const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter;
+        const glow = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+        const face = new THREE.Mesh(new THREE.PlaneGeometry(aw, ad), glow); face.rotation.x = -Math.PI / 2; face.position.set(cx, yb + pt + gt + 0.02, z0 + 4.6 + 2.2 + ad / 2); face.userData.part = p.id;
+        const header = new THREE.Mesh(new THREE.BoxGeometry(pts.length * P, 2.54, 2.5), new THREE.MeshStandardMaterial({ color: '#19191c', roughness: 0.5 })); header.position.set(cx, TOP + 1.27, pz);
+        const flex = new THREE.Mesh(new THREE.BoxGeometry(12, 0.2, 3.2), new THREE.MeshStandardMaterial({ color: '#b5651d', roughness: 0.6 })); flex.position.set(cx, yb + pt + 0.1, z0 + 4.6 + gd + 1.6);
+        g.add(pcb, glass, face, header, flex, ...pts.map((q) => leg(q.clone().setY(TOP - 3), q.clone().setY(yb + pt + 0.6), 0.32)));
+        for (const [dx, dz] of [[-1, 2.2], [1, 2.2], [-1, pd - 2.2], [1, pd - 2.2]]) { const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, pt + 0.1, 16), new THREE.MeshStandardMaterial({ color: '#c9b037', metalness: 0.8, roughness: 0.35 })); hole.position.set(cx + dx * (pw / 2 - 2.2), yb + pt / 2, z0 + dz); g.add(hole); }
+        screens[p.id] = { canvas, tex, shown: null, glow };
+      } else if (def.model.kind === 'switch') {
         // 6×6 轻触按键：四只脚跨在中缝两边，黑色方壳，上面是圆按帽（按下去会沉一点）
         const pts = Object.values(p.at).map((h) => terminalPos(h)!), c = pts.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
         const body = new THREE.Mesh(new THREE.BoxGeometry(6, 3.5, 6), new THREE.MeshStandardMaterial({ color: '#1b1b1e', roughness: 0.55 })); body.position.set(c.x, TOP + 1.75 + 0.4, c.z); body.userData.part = p.id;
@@ -185,6 +201,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     if (uno) { uno.led.L.emissiveIntensity = moment.pins['uno:D13'] ? 3.5 : 0; uno.led.ON.emissiveIntensity = powered ? 2.5 : 0; }
     if (esp) esp.led.power.emissiveIntensity = powered ? 2.5 : 0;
     for (const [id, b] of Object.entries(buttons)) b.cap.position.y = b.y - (moment.pressed?.[id] ? 0.7 : 0);
+    for (const [id, sc] of Object.entries(screens)) {
+      const fr = moment.screens?.[id] ?? null; if (fr === sc.shown) continue; sc.shown = fr;
+      const g2 = sc.canvas.getContext('2d')!, img = g2.createImageData(128, 64);
+      for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) { const on = !!fr?.on && ((((fr.ram[(y >> 3) * 128 + x] >> (y & 7)) & 1) === 1) !== fr.invert), k = (y * 128 + x) * 4; img.data[k] = on ? 127 : 3; img.data[k + 1] = on ? 227 : 4; img.data[k + 2] = on ? 255 : 7; img.data[k + 3] = 255; }
+      g2.putImageData(img, 0, 0); sc.tex.needsUpdate = true;
+    }
     phase += dt;
     for (const [id, w] of Object.entries(wires)) {
       const a = Math.abs(moment.amps[`wire:${id}`] ?? 0), on = a > 1e-4, pos = w.flow.geometry.getAttribute('position') as THREE.BufferAttribute, n = pos.count;

@@ -130,5 +130,8 @@
     "ohms-law",
     "led-polarity",
     "current-limiting"
-  ]
+  ],
+  "explain_pass": {
+    "zh-CN": "在时间轴上拖一下，看 LED 亮的时候电流是多少：5V 减去 LED 的 2V，剩下 3V 落在电阻和引脚内阻上，所以电流约 12mA，在额定 20mA 以内。"
+  }
 }

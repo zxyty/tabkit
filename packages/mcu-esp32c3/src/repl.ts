@@ -13,7 +13,8 @@ export class Repl {
   constructor(soc: Esp32C3) {
     this.soc = soc;
     const prev = soc.onUart;
-    soc.onUart = (b, port) => { prev(b, port); if (port === 'uart0') { const c = String.fromCharCode(b); this.buf += c; this.log += c; } };
+    const utf8 = new TextDecoder('utf-8');
+    soc.onUart = (b, port) => { prev(b, port); if (port === 'uart0') { const c = utf8.decode(Uint8Array.of(b), { stream: true }); this.buf += c; this.log += c; } };
   }
   /** 往前跑，直到串口输出里出现 text，或者仿真时间过了 timeout 秒。输入按真实串口的节奏一小段一小段喂。 */
   private until(text: string, timeout: number): boolean {

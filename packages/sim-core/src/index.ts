@@ -6,6 +6,7 @@ import { buildNetlist, SWITCH_ON, SWITCH_OFF, type Diagram, type PartDef, type N
 import { Uno } from '../../mcu-avr/src/index.ts';
 import { Esp32C3 } from '../../mcu-esp32c3/src/soc.ts';
 import { Repl } from '../../mcu-esp32c3/src/repl.ts';
+import { Ssd1306 } from '../../devices/src/ssd1306.ts';
 
 export type SimEvent =
   | { t: number; kind: 'pin'; id: string; mode: 'out' | 'in'; level: 0 | 1; pull?: 'up' | 'down' | null; pwm?: { duty: number; freq: number } }
@@ -14,12 +15,18 @@ export type SimEvent =
   | { t: number; kind: 'press'; id: string; pressed: boolean }
   | { t: number; kind: 'input'; id: string; level: 0 | 1; floating: boolean; volts: number }
   | { t: number; kind: 'floating'; id: string; floating: boolean }
-  | { t: number; kind: 'serial'; text: string; error?: boolean };
+  | { t: number; kind: 'serial'; text: string; error?: boolean }
+  /** 板子在 I2C 上寻址：ok = 有器件应答；没应答时 why 说明接线上的原因 */
+  | { t: number; kind: 'i2c'; addr: number; ok: boolean; part?: string; why?: string }
+  /** 屏幕画面变了：ram 是 SSD1306 的 1024 字节显存 */
+  | { t: number; kind: 'screen'; id: string; on: boolean; invert: boolean; lit: number; ram: Uint8Array };
 
 export type Firmware =
   | { hex: string; source?: string; file?: string }
   /** ESP32-C3：芯片 ROM、闪存镜像（官方 MicroPython），code 是要跑的 MicroPython 程序 */
-  | { rom: Uint8Array; flash: Uint8Array; code: string; source?: string; file?: string };
+  | { rom: Uint8Array; flash: Uint8Array; code: string; source?: string; file?: string;
+      /** 除了主程序之外要先放到板子文件系统里的文件（驱动库） */
+      files?: Record<string, string> };
 
 const DRIVE_OHMS = [132, 66, 33, 16.5];       // IO_MUX 的驱动档 0–3（约 5 / 10 / 20 / 40mA）对应的输出内阻，按数据手册 40mA 档 VOH ≥ 2.64V 推算
 
@@ -31,7 +38,7 @@ export class Sim {
   net: Netlist;
   circuit: Circuit;
   board: Uno | null = null;
-  esp: { soc: Esp32C3; repl: Repl; t0: number; pinOf: Map<number, Pin>; used: Set<number>; inputs: Map<string, { level: 0 | 1; floating: boolean; until: number }>; thresholds: { vih: number; vil: number } } | null = null;
+  esp: { soc: Esp32C3; repl: Repl; t0: number; pinOf: Map<number, Pin>; used: Set<number>; bus: Set<number>; inputs: Map<string, { level: 0 | 1; floating: boolean; until: number }>; thresholds: { vih: number; vil: number } } | null = null;
   boardId: string | null = null;
   events: SimEvent[] = [];
   /** 板子启动花了多少仿真时间（不算在情景时间里） */
@@ -60,21 +67,56 @@ export class Sim {
       if (!repl.boot(3)) throw new Error('开发板没有启动到 MicroPython 提示符：' + repl.log.slice(-200));
       const pinOf = new Map<number, Pin>();
       for (const c of this.circuit.comps) { const o = this.net.owner[c.id]; if (c.kind === 'pin' && o?.part === b.id && o.gpio != null) pinOf.set(o.gpio, c); }
-      this.esp = { soc, repl, t0: 0, pinOf, used: new Set(), inputs: new Map(), thresholds: defs[b.type].gpio.thresholds ?? { vih: 2.475, vil: 0.825 } };
+      this.esp = { soc, repl, t0: 0, pinOf, used: new Set(), bus: new Set(), inputs: new Map(), thresholds: defs[b.type].gpio.thresholds ?? { vih: 2.475, vil: 0.825 } };
       soc.onPin = (p) => {
         const c = pinOf.get(p.gpio); if (!c) return;
         this.esp!.used.add(p.gpio);                      // 程序配置过的引脚才参与电路；没碰过的脚保持高阻，不算「悬空的输入」
         const mode = p.output ? 'out' : 'in', pull = p.output ? null : p.pullup ? 'up' : p.pulldown ? 'down' : null, rout = DRIVE_OHMS[p.drive] ?? 33;
+        if (p.i2c) this.esp!.bus.add(p.gpio); else this.esp!.bus.delete(p.gpio);
         const duty = p.output && p.pwm && p.pwm.freq > 0 ? p.pwm.duty : undefined;      // PWM 的频率远高于仿真步长：电路按占空比算平均值
         if (c.mode === mode && c.level === p.level && (c.pull ?? null) === pull && c.rout === rout && c.duty === duty) return;
         c.mode = mode; c.level = p.level; c.pull = pull; c.rout = rout; c.duty = duty; this.touch();
         this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level: p.level, pull, pwm: duty != null ? p.pwm : undefined });
       };
+      // 驱动库这类文件：像 mpremote cp 那样经串口写进板子的文件系统
+      for (const [name, content] of Object.entries(firmware.files ?? {})) {
+        for (let k = 0; k < content.length || k === 0; k += 384) { const r = repl.exec(`f = open(${JSON.stringify(name)}, ${k ? '"a"' : '"w"'})\nf.write(${JSON.stringify(content.slice(k, k + 384))})\nf.close()`, 5); if (!r.ok) throw new Error(`往板子上写 ${name} 失败：${r.err}`); }
+      }
+      this.setupI2c(b.id, soc);
       repl.start(firmware.code);
       this.esp.t0 = soc.time; this.bootSeconds = soc.time;
     }
   }
 
+  /** I2C：板子寻址时，按现在的接线和供电决定哪个器件能应答。接错了的器件「不在总线上」，并记下原因。 */
+  private setupI2c(boardId: string, soc: Esp32C3) {
+    const devices = this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'i2c').map((p) => {
+      const m = this.defs[p.type].model, dev = new Ssd1306();
+      dev.onFrame = (d) => { if (this.events.filter((e) => e.kind === 'screen' && e.id === p.id).length < 400) this.events.push({ t: this.t, kind: 'screen', id: p.id, on: d.on, invert: d.invert, lit: d.lit(), ram: d.ram.slice() }); };
+      return { part: p, m, dev, net: (k: string) => this.net.netOf(`${p.id}:${m.pins[k]}`) };
+    });
+    const pinNet = (gpio: number | null) => (gpio == null ? null : this.esp?.pinOf.get(gpio)?.node ?? null), name = (gpio: number | null) => (gpio == null ? '?' : `GPIO${gpio}`);
+    const why = (d: (typeof devices)[number]): string | null => {
+      const { scl, sda } = soc.i2cPins(), ns = pinNet(scl), nd = pinNet(sda), s = this.circuit.solve(), label = this.defs[d.part.type].name['zh-CN'];
+      const vcc = (s.v[d.net('vcc')] ?? 0) - (s.v[d.net('gnd')] ?? 0);
+      if (d.net('gnd') !== '0') return `${label}的 GND 没接到地`;
+      if (vcc < d.m.supply.min) return `${label}没有电：VCC 上只有 ${vcc.toFixed(2)}V，至少要 ${d.m.supply.min}V`;
+      if (d.net('scl') === nd && d.net('sda') === ns) return `两根线接反了：程序把 ${name(scl)} 当时钟（SCL）、${name(sda)} 当数据（SDA），可屏幕的 SCL 接在 ${name(sda)} 上、SDA 接在 ${name(scl)} 上`;
+      if (d.net('scl') !== ns) return `${label}的 SCL 没接到程序用的时钟脚 ${name(scl)}`;
+      if (d.net('sda') !== nd) return `${label}的 SDA 没接到程序用的数据脚 ${name(sda)}`;
+      const th = this.esp!.thresholds.vih; if ((s.v[ns!] ?? 0) < th || (s.v[nd!] ?? 0) < th) return `总线空闲时拉不到高电平（SCL ${(s.v[ns!] ?? 0).toFixed(2)}V，SDA ${(s.v[nd!] ?? 0).toFixed(2)}V）：缺上拉，或者被什么拉低了`;
+      return null;
+    };
+    let lastWhy = '';
+    soc.i2cDevice = (addr) => {
+      const here = devices.filter((d) => d.m.addr === addr), ok = here.find((d) => why(d) === null);
+      if (ok) { this.events.push({ t: this.t, kind: 'i2c', addr, ok: true, part: ok.part.id }); return ok.dev; }
+      // 没人应答。扫描总线时会把每个地址都问一遍，只记和我们的器件有关的（或者程序直接找某个器件却找不到的）
+      const reason = here.length ? why(here[0])! : devices.length ? why(devices[0]) ?? undefined : undefined;
+      if (here.length && reason !== lastWhy) { lastWhy = reason ?? ''; this.events.push({ t: this.t, kind: 'i2c', addr, ok: false, part: (here[0] ?? devices[0])?.part.id, why: reason }); }
+      return null;
+    };
+  }
   private touch() { this.circuit.touch(); this.floating = null; }
   private rand() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 8) / 16777216; }
   solution(): Solution { return this.circuit.solve(); }
@@ -96,7 +138,7 @@ export class Sim {
     for (const [gpio, c] of e.pinOf) {
       const v = s.v[c.node] ?? 0;
       if (gpio <= 5) e.soc.adcVolts[gpio] = Math.max(0, v);
-      if (c.mode !== 'in' || !e.used.has(gpio)) { e.inputs.delete(c.id); continue; }
+      if (c.mode !== 'in' || !e.used.has(gpio) || e.bus.has(gpio)) { e.inputs.delete(c.id); continue; }      // 总线上的脚由 I2C 控制器管，不当普通输入读
       const st = e.inputs.get(c.id) ?? { level: 0 as 0 | 1, floating: false, until: 0 }, floating = this.floating.has(c.node) && !c.pull;
       if (floating !== st.floating) { this.events.push({ t: this.t, kind: 'floating', id: c.id, floating }); st.until = 0; }
       let level = st.level;

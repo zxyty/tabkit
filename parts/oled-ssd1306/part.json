@@ -1,0 +1,116 @@
+{
+  "id": "oled-ssd1306",
+  "name": {
+    "zh-CN": "0.96 寸 OLED 屏（SSD1306，I2C）",
+    "en": "0.96\" OLED display (SSD1306, I2C)"
+  },
+  "category": "output",
+  "pins": [
+    {
+      "id": "GND",
+      "name": {
+        "zh-CN": "地"
+      },
+      "pitch": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "VCC",
+      "name": {
+        "zh-CN": "电源（3.3V–5V）"
+      },
+      "pitch": [
+        2.54,
+        0
+      ]
+    },
+    {
+      "id": "SCL",
+      "name": {
+        "zh-CN": "I2C 时钟线"
+      },
+      "pitch": [
+        5.08,
+        0
+      ]
+    },
+    {
+      "id": "SDA",
+      "name": {
+        "zh-CN": "I2C 数据线"
+      },
+      "pitch": [
+        7.62,
+        0
+      ]
+    }
+  ],
+  "model": {
+    "kind": "i2c",
+    "device": "ssd1306",
+    "addr": 60,
+    "pins": {
+      "vcc": "VCC",
+      "gnd": "GND",
+      "scl": "SCL",
+      "sda": "SDA"
+    },
+    "supply": {
+      "min": 2.8,
+      "max": 5.5,
+      "load_ohms": 330
+    },
+    "pullups": {
+      "ohms": 4700
+    },
+    "screen": {
+      "width": 128,
+      "height": 64,
+      "color": "#7fe3ff"
+    }
+  },
+  "ratings": {
+    "v_supply": {
+      "value": 5.5,
+      "unit": "V",
+      "note": {
+        "zh-CN": "模块供电上限（板上有 3.3V 稳压）"
+      }
+    }
+  },
+  "mechanical": {
+    "pcb": [
+      27.3,
+      27.8,
+      1.2
+    ],
+    "glass": [
+      26.7,
+      19.3,
+      1.5
+    ],
+    "active": [
+      21.74,
+      10.86
+    ],
+    "header_from_top": 1.6,
+    "note": {
+      "zh-CN": "市面上最常见的四针 0.96 寸模块，针序 GND、VCC、SCL、SDA（也有 VCC、GND 对调的，买回来要看丝印）。各家板子尺寸略有出入，这里取常见的 27.3 × 27.8mm；显示区 21.74 × 10.86mm、128 × 64 点来自面板规格。模块上带 4.7kΩ 上拉电阻（多数模块有，少数没有）。耗电按点亮时约 10mA 算。"
+    }
+  },
+  "docs": {
+    "zh-CN": "四根线：电源、地，加上 I2C 的两根（SCL 时钟、SDA 数据）。地址是 0x3C。两根 I2C 线不能接反：程序里说哪个引脚是 SCL、哪个是 SDA，线就得那么接。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/scene.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "0.96寸 OLED 显示屏 SSD1306 IIC 四针"
+    },
+    "price_cny": 9
+  },
+  "license": "Apache-2.0"
+}
