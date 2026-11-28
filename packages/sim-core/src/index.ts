@@ -247,7 +247,9 @@ export class Sim {
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
     this.watchLoads(s);
-    const key = Object.values(s.i).map((x) => x.toFixed(5)).join(',');
+    // 电流或者节点电压变了都记一条：电位器、传感器分压这类，调节时总电流不变，只有电压在变。悬空节点的电压没有意义，不算
+    this.floating ??= this.circuit.floatingNodes();
+    const key = Object.values(s.i).map((x) => x.toFixed(5)).join(',') + '|' + Object.entries(s.v).map(([n, x]) => (this.floating!.has(n) ? '' : x.toFixed(2))).join(',');
     if (key !== this.lastReading) { this.lastReading = key; this.events.push({ t: this.t, kind: 'reading', i: { ...s.i }, v: { ...s.v } }); }
     const broke = this.circuit.step(this.dt);
     this.t += this.dt;

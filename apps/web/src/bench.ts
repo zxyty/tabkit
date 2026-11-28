@@ -1,6 +1,7 @@
 // 自由搭建的「工程」：不跟着课程走，自己摆元件、接线、写程序、通电。
 // 工程存在这台设备的浏览器里（localStorage），可以导出成一个 JSON 文件带走、再导入。
 import type { Diagram, PartDef } from '../../../packages/board/src/index.ts';
+import { adopt, customDefs, storedOf } from './mylib.ts';
 
 export type ScriptStep = { at: number; press?: string; for?: number; set?: string; temp?: number; humidity?: number };
 export type Project = {
@@ -70,18 +71,22 @@ export function importProject(text: string): Project {
   const j = JSON.parse(text);
   if (!j || !Array.isArray(j.diagram?.parts) || !Array.isArray(j.diagram?.wires)) throw new Error('这不是 Tabkit 的工程文件');
   const p: Project = { id: newId(), name: String(j.name ?? '导入的工程').slice(0, 60), updated: Date.now(), diagram: { parts: j.diagram.parts, wires: j.diagram.wires }, code: typeof j.code === 'string' ? j.code : null, seconds: Math.max(1, Math.min(60, +j.seconds || 5)), steps: Array.isArray(j.steps) ? j.steps : [] };
+  const parts = adopt(j.parts); if (parts.refused) console.warn(`工程里有 ${parts.refused} 个自做元件没通过检查，没有收下`);
+  const known = new Set([...Object.keys(customDefs())]);
+  const missing = p.diagram.parts.filter((x) => String(x.type).startsWith('u-') && !known.has(x.type)); if (missing.length) throw new Error('工程里用到的自做元件没通过检查：' + missing.map((x) => x.id).join('、'));
   saveProject(p); return p;
 }
-export const exportProject = (p: Project) => JSON.stringify({ tabkit: 1, name: p.name, diagram: p.diagram, code: p.code, seconds: p.seconds, steps: p.steps }, null, 2);
+/** 导出的文件里带上工程用到的自做元件，换台设备导入也能打开 */
+export const exportProject = (p: Project) => { const mine = customDefs(), used = [...new Set(p.diagram.parts.map((x) => x.type))].filter((t) => mine[t]); return JSON.stringify({ tabkit: 1, name: p.name, diagram: p.diagram, code: p.code, seconds: p.seconds, steps: p.steps, ...(used.length ? { parts: used.map((t) => storedOf(mine[t])) } : {}) }, null, 2); };
 
 export const boardOf = (d: Diagram): 'esp32-c3-devkitm-1' | 'arduino-uno' | null => (d.parts.some((p) => p.type.startsWith('esp32')) ? 'esp32-c3-devkitm-1' : d.parts.some((p) => p.type === 'arduino-uno') ? 'arduino-uno' : null);
 
 /** 把工程包装成和一节课一样的结构，页面其余部分就不用分两套写 */
-export function benchLesson(p: Project) {
+export function benchLesson(p: Project, mine: string[] = []) {
   const board = boardOf(p.diagram), esp = board?.startsWith('esp32');
   return {
     id: 'bench', bench: true, title: { 'zh-CN': p.name }, board, hints: [],
-    box: [{ part: 'resistor', count: 99 }, { part: 'led-5mm', count: 99 }, { part: 'button-6mm', count: 99 }, { part: 'oled-ssd1306', count: 9 }, { part: 'aht20', count: 9 }, { part: 'pot-10k', count: 99 }, { part: 'ldr-gl5528', count: 99 }, { part: 'ntc-10k', count: 99 }, { part: 'buzzer-active', count: 99 }, { part: 'switch-slide', count: 99 }, { part: 'pir-am312', count: 99 }, { part: 'battery-3aa', count: 1 }, { part: 'wifi-router', count: 1 }],
+    box: [{ part: 'resistor', count: 99 }, { part: 'led-5mm', count: 99 }, { part: 'button-6mm', count: 99 }, { part: 'oled-ssd1306', count: 9 }, { part: 'aht20', count: 9 }, { part: 'pot-10k', count: 99 }, { part: 'ldr-gl5528', count: 99 }, { part: 'ntc-10k', count: 99 }, { part: 'buzzer-active', count: 99 }, { part: 'switch-slide', count: 99 }, { part: 'pir-am312', count: 99 }, ...mine.map((part) => ({ part, count: 99 })), { part: 'battery-3aa', count: 1 }, { part: 'wifi-router', count: 1 }],
     start: board ? { code: esp ? { micropython: './main.py' } : { arduino: './sketch.ino' } } : {},
     promises: [{ id: 'safe', text: { 'zh-CN': '什么都不损坏' } }, ...(esp ? [{ id: 'alive', text: { 'zh-CN': '程序没有出错停下' } }] : [])],
     scenarios: [{ id: 'script', name: { 'zh-CN': `通电 ${p.seconds} 秒` }, run: p.seconds, steps: p.steps, expect: [{ promise: 'safe', damaged: [] }, ...(esp ? [{ promise: 'alive', damaged: [], running: true }] : [])] }],
@@ -104,6 +109,8 @@ export function footprint(def: PartDef, hole: string): Record<string, string> | 
 /** 放的时候给人看的一句话 */
 export function placeHint(def: PartDef): string {
   const kind = def.model?.kind;
+  const forward = def.shape === 'custom' && def.visual.shapes.some((q: any) => q.at[2] > 5);
+  if (forward) return `点一个孔放最左边那只脚（它的电路板朝你这边伸出来：插在 a 行最合适，导线接到同一列后面的孔）`;
   if (def.pins?.length && def.pins.every((p: any) => typeof p.col === 'number')) return `点一个孔放最左边那只脚（${String(Object.values(def.pins[0].name)[0]).split('（')[0]}），它一共占 ${Math.max(...def.pins.map((p: any) => p.col)) + 1} 列`;
   return kind === 'diode' ? '点一个孔放 LED 的长脚（短脚在右边一个孔）' : kind === 'resistor' ? '点一个孔放电阻的一只脚（另一只脚在右边第 4 个孔）' : kind === 'switch' ? '点一个孔：按键会跨在中间的槽上，占这一列和右边隔一列' : kind === 'i2c' ? `点一个孔放最左边那只脚（${def.pins[0].id}），其余 ${def.pins.length - 1} 只脚往右排；模块朝你这边平躺` : '点一个孔';
 }

@@ -55,6 +55,13 @@ test('拨动开关换路，蜂鸣器只在正着接、电压够的时候响；�
   console.log(`   拨到右边：蜂鸣器在第 0.3 秒开始响，${(amps * 1000).toFixed(1)}mA；拨回去第 0.7 秒停`);
 });
 
+test('只有电压变、电流不变时也记新读数：拧电位器，记录里中间脚的电压跟着变', () => {
+  const diagram = { parts: [bb, bat, { id: 'pot1', type: 'pot-10k', attrs: { pos: 0.5 }, at: { A: 'bb:c10', W: 'bb:c11', B: 'bb:c12' } }], wires: [{ id: 'w1', from: 'bb:bp.5', to: 'bb:a10' }, { id: 'w2', from: 'bb:bn.5', to: 'bb:a12' }] };
+  const r = runScenario({ lesson: { promises: [{ id: 'safe', text: '不损坏' }] }, scenario: { run: 1, steps: [{ at: 0.5, set: 'pot1', attr: 'pos', value: 1 }], expect: [{ promise: 'safe', damaged: [] }] }, diagram, defs });
+  const sim = new Sim({ diagram, defs }), node = sim.net.netOf('bb:a11'), seen = (r.events.filter((e) => e.kind === 'reading') as any[]).map((e) => [e.t, e.v[node]]);
+  assert.ok(seen.length >= 2, JSON.stringify(seen)); near(seen[0][1], 2.25, 0.02, '拧之前'); near(seen.at(-1)![1], 4.5, 0.02, '拧到头之后'); near(seen.at(-1)![0], 0.5, 0.005, '记录的时刻');
+});
+
 test('人体感应模块：有人时输出接近电源电压，没人时接近 0', () => {
   const sim = new Sim({ defs, diagram: { parts: [bb, bat, { id: 'pir1', type: 'pir-am312', at: { VCC: 'bb:c10', OUT: 'bb:c11', GND: 'bb:c12' } }], wires: [{ id: 'w1', from: 'bb:bp.5', to: 'bb:a10' }, { id: 'w2', from: 'bb:bn.5', to: 'bb:a12' }] } });
   assert.ok(volts(sim, 'bb:a11') < 0.06, `没人：${volts(sim, 'bb:a11')}`);

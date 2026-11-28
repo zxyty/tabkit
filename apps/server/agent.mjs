@@ -12,6 +12,7 @@ import { MemorySaver } from '@langchain/langgraph';
 import { tool } from '@langchain/core/tools';
 import { HumanMessage } from '@langchain/core/messages';
 import { z } from 'zod';
+import { generatePart } from './partgen.mjs';
 
 const KEY_FILE = process.env.LLM_KEY_FILE ?? path.join(os.homedir(), '.deepseek.key');
 const CFG = { baseURL: process.env.LLM_BASE ?? 'https://api.deepseek.com/v1', model: process.env.LLM_MODEL ?? 'deepseek-chat' };
@@ -105,6 +106,17 @@ async function handle(req, res) {
     return;
   }
   if (p === '/agent/result') { const b = await body(req); s.seen = Date.now(); s.pending.get(b.id)?.(b.result); s.pending.delete(b.id); return json(res, 200, { ok: true }); }
+  if (p === '/agent/part' && req.method === 'POST') {                 // 让模型做一个元件（见 partgen.mjs）
+    const b = await body(req);
+    res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+    const emit = (o) => res.write(JSON.stringify(o) + '\n');
+    try {
+      const apiKey = readKey(); if (!apiKey) throw new Error('服务器上没有配置模型密钥');
+      const llm = new ChatOpenAI({ model: CFG.model, apiKey, configuration: { baseURL: CFG.baseURL }, temperature: 0.2, maxTokens: 4000, maxRetries: 2, timeout: 120000, modelKwargs: { response_format: { type: 'json_object' } } });
+      emit({ type: 'result', ...(await generatePart(llm, b, CFG.model, (text) => emit({ type: 'step', text }))) });
+    } catch (e) { emit({ type: 'error', text: String(e?.message ?? e).replace(/sk-[\w-]+/g, 'sk-***').slice(0, 300) }); }
+    return res.end();
+  }
   if (p === '/agent/chat') {
     const b = await body(req);
     res.writeHead(200, { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });

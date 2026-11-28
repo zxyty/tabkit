@@ -2,6 +2,8 @@
 // 用 ?lesson=02 选课（默认第 1 课）。
 import { createScene, terminalPos, layoutBoards, boardIds, stripOf, type Moment } from './scene.ts';
 import { setupAI } from './ai.ts';
+import { customDefs, addCustom, removeCustom } from './mylib.ts';
+import { openPartLab } from './partlab.ts';
 import { listProjects, loadProject, saveProject, deleteProject, newProject, importProject, exportProject, benchLesson, footprint, placeHint, freshId, espPlacement, DEFAULT_CODE, TEMPLATES, type Project } from './bench.ts';
 import { buildNetlist, ohmsNow, attrsOf, type Diagram, type PartDef } from '../../../packages/board/src/index.ts';
 import { Circuit, fmt } from '../../../packages/circuit/src/index.ts';
@@ -10,7 +12,7 @@ import { applyOps, type Op, type Run, type Step, type Firmware } from '../../../
 const LESSONS = import.meta.glob('../../../lessons/*/lesson.json', { eager: true, import: 'default' }) as Record<string, any>;
 const STARTS = import.meta.glob('../../../lessons/*/start.json', { eager: true, import: 'default' }) as Record<string, any>;
 const RAW = import.meta.glob('../../../lessons/*/*.{ino,hex,py}', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
-const defs = Object.fromEntries(Object.entries(import.meta.glob('../../../parts/*/part.json', { eager: true, import: 'default' })).map(([, d]: any) => [d.id, d])) as Record<string, PartDef>;
+const defs = { ...Object.fromEntries(Object.entries(import.meta.glob('../../../parts/*/part.json', { eager: true, import: 'default' })).map(([, d]: any) => [d.id, d])), ...customDefs() } as Record<string, PartDef>;
 const params = new URLSearchParams(location.search);
 /** 自由搭建：?bench=工程号。不跟课程走，工程存在浏览器里 */
 const BENCH = params.has('bench');
@@ -18,7 +20,7 @@ let project: Project | null = null;
 if (BENCH) { project = loadProject(params.get('bench')!) ?? listProjects()[0] ?? newProject('esp32', defs); if (project.id !== params.get('bench')) history.replaceState(null, '', `?bench=${project.id}`); }
 const wanted = params.get('lesson') ?? '00';
 const lessonKey = Object.keys(LESSONS).sort().find((k) => k.split('/').at(-2)!.startsWith(wanted)) ?? Object.keys(LESSONS).sort()[0];
-const lessonDir = lessonKey.slice(0, lessonKey.lastIndexOf('/') + 1), lesson = BENCH ? benchLesson(project!) : LESSONS[lessonKey], startDiagram = BENCH ? project!.diagram : STARTS[lessonDir + 'start.json'];
+const lessonDir = lessonKey.slice(0, lessonKey.lastIndexOf('/') + 1), lesson = BENCH ? benchLesson(project!, Object.keys(customDefs())) : LESSONS[lessonKey], startDiagram = BENCH ? project!.diagram : STARTS[lessonDir + 'start.json'];
 const isEsp = String(lesson.board).startsWith('esp32');
 /** 有的课没有开发板也没有程序（第 0 课：电池、电阻、LED） */
 const hasBoard = !!lesson.board, hasCode = !!lesson.start.code;
@@ -367,6 +369,9 @@ function renderPart() {
     def.ratings || gp ? el('div', {}, el('h4', {}, '能承受多少'), ...Object.entries((def.ratings ?? gp.ratings) as Record<string, any>).map(([, r]) => el('div', { class: 'row' }, el('span', {}, T(r.note)), el('small', { class: 'mono' }, fmt(r.value, r.unit))))) : null,
     def.buy ? el('p', { class: 'dim buy' }, `实物：搜「${T(def.buy.search)}」，约 ¥${def.buy.price_cny}`) : null,
     def.limits ? el('p', { class: 'dim' }, T(def.limits)) : null,
+    def.ai ? el('div', { class: 'warn amber' }, el('b', {}, 'AI 做的 · 未核对'), ...def.ai.uncertain.map((t: string) => el('p', {}, t))) : null,
+    def.ai && BENCH ? el('div', { class: 'btnrow' }, el('button', { class: 'small', onclick: () => makePart(def) }, '看自检、改一改'),
+      !diagram.parts.some((q) => q.type === def.id && q.id !== p.id) ? el('button', { class: 'small danger', onclick: () => { selected = null; edit([{ op: 'remove_part', id: p.id }]); removeCustom(def.id); delete defs[def.id]; lesson.box = lesson.box.filter((b: any) => b.part !== def.id); render(); toast('已经从你的元件库删掉了'); } }, '从元件库删掉') : null) : null,
     def.model && !def.mcu && (BENCH || (def.model.kind !== 'battery' && def.model.kind !== 'wifi-ap')) ? el('button', { class: 'small danger', onclick: () => { selected = null; edit([{ op: 'remove_part', id: p.id }, ...diagram.wires.filter((w) => w.from.startsWith(p.id + ':') || w.to.startsWith(p.id + ':')).map((w) => ({ op: 'remove_wire' as const, id: w.id }))]); } }, p.at ? '从面包板上拿掉' : '从桌上拿走') : null,
     BENCH && def.mcu ? el('button', { class: 'small danger', onclick: () => setBoard(null) }, '拿走这块开发板（接在它上面的线也一起拿走）') : null);
 }
@@ -572,6 +577,17 @@ function persist() {
   project = { ...project, diagram, code: hasCode ? source : null, seconds: scenario.run, steps: scenario.steps ?? [] };
   if (!saveProject(project)) toast('这个浏览器存不了工程（可能禁用了存储）。用「导出」把它存成文件');
 }
+/** 打开「让 AI 做元件」面板。做出来的放进元件库，马上就能往板上放 */
+let lab: ReturnType<typeof openPartLab> | null = null;
+function makePart(initial?: PartDef) {
+  lab = openPartLab({ sid: 'part-' + Math.random().toString(36).slice(2, 10), initial, onAdd: (def) => {
+    if (!addCustom(def)) toast('这个浏览器存不了元件，关掉页面就没了');
+    const used = diagram.parts.filter((p) => p.type === def.id);
+    defs[def.id] = def; if (!lesson.box.some((b: any) => b.part === def.id)) lesson.box.push({ part: def.id, count: 99 });
+    if (used.length) { run = null; relink(); render(); toast('元件改好了，板上的也换成新的了'); }      // 改的是板上正用着的元件
+    else { render(); arm({ kind: 'part', type: def.id, attrs: {} }); }
+  } });
+}
 /** 换开发板要重新载入页面（芯片的仿真是开页面时准备的） */
 function setBoard(type: string | null) {
   const mcu = diagram.parts.filter((p) => defs[p.type]?.mcu).map((p) => p.id), gone = (t: string) => mcu.some((id) => t.startsWith(id + ':'));
@@ -625,11 +641,14 @@ function renderBenchNav() {
     item('button-6mm', '按键', '跨在中槽上', armed('button-6mm'), () => arm({ kind: 'part', type: 'button-6mm', attrs: {} })),
     item('oled-ssd1306', 'OLED 屏', 'I2C，4 只脚', armed('oled-ssd1306'), () => arm({ kind: 'part', type: 'oled-ssd1306', attrs: {} })),
     item('aht20', '温湿度传感器', 'I2C，4 只脚', armed('aht20'), () => arm({ kind: 'part', type: 'aht20', attrs: {} })),
-    ...Object.values(defs).filter((d: any) => d.shape).map((d: any) => item('shape ' + d.shape, T(d.short ?? d.name), `占 ${Math.max(...d.pins.map((q: any) => q.col)) + 1} 列`, armed(d.id), () => arm({ kind: 'part', type: d.id, attrs: {} }))),
+    ...Object.values(defs).filter((d: any) => d.shape && d.shape !== 'custom').map((d: any) => item('shape ' + d.shape, T(d.short ?? d.name), `占 ${Math.max(...d.pins.map((q: any) => q.col)) + 1} 列`, armed(d.id), () => arm({ kind: 'part', type: d.id, attrs: {} }))),
     item('battery-3aa', '电池盒 4.5V', has('battery') ? '已经有了' : '接到下面的电源轨', false, () => { const t = occupied(); if (t.has('bb:bp.1') || t.has('bb:bn.1')) { toast('电池盒的两根线要插在最下面电源轨的第 1 个孔，那里现在有东西'); return; } edit([{ op: 'add_part', part: { id: freshId(diagram, 'battery-3aa'), type: 'battery-3aa', at: { POS: 'bb:bp.1', NEG: 'bb:bn.1' } } }], '电池盒放好了：红线在下面红色电源轨，黑线在蓝色电源轨'); }, has('battery')),
     item('wifi-router', '路由器', has('wifi-ap') ? '已经有了' : isEsp ? '给 ESP32 连 Wi-Fi' : '要有 ESP32 才用得上', false, () => edit([{ op: 'add_part', part: { id: freshId(diagram, 'wifi-router'), type: 'wifi-router' } }], '路由器放在桌子右边了，点它可以改名字和密码'), has('wifi-ap')),
     el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2, onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
     lastBb && !inUse(lastBb.id) ? el('button', { class: 'boxitem wide plain', disabled: busy, onclick: () => { edit([{ op: 'remove_part', id: lastBb.id }]); setView('desk'); } }, '把最后拼的那块拿走') : null,
+    el('div', { class: 'mylib' }, el('small', {}, '我的元件（AI 做的，参数未经核对）'),
+      ...Object.values(defs).filter((d: any) => d.shape === 'custom').map((d: any) => item('shape custom', T(d.short ?? d.name), `占 ${Math.max(...d.pins.map((q: any) => q.col)) + 1} 列`, armed(d.id), () => arm({ kind: 'part', type: d.id, attrs: {} }))),
+      el('button', { class: 'boxitem wide make', disabled: busy, onclick: () => makePart() }, '＋ 让 AI 做一个元件')),
     el('div', { class: 'boardpick' }, el('small', {}, board ? `开发板：${T(defs[board].name)}` : '没有开发板（只有电路，不写程序）'),
       el('div', { class: 'btnrow' }, board !== 'esp32-c3-devkitm-1' ? el('button', { class: 'small', disabled: busy, onclick: () => setBoard('esp32-c3-devkitm-1') }, board ? '换成 ESP32' : '＋ ESP32') : null, board !== 'arduino-uno' ? el('button', { class: 'small', disabled: busy, onclick: () => setBoard('arduino-uno') }, board ? '换成 Uno' : '＋ Arduino Uno') : null),
       board ? el('small', { class: 'dim' }, '换开发板会换成那块板子的示例程序，接在旧板子上的线会拿掉。') : null));
@@ -717,4 +736,4 @@ function frameScene(view?: string) {
 relink(); render(); requestAnimationFrame(tick);
 if (lesson.guide && !new URLSearchParams(location.search).has('noguide')) showGuide(0); else frameScene();
 phone.addEventListener('change', () => (guideAt >= 0 ? showGuide(guideAt) : frameScene()));
-(window as any).tk = { start, edit, setCode, get code() { return source; }, lesson, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, get project() { return project; }, arm, bench: BENCH, showGuide, setXray, setView, pick: onPick, get selected() { return selected; }, ai, get demo() { return demo; }, exitDemo };
+(window as any).tk = { start, edit, setCode, get code() { return source; }, lesson, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, get project() { return project; }, arm, bench: BENCH, makePart, get lab() { return lab; }, defs, showGuide, setXray, setView, pick: onPick, get selected() { return selected; }, ai, get demo() { return demo; }, exitDemo };

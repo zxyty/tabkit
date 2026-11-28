@@ -10,6 +10,7 @@ import { buildBreadboard, BB_SIZE, ROWZ, RAILZ, railCol } from './models/breadbo
 import { buildLed, buildResistor, buildButton, buildPlug, wireCurve } from './models/parts.ts';
 import { buildOled, buildAht20, buildBatteryHolder, batteryLead, buildRouter } from './models/modules.ts';
 import { SHAPES, type Live } from './models/parts2.ts';
+import { buildCustom } from './models/custom.ts';
 import { attrsOf } from '../../../packages/board/src/index.ts';
 
 export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; /** 通电中途改过的元件属性、负载动没动 */ attrs?: Record<string, Record<string, any>>; states?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
@@ -166,8 +167,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       const g = new THREE.Group(); g.userData.part = p.id;
       const pins = () => def.pins.map((q: any) => terminalPos(p.at![q.id])!).filter(Boolean) as THREE.Vector3[];
       const tag = (list: THREE.Object3D[]) => { for (const o of list) o.userData.part = p.id; };
-      if (def.shape && SHAPES[def.shape]) {
-        const m = SHAPES[def.shape](pins(), def); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, phase: 0 }); }
+      if (def.shape && (SHAPES[def.shape] || def.shape === 'custom')) {
+        const m = def.shape === 'custom' ? buildCustom(pins(), def) : SHAPES[def.shape](pins(), def); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, phase: 0 }); }
       } else if (def.model.kind === 'battery') {
         // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
         const pos = terminalPos(p.at[def.model.pos])!, neg = terminalPos(p.at[def.model.neg])!, b0 = BBS.get(p.at[def.model.pos].split(':')[0])!;

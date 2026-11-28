@@ -1,0 +1,33 @@
+[
+ {
+  "name": "1-open",
+  "js": "localStorage.removeItem(\"tabkit.parts.v1\"); tk.makePart(); return !!document.querySelector(\".lab\");",
+  "wait": 1200
+ },
+ {
+  "name": "2-made",
+  "js": "await tk.lab.run(\"土壤湿度传感器模块，三脚 VCC GND AO，输出模拟电压\"); const c = tk.lab.current; return c ? { name: c.def.name[\"zh-CN\"], pins: c.def.pins.map(p => p.id + \"@\" + p.col), rows: c.report.rows.length, uncertain: c.def.ai.uncertain.length } : document.querySelector(\".lab\").textContent.slice(0, 400);",
+  "wait": 3000
+ },
+ {
+  "name": "3-added",
+  "js": "[...document.querySelectorAll(\".labfoot button\")].find(b => b.textContent.includes(\"元件库\")).click(); await new Promise(r => setTimeout(r, 400)); const d = Object.values(tk.defs).find(x => x.shape === \"custom\"); const order = [...d.pins].sort((a, b) => a.col - b.col); tk.pick({ hole: \"bb:a20\" }); const placed = tk.diagram.parts.find(p => p.type === d.id); if (!placed) return { fail: document.getElementById(\"toast\").textContent }; const hole = id => placed.at[id].replace(\":a\", \":d\"); const vcc = d.model.a, out = d.model.w, gnd = d.model.b; tk.arm({ kind: \"newwire\", color: \"#ff453a\" }); for (const [from, to] of [[\"bb:j16\", hole(vcc)], [hole(gnd), \"bb:a6\"], [hole(out), \"bb:a7\"]]) { tk.pick({ hole: from }); tk.pick({ hole: to }); } document.getElementById(\"armCancel\").click(); window.__dut = placed.id; return { hint: tk.diagram.parts.length, at: placed.at, wires: tk.diagram.wires.length, stored: JSON.parse(localStorage[\"tabkit.parts.v1\"]).length };",
+  "wait": 1500
+ },
+ {
+  "name": "4-run",
+  "js": "tk.setCode([\"from machine import ADC, Pin\",\"import time\",\"adc = ADC(Pin(4)); adc.atten(ADC.ATTN_11DB)\",\"while True:\",\"    print('A0', adc.read_u16())\",\"    time.sleep_ms(500)\",\"\"].join(String.fromCharCode(10))); [...document.querySelectorAll(\"#scriptBox button\")].find(b => b.textContent.includes(window.__dut)).click(); await tk.start(); tk.pick({ part: window.__dut }); tk.setCursor(4); await new Promise(r => setTimeout(r, 400)); return { panel: document.getElementById(\"live\")?.textContent, pass: tk.run.pass, script: tk.project.steps, serial: tk.run.serial.map(s => s.text) };",
+  "wait": 1500
+ },
+ {
+  "name": "5-reload-check",
+  "js": "location.reload(); return 1;",
+  "shot": false,
+  "wait": 5000
+ },
+ {
+  "name": "6-after-reload",
+  "js": "for (let i = 0; i < 30 && !window.tk; i++) await new Promise(r => setTimeout(r, 300)); await tk.start(); return { mine: Object.values(tk.defs).filter(x => x.shape === \"custom\").map(x => x.name[\"zh-CN\"]), parts: tk.diagram.parts.length, pass: tk.run.pass };",
+  "wait": 1500
+ }
+]
