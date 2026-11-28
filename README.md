@@ -68,6 +68,10 @@
   - 改对以后：认证 → 关联 → DHCP 分到 192.168.4.2，约两秒后（板子确认地址没人用）`isconnected()` 变成真，绿灯亮。
   - 点路由器，右边是到光标那一刻为止空中的每一句对话；时间轴上标着扫描、连上热点、拿到地址的时刻；有帧在飞的时候路由器天线上有电波。
   - 板子这边是固件自带的乐鑫 Wi-Fi 协议栈，帧是它真的发出来的；热点是虚拟的，限制见下面 Wi-Fi 那一条。
+- **第 5 课「ESP32：从网络上取数据」**（`?lesson=05`）：连上 Wi-Fi 以后，每两秒用 `requests.get` 问一次网关「灯该不该亮」，照着回答做。
+  - 起始程序把路径写成了 `/lamps`：网关回 404，程序没看状态码，把报错那句话当成了内容，灯不亮。证据链：第 14 行要了哪个页面 → 板子发出 `GET /lamps` → 网关回 404、它只有 `/lamp` → 第 16 行拿这句报错去和 `on` 比。
+  - 改对以后每次都是 `200 OK`、内容 `on`，灯亮；时间轴上每次请求一个点，绿的是 200，红的是 404。
+  - 板子这边是固件自带的 TCP/IP 协议栈（lwIP）和 `requests` 库；网关那头的 TCP（握手、收发、挥手，没有重传）和网页服务是虚拟的，只支持 GET，不通外网、没有域名解析。
 - **每一课开头都有几步讲解**（右上角「讲解」随时再看）：这一课桌上有什么、开发板和引脚是什么、线是怎么连的、程序每一行在说什么，讲到哪工作台的镜头就对到哪。面向没学过电路和编程的人。
 - **ESP32-C3：跑真的芯片 ROM 和官方 MicroPython 固件**
   - 启动路径和真芯片一样：复位向量 → 芯片 ROM（打印 `ESP-ROM:esp32c3-api1-20210207`、`rst:0x1 (POWERON),boot:0xc (SPI_FAST_FLASH_BOOT)`）→ ROM 从闪存读出二级引导程序并用硬件 SHA-256 校验 → 引导程序装载应用 → FreeRTOS → MicroPython v1.29.0 的提示符。首次上电它自己格式化文件系统。仿真时间 0.11 秒到提示符。
@@ -79,7 +83,7 @@
     - `w.scan()`：板子在 11 个信道上各发一帧探测请求，热点只回应自己信道上的；结果是 `[(b'Tabkit-Lab', …, 6, -45, 0, False)]`。
     - `w.connect('Tabkit-Lab')`：认证 → 关联 → DHCP，`w.ifconfig()` 是 `('192.168.4.2', '255.255.255.0', '192.168.4.1', '192.168.4.1')`；网络名不对就是 `STAT_NO_AP_FOUND`。
     - 怎么做到的：乐鑫没有公开这块寄存器，布局是对着固件的读写一步步试出来的（和已经被人逆向过的老款 ESP32 同构），接收信息头的格式是读芯片 ROM 里 `wDev_ProcessRxSucData` 的反汇编确认的。射频没有模拟：各项校准的「完成」位是直接给的。
-    - 没有的：加密（WPA2，所以现在只能连开放网络）、信号强弱和丢包、速率、省电；虚拟局域网里只有网关一台机器（能 ping、能 ARP），还没有 TCP/UDP 服务，也不通外网。发送槽只验证过管理帧和数据帧用到的那一个。
+    - 没有的：加密（WPA2，所以现在只能连开放网络）、信号强弱和丢包、速率、省电；虚拟局域网里只有网关一台机器（ARP、DHCP、80 端口上一个只支持 GET 的网页服务；回应 ping 的代码写了但没测过），不通外网。发送槽只验证过管理帧和数据帧用到的那一个。
   - 还没有：蓝牙、I2C 从机、SPI 主机、RMT（板载 RGB 灯）、定时器组的计数器、看门狗超时、深度睡眠；PWM 没有模拟渐变；按键没有模拟抖动；悬空输入的「噪声」是随机翻转，只表示它不可靠，不代表真实的干扰波形。没专门实现的寄存器是「写什么读回什么」。
   - 两处和真芯片不同、需要知道的地方：乐鑫发布的 ROM 文件里，ROM 启动时要拷进内存的初始数据没有放在 ROM 地址上，这里按程序头记录的位置拼了回去，有一个 4 字节的槽位没找到对应的数据，留空了；ADC 各衰减档的满量程是近似值，eFuse 里没有校准数据。
   - 开发板 ESP32-C3-DevKitM-1 的元件定义和 3D 模型：板 25.40 × 38.91、排针中心距 22.86、针距 2.54 是官方尺寸图上印的数，模组 13.2 × 16.6 × 2.4 来自模组手册；元件位置是从官方尺寸图上量的（约 ±0.3mm），板厚 1.6 是假定。
@@ -94,7 +98,7 @@ pnpm install
 pnpm dev          # 打开 http://127.0.0.1:5311/
 # AI 老师（可选）：把密钥放在 ~/.deepseek.key，或用 LLM_KEY_FILE / LLM_BASE / LLM_MODEL 指到别的 OpenAI 兼容接口
 node apps/server/agent.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

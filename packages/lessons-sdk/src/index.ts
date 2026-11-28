@@ -65,6 +65,11 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
       const i = state[x.light] && state[x.light] !== 'ok' ? 0 : Math.max(0, sim.solution().i[x.light] ?? 0), [lo, hi] = x.glow;
       return { ...x, pass: i >= lo && i <= hi, amps: i, detail: !lit.length ? '板上没有 LED' : i < 1e-4 ? 'LED 没有亮：流过它的电流是 0' : i < lo ? `LED 只有一点点亮：电流 ${fmt(i, 'A')}，至少要 ${fmt(lo, 'A')}` : i > hi ? `电流 ${fmt(i, 'A')}，超过了 ${fmt(hi, 'A')}` : `LED 亮着，电流 ${fmt(i, 'A')}` };
     }
+    if (x.http) {                                                         // 板子向网关要到了这个页面（状态码 200）
+      const ev = sim.events.filter((e) => e.kind === 'wifi' && e.id === x.router && /^http-/.test(e.code ?? '')) as any[], ok = ev.filter((e) => e.code === 'http-200' && e.ssid === x.http), bad = ev.filter((e) => /^http-[45]/.test(e.code)), reqs = ev.filter((e) => e.code === 'http-req');
+      const refused = sim.events.find((e) => e.kind === 'wifi' && (e.code === 'no-route' || e.code === 'tcp-refused')) as any;
+      return { ...x, pass: ok.length > 0 && !bad.length, asked: [...new Set(reqs.map((e) => e.ssid))], detail: ok.length && !bad.length ? `向网关要了 ${ok.length} 次 ${x.http}，都拿到了（200 OK）` : bad.length ? `网关回了 ${bad[0].code.slice(5)}：${bad[0].what.replace(/^HTTP 响应：[^（]*（?/, '').replace(/）$/, '')}` : refused ? refused.what : !sim.events.some((e) => e.kind === 'wifi' && e.code === 'dhcp-ack') ? '板子还没连上 Wi-Fi，没法发请求' : '板子没有向网关发过请求' };
+    }
     if (x.wifi) {                                                         // 板子连上了这台热点，并且拿到了地址
       const ev = sim.events.filter((e) => e.kind === 'wifi' && e.id === x.wifi) as any[], has = (c: string) => ev.some((e) => e.code === c), ap = sim.aps.find((a) => a.id === x.wifi)?.ap;
       const asked = [...new Set(ev.filter((e) => e.code === 'probe' && e.ssid).map((e) => e.ssid))];
@@ -122,6 +127,15 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
         if (over) stepsOut.push({ t: went.t, lane: 'board', kind: 'note', text: `${pin} 自己也超了：输出 ${fmt(over.value, 'A')}，单脚上限 ${fmt(over.rated, 'A')}。时间长了引脚也会坏`, part: src.id });
       }
       stepsOut.push({ t: d.t, lane: 'circuit', kind: 'broken', text: d.text, data: `通电 ${((d.t - (went?.t ?? 0)) * 1000).toFixed(0)} 毫秒后`, part: d.id });
+    } else if (checks.some((k) => k.http && !k.pass) && sim.events.some((e) => e.kind === 'wifi' && /^http-(req|[45])/.test((e as any).code ?? ''))) {
+      // 请求发出去了，但没要到想要的东西：程序请求了什么 → 网关怎么答的 → 程序拿这个回答做了什么
+      const k = checks.find((q) => q.http && !q.pass)!, src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const n = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return n < 0 ? undefined : n + 1; };
+      const req = sim.events.find((e) => e.kind === 'wifi' && (e as any).code === 'http-req') as any, res = sim.events.find((e) => e.kind === 'wifi' && /^http-[45]/.test((e as any).code ?? '')) as any, ap = sim.aps.find((a) => a.id === k.router)?.ap;
+      const get = lineOf(/requests\.(get|post)\s*\(/), use = lineOf(/\.text\b.*(==|!=)|(==|!=).*\.text\b/), said = sim.events.find((e) => e.kind === 'serial' && !e.error && e.t >= (res?.t ?? 0)) as any;
+      stepsOut.push({ t: req.t, lane: 'code', kind: 'trigger', text: `程序向网关要 ${req.ssid} 这个页面`, file: get ? firmware?.file : undefined, line: get });
+      stepsOut.push({ t: req.t, lane: 'air', kind: 'path', text: `板子经 Wi-Fi 连上网关的 80 端口，发出一行请求：GET ${req.ssid}`, data: 'HTTP：先说要什么（GET 路径），对方回一个状态码和内容', part: k.router });
+      if (res) stepsOut.push({ t: res.t, lane: 'air', kind: 'reading', broken: true, text: `网关回答 ${res.code.slice(5)}：它上面没有 ${req.ssid} 这个页面${ap ? `，只有 ${Object.keys(ap.pages).join('、')}` : ''}`, data: '状态码 200 = 成功，404 = 没有这个页面', part: k.router });
+      if (use || said) stepsOut.push({ t: said?.t ?? res?.t ?? req.t, lane: 'code', kind: 'broken', text: '程序没有看状态码，直接把回来的那句报错当成了要的内容。它不等于 on，所以灯不亮', data: said?.text, file: use ? firmware?.file : undefined, line: use });
     } else if (checks.some((k) => k.wifi && !k.pass)) {
       // Wi-Fi 没连上：程序要连谁 → 板子在空中喊了什么 → 热点为什么不理 → 程序看到的结果
       const k = checks.find((q) => q.wifi && !q.pass)!, src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const n = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return n < 0 ? undefined : n + 1; };

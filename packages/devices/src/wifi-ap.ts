@@ -1,5 +1,7 @@
 // 一台虚拟的 Wi-Fi 热点（开放网络，不加密），自带一个很小的局域网：按 802.11 的帧格式跟板子上的协议栈说话。
 // 会的：信标、探测响应（板子扫描得到它）、认证、关联（板子连得上）、ARP、DHCP（板子拿得到地址）、回应 ping。
+// 网关上有一个很小的网页服务（80 端口，HTTP/1.0）：pages 里写着每个路径回什么，别的路径回 404。
+// TCP 只做了够用的部分：三次握手、按序收数据、发数据、挥手；空中不丢包，所以没有重传和窗口。
 // 不会的：加密（WPA2）、省电缓存、速率和重传、漫游；局域网里除了网关没有别的机器，也不通外网。
 const mac = (s: string) => Uint8Array.from(s.split(':').map((x) => parseInt(x, 16)));
 const BROADCAST = Uint8Array.of(255, 255, 255, 255, 255, 255);
@@ -25,7 +27,10 @@ export class WifiAp {
   heardOn = 0;
   /** 收到的发给别的地址的 IP 包交给它（以后接 HTTP、MQTT 之类的服务） */
   onIp: ((packet: Uint8Array) => void) | null = null;
-  private seq = 0; private nextBeacon = 0; private time = 0;
+  /** 网关上的网页：路径 → 内容。板子用 GET 来取 */
+  pages: Record<string, string> = {};
+  private conns = new Map<string, { iss: number; snd: number; rcv: number; buf: number[]; done: boolean }>();
+  private seq = 0; private nextBeacon = 0; private time = 0; private noRoute = new Set<string>();
 
   constructor(o: { ssid: string; bssid?: string; channel?: number }) { this.ssid = o.ssid; this.bssid = mac(o.bssid ?? '02:54:4b:00:00:01'); this.channel = o.channel ?? 6; }
 
@@ -101,7 +106,42 @@ export class WifiAp {
       this.note('rx', 'ping 请求'); this.data(src, this.bssid, 0x0800, this.ipv4(1, this.ip, Array.from(p.subarray(12, 16)), reply)); this.note('tx', 'ping 回应');
       return;
     }
+    if (proto === 6 && to.every((x, i) => x === this.ip[i])) return this.tcp(src, p, ihl, l4);
+    if (!to.every((x, i) => x === this.ip[i]) && to[0] < 224 && to[3] !== 255) {   // 发往别的机器：这个网络里没有，也不通外网
+      const k = to.join('.'); if (!this.noRoute.has(k)) { this.noRoute.add(k); this.note('rx', `有数据要发给 ${k}：这个网络里没有这台机器，也不通外网，没人应答`, 'no-route', k); }
+    }
     this.onIp?.(p);
+  }
+  private segment(to: Uint8Array, dst: number[], sport: number, dport: number, seq: number, ack: number, flags: number, data: number[] = []) {
+    const t = [...u16(sport), ...u16(dport), (seq >>> 24) & 255, (seq >>> 16) & 255, (seq >>> 8) & 255, seq & 255, (ack >>> 24) & 255, (ack >>> 16) & 255, (ack >>> 8) & 255, ack & 255, 0x50, flags, 0x16, 0xd0, 0, 0, 0, 0, ...data];
+    const c = checksum([...this.ip, ...dst, 0, 6, ...u16(t.length), ...t]); t[16] = c >> 8; t[17] = c & 255;
+    this.data(to, this.bssid, 0x0800, this.ipv4(6, this.ip, dst, t));
+  }
+  private tcp(mac: Uint8Array, p: Uint8Array, ihl: number, t: Uint8Array) {
+    const from = Array.from(p.subarray(12, 16)), sport = (t[0] << 8) | t[1], dport = (t[2] << 8) | t[3], seq = ((t[4] << 24) | (t[5] << 16) | (t[6] << 8) | t[7]) >>> 0, flags = t[13], off = (t[12] >> 4) * 4, body = t.subarray(off), key = `${from.join('.')}:${sport}`;
+    const SYN = 2, ACK = 16, FIN = 1, RST = 4, PSH = 8;
+    if (flags & RST) { this.conns.delete(key); return; }
+    if (flags & SYN) {
+      if (dport !== 80) { this.note('rx', `板子想连网关的 ${dport} 端口：那里没有服务，拒绝`, 'tcp-refused'); this.segment(mac, from, dport, sport, 0, (seq + 1) >>> 0, RST | ACK); return; }
+      const iss = (0x1000 + this.conns.size * 0x10000 + sport) >>> 0;
+      this.conns.set(key, { iss, snd: (iss + 1) >>> 0, rcv: (seq + 1) >>> 0, buf: [], done: false });
+      this.note('rx', '板子向网关的 80 端口（网页服务）发起连接', 'tcp-syn'); this.segment(mac, from, 80, sport, iss, (seq + 1) >>> 0, SYN | ACK); return;
+    }
+    const c = this.conns.get(key); if (!c) return;
+    if (body.length && seq === c.rcv) {
+      c.buf.push(...body); c.rcv = (c.rcv + body.length) >>> 0;
+      const text = new TextDecoder().decode(Uint8Array.from(c.buf)), end = text.indexOf('\r\n\r\n');
+      if (end < 0 || c.done) { this.segment(mac, from, 80, sport, c.snd, c.rcv, ACK); return; }
+      c.done = true;
+      const [method, path] = text.split('\r\n')[0].split(' '), page = this.pages[path.split('?')[0]], ok = method === 'GET' && page != null;
+      this.note('rx', `HTTP 请求：${method} ${path}`, 'http-req', path);
+      const status = ok ? '200 OK' : method !== 'GET' ? '405 Method Not Allowed' : '404 Not Found', content = ok ? page : method !== 'GET' ? 'only GET here\n' : `no such page: ${path}\n`;
+      const reply = [...new TextEncoder().encode(`HTTP/1.0 ${status}\r\nContent-Type: text/plain\r\nContent-Length: ${new TextEncoder().encode(content).length}\r\nConnection: close\r\n\r\n${content}`)];
+      this.segment(mac, from, 80, sport, c.snd, c.rcv, ACK | PSH | FIN, reply); c.snd = (c.snd + reply.length + 1) >>> 0;
+      this.note('tx', ok ? `HTTP 响应：200 OK，内容是「${content.trim()}」` : `HTTP 响应：${status}（${method !== 'GET' ? '这里只能 GET' : '网关上没有 ' + path + ' 这个页面'}）`, ok ? 'http-200' : 'http-' + status.slice(0, 3), path);
+      return;
+    }
+    if (flags & FIN) { c.rcv = (c.rcv + 1) >>> 0; this.segment(mac, from, 80, sport, c.snd, c.rcv, ACK); this.conns.delete(key); }
   }
   private ipv4(proto: number, from: number[], to: number[], payload: number[]): number[] {
     const h = [0x45, 0, ...u16(20 + payload.length), 0, 0, 0, 0, 64, proto, 0, 0, ...from, ...to], c = checksum(h); h[10] = c >> 8; h[11] = c & 255;

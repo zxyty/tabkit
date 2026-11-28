@@ -92,6 +92,7 @@ export class Sim {
       for (const p of diagram.parts) {
         const d = defs[p.type]; if (d?.model?.kind !== 'wifi-ap') continue;
         const ap = new WifiAp({ ssid: String(p.attrs?.ssid ?? d.attrs?.ssid?.default ?? 'Tabkit-Lab'), channel: +(p.attrs?.channel ?? d.attrs?.channel?.default ?? 6) });
+        ap.pages = { ...(d.attrs?.pages?.default ?? {}), ...(p.attrs?.pages ?? {}) };
         ap.send = (f) => { soc.wifiRx(f, { channel: ap.channel }); };
         ap.onEvent = (e) => { if (this.events.length < 60000) this.events.push({ t: this.t, kind: 'wifi', id: p.id, dir: e.dir, what: e.what, code: e.code, ssid: e.ssid }); };
         this.aps.push({ id: p.id, ap });

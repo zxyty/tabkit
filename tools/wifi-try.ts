@@ -8,6 +8,7 @@ import { WifiAp } from '../packages/devices/src/wifi-ap.ts';
 const dir = new URL('../out/esp32c3/', import.meta.url), hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 const soc = new Esp32C3({ rom: readFileSync(new URL('esp32c3_rev3_rom.elf', dir)), flash: readFileSync(new URL('micropython.bin', dir)) }), repl = new Repl(soc);
 const ap = new WifiAp({ ssid: 'Tabkit-Lab' }), verbose = process.argv.includes('--frames');
+ap.pages = { '/lamp': 'on' };
 let shown = 0;
 ap.send = (f) => { const ok = soc.wifiRx(f, { channel: ap.channel }); if (verbose && shown++ < 40) console.log(`   ${soc.time.toFixed(4)} 热点→板子 ${ok ? '' : '（没收下）'}${hex(f).slice(0, 96)}`); };
 soc.onWifiTx = (f) => { if (verbose && shown++ < 40) console.log(`   ${soc.time.toFixed(4)} 板子→热点 ${f.length} 字节 ${hex(f).slice(0, 120)}`); ap.receive(f); };

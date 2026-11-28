@@ -1,0 +1,182 @@
+{
+  "id": "05-esp32-http",
+  "title": {
+    "zh-CN": "ESP32：从网络上取数据"
+  },
+  "learn": [
+    "地址和端口：找到网络里的另一台机器",
+    "HTTP：请求一个路径，得到状态码和内容",
+    "200 和 404；用之前先看状态码"
+  ],
+  "board": "esp32-c3-devkitm-1",
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 2
+    }
+  ],
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "连上以后，能做什么"
+      },
+      "text": {
+        "zh-CN": "上一课板子连上了 Wi-Fi，拿到了地址 192.168.4.2。连上只是第一步——联网的意义在于和别的机器交换数据。这一课让板子去问另一台机器：「灯该不该亮？」然后照着回答去做。这就是物联网设备最基本的样子。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "问谁：地址"
+      },
+      "text": {
+        "zh-CN": "网络里每台机器都有一个地址。路由器自己也是一台机器，叫网关，地址是 192.168.4.1（上一课 ifconfig() 打印出来的第三项就是它）。这台网关上开着一个很小的网页服务，里面有一个页面叫 /lamp，内容是 on 或者 off。"
+      },
+      "view": "desk",
+      "part": "router"
+    },
+    {
+      "title": {
+        "zh-CN": "怎么问：HTTP"
+      },
+      "text": {
+        "zh-CN": "浏览器打开网页用的就是 HTTP，板子也可以用。过程像打电话点餐：先接通对方（连到它的 80 端口），说一句「GET /lamp」——我要 /lamp 这个页面；对方回一个状态码和内容。状态码 200 表示成功，后面跟着你要的东西；404 表示没有这个页面，后面跟着的是一句报错。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "程序在说什么"
+      },
+      "text": {
+        "zh-CN": "右边「代码」：前半段和上一课一样，连上 Wi-Fi。后面的循环每两秒做一次：requests.get(网址) 发出请求并等回答；r.status_code 是状态码，r.text 是内容；内容是 on 就点亮 GPIO5 上的灯，否则熄灭。"
+      },
+      "tab": "code",
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "现在轮到你"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。网关上 /lamp 的内容是 on，所以灯应该亮。如果没亮，看串口输出里打印的状态码和内容，再点路由器，看板子实际向网关要了什么、网关是怎么回答的。"
+      },
+      "view": "desk"
+    }
+  ],
+  "promises": [
+    {
+      "id": "got",
+      "text": {
+        "zh-CN": "向网关要到 /lamp（状态码 200）"
+      }
+    },
+    {
+      "id": "lit",
+      "text": {
+        "zh-CN": "网关说 on，灯就亮着"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "run9",
+      "name": {
+        "zh-CN": "通电 9 秒"
+      },
+      "run": 9,
+      "expect": [
+        {
+          "promise": "got",
+          "http": "/lamp",
+          "router": "router"
+        },
+        {
+          "promise": "lit",
+          "light": "led1",
+          "glow": [
+            0.002,
+            0.02
+          ]
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "看串口输出：每次请求都打印了状态码。200 才是成功；404 的意思是「你要的这个页面，我这里没有」。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "点一下路由器，右边「网关上的网页」写着它有哪些页面。和程序里网址的最后一段对一对。"
+      },
+      "part": "router"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "网关上的页面叫 /lamp，程序里写成了 /lamps，多了一个 s。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "requests.get('http://192.168.4.1/lamps')",
+            "replace": "requests.get('http://192.168.4.1/lamp')"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "点路由器看空中的对话：每两秒，板子连一次网关的 80 端口，说「GET /lamp」，网关回「200 OK，内容是 on」，然后灯保持亮着。真实的程序里，用 r.text 之前应该先看 r.status_code 是不是 200——不然像刚才那样，报错的那句话也会被当成数据。这里的网关是虚拟的：不通外网，也没有域名，只能用地址访问。"
+  },
+  "cards": [
+    "ip-address",
+    "http-get",
+    "status-code"
+  ]
+}

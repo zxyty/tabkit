@@ -159,6 +159,6 @@ export function setupAI(ctx: AiCtx) {
   }
   form.onsubmit = (e) => { e.preventDefault(); const t = input.value; input.value = ''; ask(t); };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-  document.getElementById('quick')!.replaceChildren(...(ctx.lesson.id.includes('wifi') ? ['为什么扫得到却连不上？', 'SSID 是什么？', '连上 Wi-Fi 要经过哪几步？', '帮我改好'] : ctx.lesson.id.includes('oled') ? ['屏幕为什么不亮？', 'I2C 的两根线各是干什么的？', '帮我看看是线接错了还是程序写错了', '帮我改好'] : ctx.editable ? ['没人按，灯为什么自己在变？', '什么叫悬空？上拉电阻是干什么的？', '帮我看看程序哪里不对', '帮我改好'] : ['我的 LED 为什么烧了？', '为什么一定要串电阻？', '帮我看看现在接得对不对', '电阻换成 10kΩ 会怎样？演示给我看']).map((q) => el('button', { onclick: () => ask(q) }, q)));
+  document.getElementById('quick')!.replaceChildren(...(ctx.lesson.id.includes('http') ? ['404 是什么意思？', '为什么灯不亮？', 'requests.get 做了哪些事？', '帮我改好'] : ctx.lesson.id.includes('wifi') ? ['为什么扫得到却连不上？', 'SSID 是什么？', '连上 Wi-Fi 要经过哪几步？', '帮我改好'] : ctx.lesson.id.includes('oled') ? ['屏幕为什么不亮？', 'I2C 的两根线各是干什么的？', '帮我看看是线接错了还是程序写错了', '帮我改好'] : ctx.editable ? ['没人按，灯为什么自己在变？', '什么叫悬空？上拉电阻是干什么的？', '帮我看看程序哪里不对', '帮我改好'] : ['我的 LED 为什么烧了？', '为什么一定要串电阻？', '帮我看看现在接得对不对', '电阻换成 10kΩ 会怎样？演示给我看']).map((q) => el('button', { onclick: () => ask(q) }, q)));
   return { ask, get busy() { return busy; }, tools: TOOLS, get available() { return available; } };
 }
