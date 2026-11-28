@@ -1,0 +1,184 @@
+{
+  "id": "16-relay",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "no": 11,
+  "title": {
+    "zh-CN": "继电器：控制另一个电路"
+  },
+  "learn": [
+    "线圈这一边和触点那一边不相通",
+    "继电器要够电压才吸得动",
+    "常开和常闭"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "battery-3aa",
+      "count": 1
+    },
+    {
+      "part": "relay-5v",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "follow",
+      "text": {
+        "zh-CN": "程序开的时候灯亮，关的时候灯灭"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "toggle",
+      "name": {
+        "zh-CN": "3 秒：程序每秒切换一次，开、关、开"
+      },
+      "run": 3,
+      "explain": {
+        "follow": {
+          "look": "点继电器，看「状态」和「模块电源」；通电后拖时间轴到第 0.5 秒和第 1.5 秒各看一次。",
+          "think": "先确认它到底动没动：没动就查它的电源够不够；动了但灯反着，就看灯接在公共端换过去的哪一边。",
+          "part": "k1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "follow",
+          "active": "led1",
+          "at": 0.5,
+          "is": true
+        },
+        {
+          "promise": "follow",
+          "active": "led1",
+          "at": 1.5,
+          "is": false
+        },
+        {
+          "promise": "follow",
+          "active": "led1",
+          "at": 2.5,
+          "is": true
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后点继电器：「状态」是吸合还是释放？「模块电源」是几伏？它要几伏才吸得动？"
+      },
+      "part": "k1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "这是 5V 的继电器，模块电源却接在 3V3 上，线圈吸不动。把它改接到 5V。"
+      },
+      "part": "k1",
+      "fix": {
+        "ops": [
+          {
+            "op": "move_wire",
+            "wire": "c1",
+            "end": "from",
+            "to": "uno:5V"
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "现在能听到它动了，可灯是反着的：程序开它灭，程序关它亮。看看灯接在公共端的哪一边：常闭是「没吸合时通」，常开是「吸合后才通」。"
+      },
+      "part": "k1",
+      "fix": {
+        "ops": [
+          {
+            "op": "move_wire",
+            "wire": "p2",
+            "end": "from",
+            "to": "bb:c16"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "看接线：Uno 这边（5V、地、D7）和灯那边（电池、电阻、LED）之间一根线都不相连，只靠继电器里的磁力传话。所以被控制的那个电路可以用完全不同的电源。常闭那一路适合「平时要通、出事才断」的东西。真的继电器能开关 220V 的电器，但零基础不要碰市电；这里和以后练习都只接电池这样的低压。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "两个互不相连的电路"
+      },
+      "text": {
+        "zh-CN": "左边是 Uno，下面是三节电池。蓝色的大方块是继电器：Uno 只控制它的线圈，灯那一路用电池供电。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "认它的六只脚"
+      },
+      "text": {
+        "zh-CN": "左边三只是控制这一侧：VCC、GND、IN。右边三只是开关这一侧：常闭 NC、公共端 COM、常开 NO。吸合以后，公共端从常闭换到常开。"
+      },
+      "view": "board",
+      "part": "k1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "接线里有两处不对。点「通电运行」看看灯有没有跟着程序走。"
+      },
+      "view": "desk"
+    }
+  ]
+}

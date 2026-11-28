@@ -181,3 +181,5 @@ body.bench #scrub { height: 168px; }
 
 /* 项目分关 */
 .stages { margin-top: 10px; border-top: 1px solid var(--line2); padding-top: 10px; } .stagedots { display: flex; gap: 6px; margin-bottom: 8px; } .stagedots i { width: 26px; height: 26px; border-radius: 13px; display: grid; place-items: center; font-style: normal; font-size: 12px; border: 1px solid var(--line2); color: var(--mute); } .stagedots i.ok { background: rgba(72,199,142,.2); border-color: rgba(72,199,142,.6); color: #9ff0c8; } .stagedots i.now { outline: 2px solid rgba(255,255,255,.55); outline-offset: 1px; } .stages .primary { width: 100%; }
+/* 手机上视角按钮多的时候（Uno 的课有 6 个）收紧一点，放得下 */
+@media (max-width: 760px) { #views button { padding-left: 8px; padding-right: 8px; font-size: 12.5px; } #views { max-width: calc(100% - 16px); overflow-x: auto; } }

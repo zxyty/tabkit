@@ -110,12 +110,12 @@ function coil(r0: number, r1: number, length: number, turns: number) {
 /** 三节 5 号电池盒（并排、首尾交替装，串联成 4.5V）。放在 center（盒子底面中心）。返回两根引线从盒子哪里出来 */
 export function buildBatteryHolder(center: THREE.Vector3, def: any): { group: THREE.Group; red: THREE.Vector3; black: THREE.Vector3; pickable: THREE.Object3D[] } {
   const group = new THREE.Group(); group.position.copy(center);
-  const [bw, bd, bh] = def.mechanical.holder, [cl, cr] = def.mechanical.cell, shell = std('#161618', 0.5), wallH = bh * 0.68, pitch = (bd - 2.4) / 3;
+  const [bw, bd, bh] = def.mechanical.holder, [cl, cr] = def.mechanical.cell, shell = std('#161618', 0.5), wallH = bh * 0.68, cells = def.mechanical.cells ?? 3, pitch = (bd - 2.4) / cells;
   const floor = slab(roundRect(bw, bd, 1.6), 1.6, shell, 0.3); group.add(floor);
   for (const s of [-1, 1]) { group.add(box(bw - 1, wallH, 1.2, shell, 0, wallH / 2 + 0.4, s * (bd / 2 - 0.6))); group.add(box(1.8, wallH + 2.2, bd, shell, s * (bw / 2 - 0.9), (wallH + 2.2) / 2 + 0.2, 0)); }
-  for (const k of [-0.5, 0.5]) for (const x of [-bw * 0.27, bw * 0.27]) group.add(box(7, 4.6, 0.9, shell, x, 3.5, k * pitch));           // 隔开三节电池的矮筋
-  for (let k = 0; k < 3; k++) {
-    const dir = k % 2 ? -1 : 1, z = (k - 1) * pitch, y = cr + 1.9, cell = aaCell(cl, cr);
+  for (const k of Array.from({ length: cells - 1 }, (_, i) => i - (cells - 2) / 2)) for (const x of [-bw * 0.27, bw * 0.27]) group.add(box(7, 4.6, 0.9, shell, x, 3.5, k * pitch));           // 隔开三节电池的矮筋
+  for (let k = 0; k < cells; k++) {
+    const dir = k % 2 ? -1 : 1, z = (k - (cells - 1) / 2) * pitch, y = cr + 1.9, cell = aaCell(cl, cr);
     cell.rotation.z = -dir * Math.PI / 2; cell.position.set(dir * 0.5, y, z); group.add(cell);
     const spring = coil(4.0, 1.9, bw / 2 - 1.8 - cl / 2 + 0.7, 4); spring.position.set(-dir * (bw / 2 - 1.8), y, z); if (dir < 0) { spring.rotation.y = Math.PI; } group.add(spring);   // 负极端：弹簧
     group.add(box(0.5, 6, 6.5, mat.steel, dir * (bw / 2 - 2.0), y, z), box(1.1, 3, 3, mat.steel, dir * (cl / 2 + 1.45), y, z));                                                   // 正极端：弹片

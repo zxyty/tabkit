@@ -1,0 +1,92 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bat",
+      "type": "battery-3aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "k1",
+      "type": "relay-5v",
+      "at": {
+        "VCC": "bb:a10",
+        "GND": "bb:a11",
+        "IN": "bb:a12",
+        "NC": "bb:a14",
+        "COM": "bb:a15",
+        "NO": "bb:a16"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c20",
+        "2": "bb:c24"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "bb:d24",
+        "K": "bb:d25"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "c1",
+      "from": "uno:3V3",
+      "to": "bb:c10",
+      "color": "#ff453a"
+    },
+    {
+      "id": "c2",
+      "from": "uno:GND",
+      "to": "bb:c11",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "c3",
+      "from": "uno:D7",
+      "to": "bb:c12",
+      "color": "#30d158"
+    },
+    {
+      "id": "p1",
+      "from": "bb:bp.15",
+      "to": "bb:d15",
+      "color": "#ff453a"
+    },
+    {
+      "id": "p2",
+      "from": "bb:c14",
+      "to": "bb:a20",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "p3",
+      "from": "bb:a25",
+      "to": "bb:bn.25",
+      "color": "#1c1c1e"
+    }
+  ]
+}

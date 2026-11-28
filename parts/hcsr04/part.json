@@ -48,7 +48,7 @@
   "controls": [
     {
       "attr": "distance",
-      "label": "前面的东西有多远",
+      "label": "前方距离",
       "kind": "range",
       "min": 2,
       "max": 450,

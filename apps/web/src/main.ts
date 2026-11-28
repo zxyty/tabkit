@@ -71,12 +71,12 @@ const scenario = (lesson as any).scenarios[0];
 
 const scene = createScene($('scene') as HTMLCanvasElement, { defs, onPick, onHover: (hole) => { if (!selected?.hole) scene.strip(hole); } });
 $('lessonTitle').textContent = T((lesson as any).title);
-$('lessonNo').textContent = BENCH ? '工程' : lesson.project ? `${lesson.project.name} ${lesson.project.stage}/${lesson.project.of}` : `第 ${+lessonKey.split('/').at(-2)!.slice(0, 2)} 课`;
+$('lessonNo').textContent = BENCH ? '工程' : lesson.project ? `${lesson.project.name} ${lesson.project.stage}/${lesson.project.of}` : `第 ${lesson.no ?? +lessonKey.split('/').at(-2)!.slice(0, 2)} 课`;
 document.body.classList.toggle('bench', BENCH);
 { const group = (label: string, ...kids: any[]) => { const g = el('optgroup', { label }); g.append(...kids); return g; };
   const num2 = (k: string) => k.split('/').at(-2)!.slice(0, 2), done = doneLessons(), opt = (k: string, label: string) => el('option', { value: 'L' + num2(k), selected: !BENCH && k === lessonKey }, (done.has(LESSONS[k].id) ? '✓ ' : '') + label), keys = Object.keys(LESSONS).sort(), projects = [...new Set(keys.map((k) => LESSONS[k].project?.name).filter(Boolean))] as string[];
   ($('lessonPick') as HTMLSelectElement).replaceChildren(
-    group('课程', ...keys.filter((k) => !LESSONS[k].project).map((k) => opt(k, `第 ${+num2(k)} 课 · ${T(LESSONS[k].title)}`))),
+    group('课程', ...keys.filter((k) => !LESSONS[k].project).map((k) => opt(k, `第 ${LESSONS[k].no ?? +num2(k)} 课 · ${T(LESSONS[k].title)}`))),
     ...projects.map((name) => group(`项目：${name}`, ...keys.filter((k) => LESSONS[k].project?.name === name).map((k) => opt(k, `第 ${LESSONS[k].project.stage} 关 · ${T(LESSONS[k].title)}`)))),
     group('自由搭建：我的工程', ...listProjects().map((p) => el('option', { value: 'P' + p.id, selected: BENCH && p.id === project!.id }, p.name)), ...TEMPLATES.map((t) => el('option', { value: 'N' + t.id }, `＋ 新建：${t.name}`))));
   ($('lessonPick') as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; location.search = v[0] === 'L' ? `?lesson=${v.slice(1)}` : `?bench=${v[0] === 'N' ? newProject(v.slice(1), defs).id : v.slice(1)}`; }; }
@@ -546,6 +546,7 @@ function drawScrub() {
   if (BENCH) { drawSignals(svg, W, H); return; }
   if (scenario.watch) { drawWatch(svg, W, H); return; }
   if (scenario.garden) { drawGarden(svg, W, H); return; }
+  if (lesson.signals) { drawSignals(svg, W, H); return; }
   const end = run.seconds, x = (t: number) => L + (t / end) * (W - L - R), led = Object.keys(run.lights)[0];
   if (!led && run.events.some((e) => e.kind === 'env')) {
     // 白线：传感器周围的实际温度；圆点：网关收到的温度（和实际对不上的是红色）；下面的小竖线：传感器被读了一次
@@ -613,6 +614,7 @@ function renderHead() {
     chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, scenario.watch ? `灯 <b>${Object.values(run.lights).some((l) => l.some(([, b]) => b > 0.05)) ? '亮过' : '一直没亮'}</b>` : presses ? `按了 <b>${presses} 次</b>` : run.checks.some((c) => c.glow) ? `LED <b>${(run.checks.find((c) => c.glow)!.amps ?? 0) > 1e-4 ? '亮着' : '没亮'}</b>` : `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
   // 浇花项目的标签：湿度范围、水泵开了多久
   if (run && scenario.garden) { const g = run.events.filter((e) => e.kind === 'garden') as any[]; chips.length = 0; chips.push(`湿度 <b>${Math.round(Math.min(...g.map((e) => e.moisture)))}–${Math.round(Math.max(...g.map((e) => e.moisture)))}%</b>`, `水泵共开 <b>${(g.at(-1)?.pumped ?? 0).toFixed(1)} 秒</b>`, `损坏 <b>${Object.values(run.state).filter((q) => q !== 'ok').length} 个</b>`, ...(run.serial.some((q) => q.error) ? ['程序 <b>出错停下</b>'] : [])); }
+  if (run && lesson.signals) { chips.length = 0; chips.push(`损坏 <b>${Object.values(run.state).filter((q) => q !== 'ok').length} 个</b>`, `程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`); }
   $('chips').innerHTML = chips.map((c) => `<span class="chip2">${c}</span>`).join(''); $('play').textContent = playing ? '❚❚' : '▶'; ($('play') as HTMLButtonElement).disabled = !run;
 }
 function render() { renderNav(); renderHead(); renderRight(); $('demobar').hidden = !demo; if (demo) $('demoText').textContent = `AI 老师的演示：${demo.say}`; }

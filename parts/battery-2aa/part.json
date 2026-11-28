@@ -1,0 +1,61 @@
+{
+  "id": "battery-2aa",
+  "name": {
+    "zh-CN": "电池盒（2 节 5 号，3V）",
+    "en": "2×AA battery holder (3 V)"
+  },
+  "category": "power",
+  "pins": [
+    {
+      "id": "POS",
+      "name": {
+        "zh-CN": "正极（红线）"
+      }
+    },
+    {
+      "id": "NEG",
+      "name": {
+        "zh-CN": "负极（黑线）"
+      },
+      "ground": true
+    }
+  ],
+  "model": {
+    "kind": "battery",
+    "pos": "POS",
+    "neg": "NEG",
+    "volts": 3,
+    "rs": 0.3
+  },
+  "mechanical": {
+    "holder": [
+      58,
+      32,
+      16.5
+    ],
+    "cell": [
+      50.5,
+      7.1
+    ],
+    "cells": 2,
+    "note": {
+      "zh-CN": "5 号（AA）电池直径 14.5mm、长 50.5mm。两节并排的电池盒外形各家不同，这里取约 58 × 32 × 16.5mm。内阻按新碱性电池每节约 0.15Ω 算；电压按每节 1.5V。"
+    }
+  },
+  "docs": {
+    "zh-CN": "两节 1.5V 的电池串联，3V。红线是正极，黑线是负极。给马达这类吃电多的东西单独供电时很常用。注意：它和开发板是两个电源，要让开发板去控制接在它上面的东西，两边的负极必须接在一起（共地），不然控制信号没有回路。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/scene.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "电池盒 2节5号 带线"
+    },
+    "price_cny": 1.5
+  },
+  "license": "Apache-2.0",
+  "provenance": {
+    "zh-CN": "通用 2 节 5 号电池盒，电压和内阻是估的。"
+  }
+}

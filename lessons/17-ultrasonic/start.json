@@ -1,0 +1,85 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "sonar1",
+      "type": "hcsr04",
+      "attrs": {
+        "distance": 80
+      },
+      "at": {
+        "VCC": "bb:c10",
+        "TRIG": "bb:c11",
+        "ECHO": "bb:c12",
+        "GND": "bb:c13"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c20",
+        "2": "bb:c24"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:d24",
+        "K": "bb:d25"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "s1",
+      "from": "uno:5V",
+      "to": "bb:a10",
+      "color": "#ff453a"
+    },
+    {
+      "id": "s2",
+      "from": "uno:D6",
+      "to": "bb:a11",
+      "color": "#30d158"
+    },
+    {
+      "id": "s3",
+      "from": "uno:D7",
+      "to": "bb:a12",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "s4",
+      "from": "uno:GND",
+      "to": "bb:a13",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "l1",
+      "from": "uno:D9",
+      "to": "bb:a20",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "l2",
+      "from": "bb:a25",
+      "to": "uno:GND2",
+      "color": "#1c1c1e"
+    }
+  ]
+}

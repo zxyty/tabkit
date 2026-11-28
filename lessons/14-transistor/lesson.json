@@ -1,0 +1,221 @@
+{
+  "id": "14-transistor",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "no": 9,
+  "title": {
+    "zh-CN": "三极管：小电流指挥大电流"
+  },
+  "learn": [
+    "三极管当开关用",
+    "基极一定要串电阻",
+    "基极电阻太大会推不动"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "buzzer-active",
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 100000
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "beep",
+      "text": {
+        "zh-CN": "蜂鸣器跟着程序响半秒、停半秒"
+      }
+    },
+    {
+      "id": "pin",
+      "text": {
+        "zh-CN": "Uno 引脚的电流不超过 20mA"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "beep",
+      "name": {
+        "zh-CN": "3 秒：程序让 D9 高半秒、低半秒"
+      },
+      "run": 3,
+      "explain": {
+        "pin": {
+          "look": "点三极管，看「基极电流」。这股电流是从 D9 流出去的。",
+          "think": "基极到发射极只有 0.7V 左右，剩下的电压落在哪里？路上有没有东西在限制电流？",
+          "part": "q1"
+        },
+        "beep": {
+          "look": "点三极管，看它的状态是「放大」还是「饱和」，基极电流有多大。",
+          "think": "集电极电流最多是基极电流的约 200 倍。蜂鸣器要 30mA，基极至少要多少？",
+          "part": "q1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "beep",
+          "active": "bz1",
+          "at": 0.25,
+          "is": true
+        },
+        {
+          "promise": "beep",
+          "active": "bz1",
+          "at": 0.75,
+          "is": false
+        },
+        {
+          "promise": "beep",
+          "active": "bz1",
+          "at": 1.25,
+          "is": true
+        },
+        {
+          "promise": "pin",
+          "current_max": {
+            "id": "uno:D9",
+            "amps": 0.02
+          }
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电以后蜂鸣器响了，但有一条没过。点一下三极管，看「基极电流」是多少；再点 D9 所在的导线看电流。"
+      },
+      "part": "q1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "基极到发射极像一颗导通的二极管，只有 0.7V 左右。D9 直接接上去，剩下的 4 点几伏全压在引脚自己很小的内阻上，电流就上百毫安了。要在中间串一个电阻。"
+      },
+      "part": "q1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "蜂鸣器要 30mA。三极管的集电极电流最多是基极电流的约 200 倍，所以基极至少要 0.15mA，实际给宽裕好几倍。算一算元件盒里的 1kΩ 和 100kΩ 各能给多少（用 (5V − 0.7V) ÷ 电阻）。用 1kΩ：D9 → 电阻 → 基极。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "remove_wire",
+            "id": "w4"
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "rb",
+              "type": "resistor",
+              "attrs": {
+                "ohms": 1000
+              },
+              "at": {
+                "1": "bb:d3",
+                "2": "bb:d7"
+              }
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "b1",
+              "from": "uno:D9",
+              "to": "bb:a3",
+              "color": "#ff9f0a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "b2",
+              "from": "bb:a7",
+              "to": "bb:a11",
+              "color": "#ff9f0a"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "现在 D9 只出 4mA 左右，30mA 的蜂鸣器电流从 5V 经三极管流到地，不经过引脚。三极管这时是「饱和」的：集电极到发射极只剩零点几伏，像一个合上的开关。要是换成 100kΩ，基极只有 0.04mA，乘 200 才 8mA，推不动蜂鸣器。实物上基极电阻常取 1kΩ 到 10kΩ。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "引脚给不了多少电"
+      },
+      "text": {
+        "zh-CN": "Uno 的一只引脚，建议只让它出 20mA 以内。点一颗 LED 够用，但蜂鸣器要 30mA，小马达要几百毫安。办法是让引脚去控制一个开关，大电流从电源直接走。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "三极管的三只脚"
+      },
+      "text": {
+        "zh-CN": "黑色的小半圆柱是 NPN 三极管。平面朝自己，从左到右：发射极 E 接地，基极 B 是控制脚，集电极 C 接要控制的东西。蜂鸣器一头接 5V，另一头接 C。"
+      },
+      "view": "board",
+      "part": "q1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "现在 D9 直接接在基极上。点「通电运行」，听（看）蜂鸣器响不响，再看哪一条没过。"
+      },
+      "view": "desk"
+    }
+  ]
+}

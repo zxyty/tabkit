@@ -173,7 +173,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       } else if (def.model.kind === 'battery') {
         // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
         const pos = terminalPos(p.at[def.model.pos])!, neg = terminalPos(p.at[def.model.neg])!, b0 = BBS.get(p.at[def.model.pos].split(':')[0])!;
-        const [bw, bd] = def.mechanical.holder, m = buildBatteryHolder(new THREE.Vector3(b0.x - BB.w / 2 - 12 - bw / 2, 0, b0.z + BB.d / 2 - bd / 2 + 6), def);
+        const [bw, bd] = def.mechanical.holder, beside = !diagram.parts.some((q) => q.type === 'arduino-uno'), m = buildBatteryHolder(beside ? new THREE.Vector3(b0.x - BB.w / 2 - 12 - bw / 2, 0, b0.z + BB.d / 2 - bd / 2 + 6) : new THREE.Vector3(b0.x - BB.w / 2 - 14, 0, b0.z + BB.d / 2 + 12 + bd / 2), def);                    // 靠左前方：别挡住板上的东西
         g.add(m.group, batteryLead(m.red, pos, '#d92b2b'), batteryLead(m.black, neg, '#151517')); tag(m.pickable);
       } else if (def.model.kind === 'i2c' && def.model.screen) {
         const m = buildOled(pins(), def); g.add(m.group); tag(m.pickable); screens[p.id] = { canvas: m.canvas, tex: m.tex, shown: null };
@@ -281,7 +281,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   let last = performance.now();
   renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now; controls.update(); frame(dt); renderer.render(scene, camera); });
   const VIEWS: Record<string, [THREE.Vector3, THREE.Vector3]> = {
-    desk: [new THREE.Vector3(-28, 150, 190), new THREE.Vector3(-28, 6, 2)],
+    desk: [new THREE.Vector3(-19, 168, 214), new THREE.Vector3(-19, 6, 8)],
     top: [new THREE.Vector3(-28, 320, 1), new THREE.Vector3(-28, 0, 0)],
     uno: [new THREE.Vector3(-70, 70, 78), new THREE.Vector3(-74, 6, 0)],
     board: [new THREE.Vector3(34, 62, 72), new THREE.Vector3(28, 10, 2)],

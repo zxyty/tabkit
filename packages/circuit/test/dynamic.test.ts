@@ -58,3 +58,13 @@ test('直流电机：刚通电是堵转电流，转起来以后反电动势顶�
   const weak = new Circuit([{ id: 'V1', kind: 'vsource', a: 'p', b: '0', volts: 0.02, rs: 0.05 }, { id: 'M1', kind: 'motor', a: 'p', b: '0', ohms: 3, kv: 0.00203, j: 1.5e-7, drag: 2.4e-7, friction: 2e-5 }]);
   run(weak, 0.5); assert.equal(weak.omega.M1, 0);
 });
+
+test('PWM 开关三极管带马达：每一步都解得出数（原来结电压一步掉很多时限幅公式对负数取对数，算出 NaN）', () => {
+  const pin: Comp = { id: 'D9', kind: 'pin', node: 'g', mode: 'out', level: 1, vhigh: 5, rout: 25, duty: 0.55 };
+  const c = new Circuit([{ id: 'V1', kind: 'vsource', a: 'p', b: '0', volts: 5, rs: 0.1 }, pin, { id: 'RB', kind: 'resistor', a: 'g', b: 'b', ohms: 1000 }, { id: 'M1', kind: 'motor', a: 'p', b: 'c', ohms: 1.43, kv: 0.00216, j: 1.5e-7, drag: 1.35e-7, friction: 0.00015 }, { id: 'Q1', kind: 'npn', c: 'c', b: 'b', e: '0', beta: 200 }]);
+  const all = (what: string) => { const s = c.solve(); for (const [k, v] of [...Object.entries(s.v), ...Object.entries(s.i)]) assert.ok(Number.isFinite(v), `${what}：${k} = ${v}`); assert.ok(s.converged, what + ' 没收敛'); return s; };
+  for (let k = 0; k < 1500; k++) { all('第 ' + k + ' 毫秒'); c.step(0.001); }
+  all('转稳以后'); assert.ok(c.omega.M1 > 600, '转速 ' + c.omega.M1);
+  // 注意：没有电感和续流二极管，这套模型里空载马达的转速几乎不随占空比降低，实物的 PWM 调速在这里不能如实表现
+  for (const duty of [0, 1, 0.05, 0.95, 0]) { (pin as any).duty = duty; c.touch(); for (let k = 0; k < 200; k++) { all('占空比 ' + duty); c.step(0.001); } }
+});

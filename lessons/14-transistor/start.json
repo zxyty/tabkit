@@ -1,0 +1,55 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "q1",
+      "type": "npn-s8050",
+      "at": {
+        "E": "bb:c10",
+        "B": "bb:c11",
+        "C": "bb:c12"
+      }
+    },
+    {
+      "id": "bz1",
+      "type": "buzzer-active",
+      "at": {
+        "POS": "bb:c20",
+        "NEG": "bb:c23"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": "uno:5V",
+      "to": "bb:a20",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w2",
+      "from": "bb:a23",
+      "to": "bb:a12",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "w3",
+      "from": "bb:a10",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w4",
+      "from": "uno:D9",
+      "to": "bb:a11",
+      "color": "#ff9f0a"
+    }
+  ]
+}

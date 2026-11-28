@@ -155,6 +155,18 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const got = reportsAt(router, path).map((r) => ({ t: r.t, v: +(/soil=(-?[\d.]+)/.exec(r.body)?.[1] ?? NaN), body: r.body })), good = got.filter((r) => !Number.isNaN(r.v)), wrong = good.filter((r) => Math.abs(r.v - truth(r.t)) > tolerance);
       return { ...x, pass: good.length >= at_least && !wrong.length, count: good.length, detail: !got.length ? '网关一条上报都没收到' : !good.length ? `网关收到了数据，但里面没有「soil=数字」：${got[0].body}` : wrong.length ? `有 ${wrong.length} 条上报跟花盆里对不上：第 ${wrong[0].t.toFixed(1)} 秒报 ${wrong[0].v}%，那时约 ${Math.round(truth(wrong[0].t))}%` : good.length < at_least ? `网关只收到 ${good.length} 条（至少 ${at_least} 条）` : `网关收到 ${good.length} 条上报，数字和花盆里一致` };
     }
+    if (x.volts_max) {                                                    // 两只脚之间的电压从头到尾没超过上限（PWM 时看的是平均电压）
+      const { a, b, max, what } = x.volts_max, na = sim.net.netOf(a), nb = sim.net.netOf(b), peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs((e.v[na] ?? 0) - (e.v[nb] ?? 0))));
+      return { ...x, pass: peak <= max, peak, detail: peak <= max ? `${what}最高 ${peak.toFixed(2)}V` : `${what}到过 ${peak.toFixed(2)}V，超过了 ${max}V` };
+    }
+    if (x.reads) {                                                        // 串口里「前缀 数字」报的值，在指定时刻和实际值对得上
+      const { prefix, part, attr, at, tolerance, unit } = x.reads, re = new RegExp(prefix + '\\s+(-?\\d+)'), said = sim.events.filter((e) => e.kind === 'serial' && !e.error).map((e: any) => ({ t: e.t, m: re.exec(e.text) })).filter((q) => q.m).map((q) => ({ t: q.t, v: +q.m![1] }));
+      if (!said.length) return { ...x, pass: false, detail: `串口里没有出现过「${prefix} 数字」这样的行` };
+      const start = (given.parts.find((p) => p.id === part)?.attrs as any)?.[attr] ?? defs[given.parts.find((p) => p.id === part)?.type ?? '']?.attrs?.[attr]?.default;
+      const truth = (t: number) => { const e = sim.events.filter((q) => q.kind === 'attr' && q.id === part && q.attr === attr && q.t <= t + 1e-9).at(-1) as any; return +(e ? e.value : start); };
+      const rows = (at as number[]).map((t) => ({ t, said: said.filter((q) => q.t <= t + 1e-9).at(-1)?.v, truth: truth(t) })), wrong = rows.filter((r) => r.said == null || Math.abs(r.said - r.truth) > tolerance);
+      return { ...x, pass: !wrong.length, rows, detail: wrong.length ? `第 ${wrong[0].t} 秒实际是 ${wrong[0].truth}${unit}，程序打印的是 ${wrong[0].said ?? '（还没打印）'}${wrong[0].said == null ? '' : unit}` : rows.map((r) => `实际 ${r.truth}${unit} 打印 ${r.said}`).join('，') };
+    }
     if (x.current_max) {                                                   // 这一路的电流从头到尾没超过上限
       const { id, amps } = x.current_max, peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs(e.i[id] ?? 0)));
       return { ...x, pass: peak <= amps, peak, detail: peak <= amps ? `${nameOf(id)}最大电流 ${fmt(peak, 'A')}` : `${nameOf(id)}到过 ${fmt(peak, 'A')}，超过了 ${fmt(amps, 'A')}` };
@@ -194,6 +206,19 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       steps.push(...items.filter((s) => s.t <= scenario.run).sort((p, q) => p.t - q.t));
       steps.push({ t: c.badAt != null ? badT : scenario.run - 0.05, lane: 'result', kind: 'broken', text: c.detail, end: true } as any);
       chains.push({ promise: c.promise, steps });
+    }
+  }
+  // 课程给每条承诺写了「接下来该查什么」（scenario.explain）时：实测到的数 + 该看哪里
+  if (scenario.explain) {
+    const done = new Set<string>();
+    for (const c of checks) {
+      const tip = scenario.explain[c.promise]; if (c.pass || !tip || done.has(c.promise) || sim.events.some((e) => e.kind === 'damage')) continue; done.add(c.promise);
+      const t = Math.min(scenario.run - 0.02, c.at ?? c.reads?.at?.[0] ?? scenario.run - 0.02);
+      chains.push({ promise: c.promise, steps: [
+        { t, lane: 'circuit', kind: 'reading', broken: true, text: '这次量到的', data: checks.filter((q) => q.promise === c.promise && !q.pass).map((q) => q.detail).join('；') },
+        { t, lane: 'board', kind: 'path', text: tip.look, ...(tip.part ? { part: tip.part } : {}) },
+        { t, lane: 'result', kind: 'note', text: tip.think },
+      ] as Step[] });
     }
   }
   // 情景写了要盯着看哪几个点（watch）时：「某一刻灯该亮没亮」这类失败，把那一刻传感器的阻值、这几个点的电压和程序的比较摆出来

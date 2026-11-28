@@ -76,9 +76,10 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
     const rails = new Map<string, string>();
     for (const pin of def.pins ?? []) if (pin.power?.rail) { const first = rails.get(pin.power.rail); if (first) union(`${p.id}:${first}`, `${p.id}:${pin.id}`); else rails.set(pin.power.rail, pin.id); }
   }
-  // 地：任何带 ground 标记的引脚所在的节点都是 '0'
-  const grounds = new Set<string>();
-  for (const p of diagram.parts) for (const pin of defs[p.type]?.pins ?? []) if (pin.ground) grounds.add(find(`${p.id}:${pin.id}`));
+  // 地：带 ground 标记的引脚所在的节点是 '0'。有开发板时只认开发板的地——电池盒的负极要和板子「共地」，得自己接一根线；
+  // 只有电池没有开发板时，电池的负极当地
+  const grounds = new Set<string>(), boards = diagram.parts.filter((p) => defs[p.type]?.mcu);
+  for (const p of boards.length ? boards : diagram.parts) for (const pin of defs[p.type]?.pins ?? []) if (pin.ground) grounds.add(find(`${p.id}:${pin.id}`));
   const names = new Map<string, string>();
   const netOf = (t: string) => { const r = find(canon(t)); if (grounds.has(r)) return '0'; if (!names.has(r)) names.set(r, `n${names.size + 1}`); return names.get(r)!; };
 

@@ -1,0 +1,214 @@
+{
+  "id": "17-ultrasonic",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "no": 12,
+  "title": {
+    "zh-CN": "超声波测距：做一个倒车雷达"
+  },
+  "learn": [
+    "触发脚和回波脚",
+    "用时间算距离，别忘了声音走了来回",
+    "根据读数做决定"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "hcsr04",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "dist",
+      "text": {
+        "zh-CN": "打印的距离和实际相差不超过 2 厘米"
+      }
+    },
+    {
+      "id": "warn",
+      "text": {
+        "zh-CN": "东西近于 20 厘米时红灯亮，远了就灭"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "reverse",
+      "name": {
+        "zh-CN": "6 秒：开头 80 厘米，第 2 秒靠近到 15 厘米，第 4 秒退到 50 厘米"
+      },
+      "run": 6,
+      "explain": {
+        "dist": {
+          "look": "点超声波模块，看「最近一次测量」：有没有被触发过，回波高了多少微秒。",
+          "think": "没被触发过就查线接在哪只脚上；触发了但数不对，就用回波的微秒数自己算一遍距离。",
+          "part": "sonar1"
+        },
+        "warn": {
+          "look": "先看串口打印的距离对不对。",
+          "think": "红灯是按程序算出来的距离开关的：距离错了，灯就跟着错。",
+          "part": "sonar1"
+        }
+      },
+      "steps": [
+        {
+          "at": 2,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 15
+        },
+        {
+          "at": 4,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 50
+        }
+      ],
+      "expect": [
+        {
+          "promise": "dist",
+          "reads": {
+            "prefix": "dist",
+            "part": "sonar1",
+            "attr": "distance",
+            "at": [
+              1.8,
+              3.8,
+              5.8
+            ],
+            "tolerance": 2,
+            "unit": " 厘米"
+          }
+        },
+        {
+          "promise": "warn",
+          "active": "led1",
+          "at": 1.5,
+          "is": false
+        },
+        {
+          "promise": "warn",
+          "active": "led1",
+          "at": 3.5,
+          "is": true
+        },
+        {
+          "promise": "warn",
+          "active": "led1",
+          "at": 5.5,
+          "is": false
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后看串口打印的距离。如果一直是同一个奇怪的数，先查接线：点超声波模块看「最近一次测量」，它被触发过吗？"
+      },
+      "part": "sonar1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "程序在 7 号脚上发触发脉冲，在 6 号脚上等回波。模块上的 Trig 和 Echo 现在接反了。"
+      },
+      "part": "sonar1",
+      "fix": {
+        "ops": [
+          {
+            "op": "move_wire",
+            "wire": "s3",
+            "end": "from",
+            "to": "uno:D6"
+          },
+          {
+            "op": "move_wire",
+            "wire": "s2",
+            "end": "from",
+            "to": "uno:D7"
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "现在有读数了，但差不多是实际的两倍。回波的时间是声音飞过去再飞回来一共用的时间。声音每微秒走 0.0343 厘米，算一算：1 厘米远的东西，回波会高多少微秒？"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "long cm = us / 29;                       // 换算成厘米",
+            "replace": "long cm = (us + 29) / 58;                // 来回两趟路：每厘米约 58 微秒"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "pulseIn 量出回波脚高了多少微秒，除以 58 就是厘米数。实物上要注意：两次测量之间隔 60 毫秒以上；对着斜面、软的东西（衣服、泡沫）或者很小的东西，声音可能弹不回来；超出量程时读到的不是距离。接 3.3V 的开发板时，回波脚是 5V 的，要分压。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "像蝙蝠一样量距离"
+      },
+      "text": {
+        "zh-CN": "蓝色电路板上两个圆筒，一个发超声波，一个收。板子给 Trig 一个很短的脉冲让它发一次；它把 Echo 拉高，等声音弹回来再拉低。Echo 高了多久，就是声音来回用了多久。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "做一个倒车雷达：近于 20 厘米就亮红灯。点「通电运行」：情景会把前面的东西从 80 厘米挪到 15 厘米再挪到 50 厘米。接线和程序里各有一处错。"
+      },
+      "tab": "code",
+      "view": "desk"
+    }
+  ]
+}

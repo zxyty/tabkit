@@ -1,0 +1,285 @@
+{
+  "id": "15-motor",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "no": 10,
+  "title": {
+    "zh-CN": "小马达：单独供电，还要共地"
+  },
+  "learn": [
+    "引脚带不动马达",
+    "马达用自己的电池供电",
+    "两路电源要共地"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "battery-2aa",
+      "count": 1
+    },
+    {
+      "part": "motor-130",
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "spin",
+      "text": {
+        "zh-CN": "马达前 2 秒转，之后停下来"
+      }
+    },
+    {
+      "id": "volts",
+      "text": {
+        "zh-CN": "马达两端的电压不超过 3.2V（手册工作范围 1.5–3V）"
+      }
+    },
+    {
+      "id": "pin",
+      "text": {
+        "zh-CN": "Uno 引脚的电流不超过 20mA"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "spin",
+      "name": {
+        "zh-CN": "4 秒：程序让马达转 2 秒，停 2 秒"
+      },
+      "run": 4,
+      "explain": {
+        "pin": {
+          "look": "点马达看电流，再想想这股电流从哪个脚出来。",
+          "think": "Uno 的一只脚建议最多出 20mA。大电流应该从电源走，引脚只负责控制。",
+          "part": "m1"
+        },
+        "spin": {
+          "look": "点三极管，看「基极电流」是不是 0。",
+          "think": "电流要走一整圈才流得动。顺着 D9 → 电阻 → 基极 → 发射极往下走，最后回得到 Uno 吗？",
+          "part": "q1"
+        },
+        "volts": {
+          "look": "点马达看两端电压。",
+          "think": "手册给的工作范围是 1.5–3V。",
+          "part": "m1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "spin",
+          "active": "m1",
+          "at": 1.5,
+          "is": true
+        },
+        {
+          "promise": "spin",
+          "active": "m1",
+          "at": 3.8,
+          "is": false
+        },
+        {
+          "promise": "volts",
+          "volts_max": {
+            "a": "m1:POS",
+            "b": "m1:NEG",
+            "max": 3.2,
+            "what": "马达两端的电压"
+          }
+        },
+        {
+          "promise": "pin",
+          "current_max": {
+            "id": "uno:D9",
+            "amps": 0.02
+          }
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后点一下马达：电流多大？这些电流现在是从哪里流出来的？一只引脚建议最多出多少？"
+      },
+      "part": "m1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "马达直接接在 D9 上，上百毫安全从引脚出，时间长了引脚会烧坏。照上一课加一个三极管，马达改用旁边的两节电池（3V）供电：电池正极 → 马达 → 集电极；发射极 → 电池负极；D9 经 1kΩ 接基极。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "remove_wire",
+            "id": "m_a"
+          },
+          {
+            "op": "remove_wire",
+            "id": "m_b"
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "q1",
+              "type": "npn-s8050",
+              "at": {
+                "E": "bb:c10",
+                "B": "bb:c11",
+                "C": "bb:c12"
+              }
+            }
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "rb",
+              "type": "resistor",
+              "attrs": {
+                "ohms": 1000
+              },
+              "at": {
+                "1": "bb:d3",
+                "2": "bb:d7"
+              }
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "t1",
+              "from": "bb:bp.20",
+              "to": "bb:a20",
+              "color": "#ff453a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "t2",
+              "from": "bb:a21",
+              "to": "bb:a12",
+              "color": "#0a84ff"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "t3",
+              "from": "bb:a10",
+              "to": "bb:bn.10",
+              "color": "#1c1c1e"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "t4",
+              "from": "uno:D9",
+              "to": "bb:a3",
+              "color": "#ff9f0a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "t5",
+              "from": "bb:a7",
+              "to": "bb:a11",
+              "color": "#ff9f0a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "接线看着都对，马达却一动不动。点三极管看「基极电流」：是 0。电流要绕一圈才流得动：从 D9 出来，经电阻、基极、发射极，到了电池的负极——然后呢？它回得到 Uno 吗？"
+      },
+      "part": "q1"
+    },
+    {
+      "level": 4,
+      "text": {
+        "zh-CN": "把电池的负极和 Uno 的 GND 接在一起，这叫共地。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "gnd",
+              "from": "uno:GND",
+              "to": "bb:bn.2",
+              "color": "#1c1c1e"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "现在是两个电源各干各的：马达的几百毫安从两节电池出来、经三极管回电池；Uno 只往基极送 4mA 左右的控制电流，这股电流要回到 Uno，所以两边的负极必须连在一起。忘了共地是很常见的错，表现就是“接线都对但没反应”。看时间轴：转速是慢慢升上去的，断开后慢慢降下来。实物上还差一样：马达是个线圈，断开的瞬间会产生很高的反向电压，要在马达两端反着并一只二极管（续流二极管）。仿真里没有电感，所以不接也没坏——实物一定要接。同样因为没有电感，这套仿真现在不能如实表现 PWM 调速，这一课没有讲。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "让东西转起来"
+      },
+      "text": {
+        "zh-CN": "带黄色小风扇的是小马达。手册写它的工作电压是 1.5 到 3V；刚起动时电流很大（接 3V 时约 2A），空转起来约 0.15A。旁边的电池盒是两节 5 号，3V。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "现在的接法"
+      },
+      "text": {
+        "zh-CN": "马达两根线直接接在 D9 和地之间，电池还没用上。点「通电运行」看看哪几条没过。"
+      },
+      "view": "desk",
+      "part": "m1"
+    }
+  ]
+}

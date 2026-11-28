@@ -81,6 +81,17 @@
   - **仿真里能跑，不代表买得到。** 模型不检查这个元件在市面上有没有；它只给一个搜索词，页面上标明「不保证有」。每个自做元件带一条只有人能填的「实物情况」：还没核实（默认）、有现成货（必须写型号，可以附链接）、要自己拼（必须写零件清单）、只能仿真。找不到一模一样的实物时，一般是找功能相同的现成货并按实物改元件，或者用现成零件拼，不需要自己生产。
   - 需要通信协议、精确时序、电容电机之类的它会回答做不了（实测超声波模块就是这样回答的）。
   - **它做的东西可能是错的，格式检查和自检发现不了**。实测里：同一句「土壤湿度传感器模块」做了几次，有一次输出方向和常见实物相反（越湿电压越高）；干簧管那次「要核对」里写的绝缘电阻和说明书里实际填的数对不上。所以元件一直标着「AI 做的 · 未核对」，以实测读数为准，对照数据手册确认。
+- **第 9–12 课（基础单课，都用 Uno）**，目录是 `lessons/14-transistor` 到 `17-ultrasonic`：
+  - **三极管**：基极没串电阻时蜂鸣器能响、引脚却到 168mA；元件盒里的两个电阻，1kΩ 过关、100kΩ 推不动蜂鸣器。
+  - **小马达**：直接接引脚超流；换成三极管、马达用单独的两节电池供电以后，忘了共地就一动不动。
+  - **继电器**：模块电源接在 3V3 上吸不动；接对电源后灯是反的，要从常闭换到常开。
+  - **超声波测距**：触发和回波接反；接对后读数是实际的两倍（忘了声音走了来回）。
+  - 课程可以给每条承诺写一句「该查什么」，没过关时和实测到的数一起列在「为什么」里。
+  - **没做 PWM 调速的课**：仿真里没有电感和续流二极管，带电机时 PWM 关断的那半个周期马达端子是悬空的，空载转速几乎不随占空比下降，和实物不一样，所以没拿它来教。
+- **这一轮修掉的两处仿真错误**（自由搭建也受影响）：
+  - 二极管 / 三极管的迭代限幅在结电压一步下降很多时会对负数取对数，算出无效数值（PWM 开关三极管带马达时能触发）；
+  - 电池盒的负极原来总被当成地，电路里同时有开发板时两边自动「共地」，忘了接共地线也照样能工作。现在有开发板时只认开发板的地。
+  - 另外新增了 2 节电池盒（3V）。
 - **项目课：自动浇花**（`lessons/09-garden-read` 到 `13-garden-online`，一个项目分 5 关，过关后点「下一关」，进度记在这台浏览器里）。每一关在上一关做好的接线和程序上往下做，开局都留着一个问题：
   1. **读土壤湿度**：换算用的「干 / 湿」两个数是瞎填的，要照串口里的原始读数标定。
   2. **让水泵转起来**：水泵直接接在引脚上，抽不动，引脚电流还超过上限；改用继电器。
@@ -198,7 +209,7 @@ pnpm dev          # 打开 http://127.0.0.1:5311/
 node apps/server/agent.mjs
 # Arduino 编译服务（可选，Uno 上改程序要用）：需要 gcc-avr、avr-libc、arduino-core-avr
 node apps/server/compile.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts packages/lessons-sdk/test/parts4.test.ts packages/circuit/test/dynamic.test.ts packages/lessons-sdk/test/timed.test.ts packages/lessons-sdk/test/lesson08.test.ts packages/lessons-sdk/test/garden.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts packages/lessons-sdk/test/parts4.test.ts packages/circuit/test/dynamic.test.ts packages/lessons-sdk/test/timed.test.ts packages/lessons-sdk/test/lesson08.test.ts packages/lessons-sdk/test/garden.test.ts packages/lessons-sdk/test/basics.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

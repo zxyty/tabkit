@@ -36,6 +36,13 @@ export type Solution = { v: Record<string, number>; i: Record<string, number>; c
 
 const VT = 0.025852, GMIN = 1e-12, R_SHORT = 0.05, R_LEAK = 1e9;
 
+/** 牛顿迭代里给 PN 结电压限幅（SPICE 的 pnjlim）：指数曲线太陡，一步走太远会爆掉。v 是这一步算出来的，v0 是上一步用的 */
+function limitJunction(v: number, v0: number, nvt: number, vcrit: number): number {
+  if (!(v > vcrit && Math.abs(v - v0) > 2 * nvt)) return v;
+  if (v0 > 0) { const arg = 1 + (v - v0) / nvt; return arg > 0 ? v0 + nvt * Math.log(arg) : vcrit; }      // 往下掉得太多时 arg 会小于 0：不能取对数
+  return nvt * Math.log(v / nvt);
+}
+
 /** 高斯消元（带部分主元），就地解 A x = b */
 function solveLinear(A: number[][], b: number[]): number[] {
   const n = b.length;
@@ -167,14 +174,14 @@ export class Circuit {
         const j = node(`${c.id}#j`), k = node(c.k), nvt = (c.n ?? 2) * VT;
         let v = (j >= 0 ? nx[j] : 0) - (k >= 0 ? nx[k] : 0);
         const v0 = vd[c.id] ?? 0, vcrit = nvt * Math.log(nvt / (Math.SQRT2 * this.isat(c)));
-        if (v > vcrit && Math.abs(v - v0) > 2 * nvt) v = v0 > 0 ? v0 + nvt * Math.log(1 + (v - v0) / nvt) : nvt * Math.log(v / nvt + 1);
+        v = limitJunction(v, v0, nvt, vcrit);
         moved = Math.max(moved, Math.abs(v - v0)); vd[c.id] = v;
       }
       for (const c of this.comps) if (c.kind === 'npn' && this.state[c.id] !== 'open' && this.state[c.id] !== 'short') {
         const at = (k: number) => (k >= 0 ? nx[k] : 0), vb = at(node(c.b)), is = c.is ?? 1e-14, vcrit = VT * Math.log(VT / (Math.SQRT2 * is));
         for (const [key, other] of [['#be', at(node(c.e))], ['#bc', at(node(c.c))]] as const) {
           let v = vb - other; const v0 = vd[c.id + key] ?? 0;
-          if (v > vcrit && Math.abs(v - v0) > 2 * VT) v = v0 > 0 ? v0 + VT * Math.log(1 + (v - v0) / VT) : VT * Math.log(v / VT + 1);
+          v = limitJunction(v, v0, VT, vcrit);
           moved = Math.max(moved, Math.abs(v - v0)); vd[c.id + key] = v;
         }
       }
