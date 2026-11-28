@@ -1,0 +1,8 @@
+{
+  "name": "@tabkit/mcu-esp32c3",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "ESP32-C3：自研 RV32IMC 核心 + 外设 + 半虚拟网卡（WiFi 帧进虚拟交换机）。"
+}

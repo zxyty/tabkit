@@ -1,0 +1,134 @@
+{
+  "id": "01-light-an-led",
+  "title": {
+    "zh-CN": "点亮一颗 LED（顺便烧一颗）"
+  },
+  "learn": [
+    "电压、电流、电阻",
+    "LED 有正负极",
+    "为什么要串电阻"
+  ],
+  "board": "arduino-uno",
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 3
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 2
+    },
+    {
+      "part": "jumper-wire",
+      "count": 6
+    }
+  ],
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./blink.ino"
+    },
+    "firmware": {
+      "arduino": "./blink.hex"
+    }
+  },
+  "promises": [
+    {
+      "id": "blink",
+      "text": {
+        "zh-CN": "LED 每秒闪一次"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "LED 和开发板都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "run",
+      "name": {
+        "zh-CN": "通电 10 秒"
+      },
+      "run": 10,
+      "expect": [
+        {
+          "promise": "blink",
+          "light": "led1",
+          "toggles": [
+            9,
+            11
+          ]
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "LED 烧了，说明电流太大。电流由什么决定？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "从 D13 到 LED 正极之间少了一个限流的元件。"
+      },
+      "point": "uno:D13"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "在 D13 和 LED 长脚之间串一个 220Ω 电阻。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "move_wire",
+            "wire": "w1",
+            "end": "to",
+            "to": "bb:a8"
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "r1",
+              "type": "resistor",
+              "attrs": {
+                "ohms": 220
+              },
+              "at": {
+                "1": "bb:c8",
+                "2": "bb:c12"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "cards": [
+    "ohms-law",
+    "led-polarity",
+    "current-limiting"
+  ]
+}

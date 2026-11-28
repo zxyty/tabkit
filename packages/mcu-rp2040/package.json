@@ -1,0 +1,8 @@
+{
+  "name": "@tabkit/mcu-rp2040",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "Raspberry Pi Pico，封装 rp2040js（从 Tabboard lab/pico.mjs 迁移：闪存、软 I2C、CDC 流控等修正）。"
+}

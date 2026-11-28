@@ -1,0 +1,18 @@
+{
+  "name": "@tabkit/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5311 --strictPort",
+    "build": "vite build"
+  },
+  "description": "主应用：任务、3D 工作台、检查器、AI 老师。",
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0",
+    "@types/three": "^0.170.0"
+  }
+}

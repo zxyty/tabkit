@@ -1,0 +1,59 @@
+{
+  "id": "breadboard-half",
+  "name": {
+    "zh-CN": "半尺寸面包板（400 孔）",
+    "en": "Half-size breadboard"
+  },
+  "category": "board",
+  "breadboard": {
+    "columns": 30,
+    "pitch": 2.54,
+    "rows": [
+      "a",
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+      "g",
+      "h",
+      "i",
+      "j"
+    ],
+    "groups": [
+      [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e"
+      ],
+      [
+        "f",
+        "g",
+        "h",
+        "i",
+        "j"
+      ]
+    ],
+    "rails": [
+      "tp",
+      "tn",
+      "bp",
+      "bn"
+    ]
+  },
+  "docs": {
+    "zh-CN": "同一列的 a–e 五个孔内部是连通的，f–j 是另一组；中间的槽把两组隔开。上下两条长轨（红 +、蓝 −）整条连通，用来分电源和地。"
+  },
+  "visual": {
+    "model3d": "./model.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "400孔 面包板"
+    },
+    "price_cny": 4
+  },
+  "license": "Apache-2.0"
+}

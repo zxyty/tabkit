@@ -1,0 +1,8 @@
+{
+  "name": "@tabkit/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "AI 老师的工具定义、提示词、浏览器端工具执行器（服务器只转发模型调用）。"
+}

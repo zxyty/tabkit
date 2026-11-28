@@ -1,0 +1,8 @@
+{
+  "name": "@tabkit/mcu-linux",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "树莓派 Linux 节点（unkernel），当网关/服务器，从 Tabboard 迁移。"
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@tabkit/lessons-sdk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "任务格式、承诺 × 情景检查、证据链、三级提示（从 Tabboard lab/ 迁移）。"
+}

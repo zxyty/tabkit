@@ -1,0 +1,229 @@
+{
+  "id": "arduino-uno",
+  "name": {
+    "zh-CN": "Arduino Uno R3",
+    "en": "Arduino Uno R3"
+  },
+  "category": "board",
+  "mcu": {
+    "core": "avr",
+    "chip": "ATmega328P",
+    "f_cpu": 16000000
+  },
+  "pins": [
+    {
+      "id": "D0",
+      "name": {
+        "zh-CN": "数字引脚 0"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D1",
+      "name": {
+        "zh-CN": "数字引脚 1"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D2",
+      "name": {
+        "zh-CN": "数字引脚 2"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D3",
+      "name": {
+        "zh-CN": "数字引脚 3"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D4",
+      "name": {
+        "zh-CN": "数字引脚 4"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D5",
+      "name": {
+        "zh-CN": "数字引脚 5"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D6",
+      "name": {
+        "zh-CN": "数字引脚 6"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D7",
+      "name": {
+        "zh-CN": "数字引脚 7"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D8",
+      "name": {
+        "zh-CN": "数字引脚 8"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D9",
+      "name": {
+        "zh-CN": "数字引脚 9"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D10",
+      "name": {
+        "zh-CN": "数字引脚 10"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D11",
+      "name": {
+        "zh-CN": "数字引脚 11"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D12",
+      "name": {
+        "zh-CN": "数字引脚 12"
+      },
+      "gpio": true
+    },
+    {
+      "id": "D13",
+      "name": {
+        "zh-CN": "数字引脚 13"
+      },
+      "gpio": true
+    },
+    {
+      "id": "A0",
+      "name": {
+        "zh-CN": "模拟输入 A0"
+      },
+      "gpio": true,
+      "adc": 0
+    },
+    {
+      "id": "A1",
+      "name": {
+        "zh-CN": "模拟输入 A1"
+      },
+      "gpio": true,
+      "adc": 1
+    },
+    {
+      "id": "A2",
+      "name": {
+        "zh-CN": "模拟输入 A2"
+      },
+      "gpio": true,
+      "adc": 2
+    },
+    {
+      "id": "A3",
+      "name": {
+        "zh-CN": "模拟输入 A3"
+      },
+      "gpio": true,
+      "adc": 3
+    },
+    {
+      "id": "A4",
+      "name": {
+        "zh-CN": "模拟输入 A4"
+      },
+      "gpio": true,
+      "adc": 4
+    },
+    {
+      "id": "A5",
+      "name": {
+        "zh-CN": "模拟输入 A5"
+      },
+      "gpio": true,
+      "adc": 5
+    },
+    {
+      "id": "5V",
+      "name": {
+        "zh-CN": "5V 电源输出"
+      },
+      "power": {
+        "volts": 5,
+        "rs": 0.3
+      }
+    },
+    {
+      "id": "3V3",
+      "name": {
+        "zh-CN": "3.3V 电源输出"
+      },
+      "power": {
+        "volts": 3.3,
+        "rs": 1
+      }
+    },
+    {
+      "id": "GND",
+      "name": {
+        "zh-CN": "地"
+      },
+      "ground": true
+    },
+    {
+      "id": "GND2",
+      "name": {
+        "zh-CN": "地"
+      },
+      "ground": true
+    }
+  ],
+  "gpio": {
+    "vhigh": 5,
+    "rout": 25,
+    "ratings": {
+      "i_max": {
+        "value": 0.04,
+        "unit": "A",
+        "note": {
+          "zh-CN": "单个引脚最大电流（绝对最大值），建议不超过 20mA"
+        }
+      }
+    },
+    "damage": [
+      {
+        "over": "i_max",
+        "times": 2,
+        "after": 5,
+        "becomes": "stuck",
+        "explain": {
+          "zh-CN": "引脚输出 {i}，是上限 {i_max} 的两倍，内部驱动管烧坏，这个引脚以后输出不了高电平"
+        }
+      }
+    ]
+  },
+  "visual": {
+    "model3d": "./model.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "Arduino Uno R3 开发板"
+    },
+    "price_cny": 25
+  },
+  "license": "Apache-2.0"
+}

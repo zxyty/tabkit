@@ -1,0 +1,8 @@
+{
+  "name": "@tabkit/scene",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "3D 工作台、面包板、杜邦线、元件实例、电流可视化。"
+}

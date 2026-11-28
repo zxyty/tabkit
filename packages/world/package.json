@@ -1,0 +1,8 @@
+{
+  "name": "@tabkit/world",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "物理世界：刚体（cannon-es）和集总模型（温度、水位、土壤湿度、光照、电池）。"
+}

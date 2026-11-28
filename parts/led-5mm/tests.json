@@ -1,0 +1,11 @@
+[
+  { "about": "红色 LED 串 220Ω 接 5V：约 13–14mA，亮着，不损坏",
+    "circuit": "V1 n1 0 5; R1 n1 a 220; D1(led-5mm color=red) a 0", "run": 1,
+    "expect": { "i(D1)": [0.0125, 0.0145], "state(D1)": "ok" } },
+  { "about": "不串电阻接 Uno 引脚（5V、约 25Ω 内阻）：约 80–90mA，0.3 秒后烧断",
+    "circuit": "PIN1(gpio-avr) n1 0 high; D1(led-5mm color=red) n1 0", "run": 1,
+    "expect": { "i(D1)@0.1": [0.075, 0.095], "state(D1)": "open", "damage_at(D1)": [0.25, 0.4] } },
+  { "about": "反接 3.3V：不导通、不损坏",
+    "circuit": "V1 n1 0 3.3; D1(led-5mm) 0 n1", "run": 1,
+    "expect": { "i(D1)": [-1e-6, 1e-6], "state(D1)": "ok" } }
+]

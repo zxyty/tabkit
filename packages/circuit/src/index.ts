@@ -1,0 +1,195 @@
+// 实时电路求解器（直流工作点，逐步推进）。
+// 节点分析：每个电压源都带串联内阻，所以只有节点电压是未知数；二极管 / LED 用牛顿迭代线性化。
+// 元件按额定值累积损伤，坏了以后按真实失效方式改变电气行为（开路 / 短路 / 变暗）。
+// 所有量用国际单位：伏、安、欧、秒。节点 '0' 是地。
+
+export type Rating = { value: number; unit?: string };
+export type DamageRule = {
+  over: string;                 // 额定值名：if_* 看正向电流，vr_* 看反向电压，i_* 看流出电流，p_* 看功率
+  times?: number;               // 超过额定值的多少倍才算（默认 1）
+  after: number;                // 持续多少秒后损坏
+  becomes: 'open' | 'short' | 'dim' | 'stuck';
+  explain?: string;             // 带 {i} {v} {limit} 占位的说明
+};
+type Base = { id: string; ratings?: Record<string, Rating>; damage?: DamageRule[]; label?: string };
+export type Resistor = Base & { kind: 'resistor'; a: string; b: string; ohms: number };
+export type VSource = Base & { kind: 'vsource'; a: string; b: string; volts: number; rs?: number };
+export type Diode = Base & { kind: 'diode'; a: string; k: string; vf: number; ifRef?: number; n?: number; rs?: number };
+/** 单片机引脚：输出时是带内阻的电压源，输入 / 高阻时只有极小的漏电 */
+export type Pin = Base & { kind: 'pin'; node: string; gnd?: string; mode: 'out' | 'in'; level: 0 | 1; vhigh: number; rout: number };
+export type Comp = Resistor | VSource | Diode | Pin;
+
+export type State = 'ok' | 'open' | 'short' | 'dim' | 'stuck';
+export type DamageEvent = { t: number; id: string; becomes: State; rule: DamageRule; value: number; limit: number; text: string };
+export type Solution = { v: Record<string, number>; i: Record<string, number>; converged: boolean; iterations: number };
+
+const VT = 0.025852, GMIN = 1e-12, R_SHORT = 0.05, R_LEAK = 1e9;
+
+/** 高斯消元（带部分主元），就地解 A x = b */
+function solveLinear(A: number[][], b: number[]): number[] {
+  const n = b.length;
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    if (Math.abs(A[p][c]) < 1e-300) continue;
+    if (p !== c) { [A[p], A[c]] = [A[c], A[p]]; [b[p], b[c]] = [b[c], b[p]]; }
+    for (let r = c + 1; r < n; r++) {
+      const f = A[r][c] / A[c][c]; if (!f) continue;
+      for (let k = c; k < n; k++) A[r][k] -= f * A[c][k];
+      b[r] -= f * b[c];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) { let s = b[r]; for (let k = r + 1; k < n; k++) s -= A[r][k] * x[k]; x[r] = Math.abs(A[r][r]) < 1e-300 ? 0 : s / A[r][r]; }
+  return x;
+}
+
+export class Circuit {
+  comps: Comp[];
+  state: Record<string, State> = {};
+  t = 0;
+  events: DamageEvent[] = [];
+  private stress: Record<string, number> = {};     // `${id}:${ruleIndex}` → 已经持续超限的秒数
+  private last: Solution | null = null;
+  private guess: Record<string, number> = {};      // 二极管结电压的上一次解，作为牛顿迭代初值
+
+  constructor(comps: Comp[]) { this.comps = comps; for (const c of comps) this.state[c.id] = 'ok'; }
+
+  comp<T extends Comp = Comp>(id: string): T { const c = this.comps.find((x) => x.id === id); if (!c) throw new Error(`没有元件 ${id}`); return c as T; }
+  /** 改引脚输出、电阻值等之后调用，让下一次 solve 重新计算 */
+  touch() { this.last = null; }
+  /** 把元件恢复成没坏的状态（「撤销烧坏」） */
+  repair(id?: string) { for (const k of Object.keys(this.state)) if (!id || k === id) this.state[k] = 'ok'; for (const k of Object.keys(this.stress)) if (!id || k.startsWith(id + ':')) delete this.stress[k]; this.last = null; }
+
+  private isat(d: Diode) { const n = d.n ?? 2; return (d.ifRef ?? 0.02) / Math.exp(d.vf / (n * VT)); }
+
+  solve(): Solution {
+    if (this.last) return this.last;
+    // 节点编号；二极管有串联电阻时加一个内部节点
+    const idx = new Map<string, number>();
+    const node = (name: string) => { if (name === '0') return -1; if (!idx.has(name)) idx.set(name, idx.size); return idx.get(name)!; };
+    for (const c of this.comps) {
+      if (c.kind === 'resistor' || c.kind === 'vsource') { node(c.a); node(c.b); }
+      else if (c.kind === 'diode') { node(c.a); node(c.k); node(`${c.id}#j`); }
+      else { node(c.node); node(c.gnd ?? '0'); }
+    }
+    const n = idx.size;
+    let x = new Array(n).fill(0);
+    const vd: Record<string, number> = { ...this.guess };
+    let converged = false, iterations = 0;
+    const stamp = (A: number[][], a: number, b: number, g: number) => { if (a >= 0) A[a][a] += g; if (b >= 0) A[b][b] += g; if (a >= 0 && b >= 0) { A[a][b] -= g; A[b][a] -= g; } };
+    const inject = (z: number[], a: number, b: number, i: number) => { if (a >= 0) z[a] += i; if (b >= 0) z[b] -= i; };    // 电流 i 从 b 流向 a（进 a）
+    for (; iterations < 200; iterations++) {
+      const A = Array.from({ length: n }, () => new Array(n).fill(0)), z = new Array(n).fill(0);
+      for (let k = 0; k < n; k++) A[k][k] += GMIN;
+      for (const c of this.comps) {
+        const st = this.state[c.id];
+        if (c.kind === 'resistor') stamp(A, node(c.a), node(c.b), 1 / (st === 'open' ? R_LEAK : st === 'short' ? R_SHORT : Math.max(c.ohms, 1e-3)));
+        else if (c.kind === 'vsource') { const g = 1 / Math.max(c.rs ?? 0.01, 1e-3); stamp(A, node(c.a), node(c.b), g); inject(z, node(c.a), node(c.b), c.volts * g); }
+        else if (c.kind === 'pin') {
+          const a = node(c.node), b = node(c.gnd ?? '0');
+          if (c.mode === 'out' && st !== 'open') { const g = 1 / c.rout; stamp(A, a, b, g); inject(z, a, b, (st === 'stuck' ? 0 : c.level ? c.vhigh : 0) * g); }
+          else stamp(A, a, b, 1 / R_LEAK);
+        } else {
+          const a = node(c.a), j = node(`${c.id}#j`), k = node(c.k);
+          stamp(A, a, j, 1 / Math.max(c.rs ?? 0, 1e-3));
+          if (st === 'open') stamp(A, j, k, 1 / R_LEAK);
+          else if (st === 'short') stamp(A, j, k, 1 / R_SHORT);
+          else {
+            // 伴随模型：I = Is(e^{V/nVt} − 1) 在 v0 处线性化成电导 g 并联电流源 ieq
+            const nvt = (c.n ?? 2) * VT, is = this.isat(c), v0 = vd[c.id] ?? 0, e = Math.exp(Math.min(v0 / nvt, 80));
+            const g = Math.max((is / nvt) * e, GMIN), i0 = is * (e - 1);
+            stamp(A, j, k, g); inject(z, k, j, i0 - g * v0);
+          }
+        }
+      }
+      const nx = solveLinear(A, z);
+      // 结电压限幅：一步最多前进几个 nVt，防止指数爆掉
+      let moved = 0;
+      for (const c of this.comps) if (c.kind === 'diode' && this.state[c.id] !== 'open' && this.state[c.id] !== 'short') {
+        const j = node(`${c.id}#j`), k = node(c.k), nvt = (c.n ?? 2) * VT;
+        let v = (j >= 0 ? nx[j] : 0) - (k >= 0 ? nx[k] : 0);
+        const v0 = vd[c.id] ?? 0, vcrit = nvt * Math.log(nvt / (Math.SQRT2 * this.isat(c)));
+        if (v > vcrit && Math.abs(v - v0) > 2 * nvt) v = v0 > 0 ? v0 + nvt * Math.log(1 + (v - v0) / nvt) : nvt * Math.log(v / nvt + 1);
+        moved = Math.max(moved, Math.abs(v - v0)); vd[c.id] = v;
+      }
+      let dx = 0; for (let k = 0; k < n; k++) dx = Math.max(dx, Math.abs(nx[k] - x[k]));
+      x = nx;
+      if (iterations > 0 && dx < 1e-7 && moved < 1e-7) { converged = true; break; }
+      if (!this.comps.some((c) => c.kind === 'diode')) { converged = true; break; }
+    }
+    this.guess = vd;
+    const V = (name: string) => (name === '0' ? 0 : x[idx.get(name)!] ?? 0);
+    const v: Record<string, number> = { '0': 0 }; for (const [name, k] of idx) if (!name.endsWith('#j')) v[name] = x[k];
+    const i: Record<string, number> = {};
+    for (const c of this.comps) {
+      const st = this.state[c.id];
+      if (c.kind === 'resistor') i[c.id] = (V(c.a) - V(c.b)) / (st === 'open' ? R_LEAK : st === 'short' ? R_SHORT : Math.max(c.ohms, 1e-3));
+      else if (c.kind === 'vsource') i[c.id] = (c.volts - (V(c.a) - V(c.b))) / Math.max(c.rs ?? 0.01, 1e-3);                 // 从 a 端流出
+      else if (c.kind === 'pin') i[c.id] = c.mode === 'out' && st !== 'open' ? ((st === 'stuck' ? 0 : c.level ? c.vhigh : 0) - (V(c.node) - V(c.gnd ?? '0'))) / c.rout : -(V(c.node) - V(c.gnd ?? '0')) / R_LEAK;   // 从引脚流出为正
+      else i[c.id] = (V(c.a) - V(`${c.id}#j`)) / Math.max(c.rs ?? 0, 1e-3);                                                    // 正向为正
+    }
+    return (this.last = { v, i, converged, iterations });
+  }
+
+  /** 这条规则现在的被测量和限值：返回 [当前值, 限值]，不适用返回 null */
+  private measure(c: Comp, r: DamageRule, s: Solution): [number, number] | null {
+    const rating = c.ratings?.[r.over]; if (!rating) return null;
+    const limit = rating.value * (r.times ?? 1);
+    if (r.over.startsWith('if_') && c.kind === 'diode') return [s.i[c.id], limit];
+    if (r.over.startsWith('vr_') && c.kind === 'diode') return [s.v[c.k] - s.v[c.a], limit];
+    if (r.over.startsWith('i_')) return [Math.abs(s.i[c.id]), limit];
+    if (r.over.startsWith('p_') && c.kind === 'resistor') return [s.i[c.id] ** 2 * c.ohms, limit];
+    return null;
+  }
+
+  /** 推进 dt 秒：累积损伤，返回这一步里坏掉的元件 */
+  step(dt: number): DamageEvent[] {
+    const s = this.solve(), out: DamageEvent[] = [];
+    for (const c of this.comps) {
+      if (this.state[c.id] !== 'ok' && this.state[c.id] !== 'dim') continue;
+      (c.damage ?? []).forEach((r, k) => {
+        if (this.state[c.id] === r.becomes || (this.state[c.id] !== 'ok' && r.becomes === 'dim')) return;
+        const m = this.measure(c, r, s), key = `${c.id}:${k}`;
+        if (!m || !(m[0] > m[1])) { delete this.stress[key]; return; }
+        this.stress[key] = (this.stress[key] ?? 0) + dt;
+        if (this.stress[key] < r.after) return;
+        if (this.state[c.id] !== 'ok' && this.state[c.id] !== 'dim') return;
+        this.state[c.id] = r.becomes;
+        const unit = r.over.startsWith('v') ? 'V' : r.over.startsWith('p') ? 'W' : 'A', rated = c.ratings![r.over].value;
+        const text = (r.explain ?? '{value} 超过了 {limit}').replace('{i}', fmt(m[0], 'A')).replace('{v}', fmt(m[0], 'V')).replace('{value}', fmt(m[0], unit)).replace('{limit}', fmt(m[1], unit)).replace(`{${r.over}}`, fmt(rated, unit));
+        const e = { t: this.t + dt, id: c.id, becomes: r.becomes, rule: r, value: m[0], limit: m[1], text };
+        out.push(e); this.events.push(e); this.last = null;
+      });
+    }
+    this.t += dt;
+    return out;
+  }
+
+  /** 上电前预检：把每个输出脚依次设成高电平，看谁会超额定值。不改变电路状态。 */
+  preflight(): Array<{ id: string; over: string; value: number; limit: number; rated: number; pin: string }> {
+    const pins = this.comps.filter((c): c is Pin => c.kind === 'pin'), saved = pins.map((p) => [p.mode, p.level] as const), found = [];
+    const savedState = { ...this.state }, savedGuess = { ...this.guess };
+    for (const p of pins) {
+      pins.forEach((q) => { q.mode = q === p ? 'out' : q.mode; q.level = q === p ? 1 : 0; });
+      this.last = null;
+      const s = this.solve();
+      for (const c of this.comps) for (const r of c.damage ?? []) {
+        const m = this.measure(c, { ...r, times: 1 }, s);
+        if (m && m[0] > m[1] && !found.some((f) => f.id === c.id && f.over === r.over)) found.push({ id: c.id, over: r.over, value: m[0], limit: m[1], rated: c.ratings![r.over].value, pin: p.id });
+      }
+      pins.forEach((q, k) => { q.mode = saved[k][0]; q.level = saved[k][1]; });
+    }
+    this.state = savedState; this.guess = savedGuess; this.last = null;
+    return found;
+  }
+}
+
+/** 12.3mA、2.05V、220Ω 这样的读法 */
+export function fmt(x: number, unit: string): string {
+  const a = Math.abs(x);
+  if (a === 0) return `0${unit}`;
+  const [k, p] = a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'k'] : a >= 1 ? [1, ''] : a >= 1e-3 ? [1e-3, 'm'] : a >= 1e-6 ? [1e-6, 'µ'] : [1e-9, 'n'];
+  const n = x / k, d = Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2;
+  return `${+n.toFixed(d)}${p}${unit}`;
+}

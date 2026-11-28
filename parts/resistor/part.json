@@ -1,0 +1,76 @@
+{
+  "id": "resistor",
+  "name": {
+    "zh-CN": "电阻（1/4W 色环）",
+    "en": "Resistor (1/4 W)"
+  },
+  "category": "passive",
+  "attrs": {
+    "ohms": {
+      "default": 220,
+      "unit": "Ω"
+    }
+  },
+  "pins": [
+    {
+      "id": "1",
+      "name": {
+        "zh-CN": "一端"
+      },
+      "pitch": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "2",
+      "name": {
+        "zh-CN": "另一端"
+      },
+      "pitch": [
+        10.16,
+        0
+      ]
+    }
+  ],
+  "model": {
+    "kind": "resistor",
+    "a": "1",
+    "b": "2",
+    "params": {
+      "ohms": "$ohms"
+    }
+  },
+  "ratings": {
+    "p_max": {
+      "value": 0.25,
+      "unit": "W",
+      "note": {
+        "zh-CN": "最大功率"
+      }
+    }
+  },
+  "damage": [
+    {
+      "over": "p_max",
+      "times": 2,
+      "after": 3,
+      "becomes": "open",
+      "explain": {
+        "zh-CN": "电阻上的功率 {value} 远超 {p_max}，烧断了"
+      }
+    }
+  ],
+  "visual": {
+    "model3d": "./model.ts",
+    "symbol": "auto:resistor",
+    "footprint": "auto:axial-10.16"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "1/4W 金属膜电阻 色环"
+    },
+    "price_cny": 0.02
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,42 @@
+// 在服务器上用无头 Chromium 给页面截图，顺带报页面错误（没有显卡，3D 是软件渲染，一张要几十秒）：
+//   CHROME=/path/to/chrome-headless-shell node tools/shot.mjs URL OUT_DIR [--w 1440 --h 900] [--steps steps.json]
+// steps.json: [{ name, js?, wait? }]，每步先在页面里跑 js（可用 window.tk），等 wait 毫秒，截一张 OUT_DIR/<name>.png。
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+const [url, out] = process.argv.slice(2);
+const arg = (n, d) => { const i = process.argv.indexOf(n); return i < 0 ? d : process.argv[i + 1]; };
+const W = +arg('--w', 1440), H = +arg('--h', 900), stepsFile = arg('--steps');
+const steps = stepsFile ? JSON.parse(fs.readFileSync(stepsFile, 'utf8')) : [{ name: 'page', wait: 1500 }];
+if (!process.env.CHROME) { console.error('先设 CHROME=无头 Chromium 的路径'); process.exit(2); }
+const port = 9400 + Math.floor(Math.random() * 500);
+const chrome = spawn(process.env.CHROME, [`--remote-debugging-port=${port}`, '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=/tmp/tkshot${port}${Date.now()}`, `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
+const done = (code) => { chrome.kill('SIGKILL'); process.exit(code); };
+setTimeout(() => { console.log('超时'); done(1); }, +arg('--timeout', 900000));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let list; for (let i = 0; i < 150 && !list; i++) { try { list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); } catch { await sleep(200); } }
+const ws = new WebSocket(list.find((t) => t.type === 'page').webSocketDebuggerUrl);
+await new Promise((r) => (ws.onopen = r));
+let id = 0; const pend = new Map();
+ws.onmessage = (m) => {
+  const d = JSON.parse(m.data);
+  if (d.id) { pend.get(d.id)?.(d); pend.delete(d.id); }
+  else if (d.method === 'Runtime.exceptionThrown') console.log('页面报错：', (d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text).slice(0, 500));
+  else if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') console.log('控制台错误：', d.params.entry.text.slice(0, 300), d.params.entry.url ?? '');
+};
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; pend.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) return 'JS 出错：' + (r.result.exceptionDetails.exception?.description ?? '').slice(0, 300); return r.result?.result?.value; };
+await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
+await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: W < 760 ? 2 : 1, mobile: W < 760 });
+await send('Page.navigate', { url });
+let up = false; for (let i = 0; i < 120 && !up; i++) { up = await ev('!!window.tk'); if (!up) await sleep(500); }
+if (!up) console.log('页面没有起来（window.tk 不存在）');
+fs.mkdirSync(out, { recursive: true });
+const t0 = Date.now();
+for (const s of steps) {
+  if (s.js) { const r = await ev(`(async () => { ${s.js} })()`); if (r !== undefined) console.log(s.name, '→', JSON.stringify(r)); }
+  await sleep(s.wait ?? 800);
+  const shot = await send('Page.captureScreenshot', { format: 'png' });
+  fs.writeFileSync(`${out}/${s.name}.png`, Buffer.from(shot.result.data, 'base64'));
+  console.log('截图', s.name, '横向溢出', await ev('document.documentElement.scrollWidth - innerWidth'), `${((Date.now() - t0) / 1000).toFixed(0)}s`);
+}
+done(0);

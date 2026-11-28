@@ -1,0 +1,11 @@
+{
+  "name": "@tabkit/mcu-avr",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "Arduino Uno（ATmega328P），封装 avr8js。",
+  "dependencies": {
+    "avr8js": "^0.21.0"
+  }
+}

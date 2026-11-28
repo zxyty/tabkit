@@ -1,0 +1,152 @@
+{
+  "$schema": "../../packages/parts-sdk/schema/part.schema.json",
+  "id": "led-5mm",
+  "name": {
+    "zh-CN": "5mm 直插发光二极管",
+    "en": "5mm through-hole LED"
+  },
+  "category": "output",
+  "variants": {
+    "color": {
+      "red": {
+        "vf": 2,
+        "n": 1.9,
+        "tint": "#ff3b30"
+      },
+      "green": {
+        "vf": 2.1,
+        "n": 2,
+        "tint": "#34c759"
+      },
+      "yellow": {
+        "vf": 2,
+        "n": 1.9,
+        "tint": "#ffcc00"
+      },
+      "blue": {
+        "vf": 3.1,
+        "n": 2.6,
+        "tint": "#0a84ff"
+      },
+      "white": {
+        "vf": 3.1,
+        "n": 2.6,
+        "tint": "#ffffff"
+      }
+    },
+    "default": {
+      "color": "red"
+    }
+  },
+  "pins": [
+    {
+      "id": "A",
+      "name": {
+        "zh-CN": "正极（长脚）",
+        "en": "anode (long leg)"
+      },
+      "pitch": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "K",
+      "name": {
+        "zh-CN": "负极（短脚，壳上有平边）",
+        "en": "cathode (short leg, flat side)"
+      },
+      "pitch": [
+        2.54,
+        0
+      ]
+    }
+  ],
+  "model": {
+    "kind": "diode",
+    "a": "A",
+    "k": "K",
+    "params": {
+      "vf": "$color.vf",
+      "n": "$color.n",
+      "ifRef": 0.02,
+      "rs": 10
+    },
+    "light": {
+      "from": "current",
+      "full": 0.02
+    }
+  },
+  "ratings": {
+    "if_max": {
+      "value": 0.02,
+      "unit": "A",
+      "note": {
+        "zh-CN": "连续正向电流"
+      }
+    },
+    "if_peak": {
+      "value": 0.1,
+      "unit": "A",
+      "note": {
+        "zh-CN": "瞬间峰值，超过立刻损坏"
+      }
+    },
+    "vr_max": {
+      "value": 5,
+      "unit": "V",
+      "note": {
+        "zh-CN": "反向电压，超过会击穿"
+      }
+    }
+  },
+  "damage": [
+    {
+      "over": "if_peak",
+      "after": 0.02,
+      "becomes": "open",
+      "explain": {
+        "zh-CN": "电流 {i} 超过瞬间峰值 {if_peak}，芯片立刻烧断，之后不再导通"
+      }
+    },
+    {
+      "over": "if_max",
+      "times": 3,
+      "after": 0.3,
+      "becomes": "open",
+      "explain": {
+        "zh-CN": "电流 {i} 是额定 {if_max} 的好几倍，芯片过热烧断，之后不再导通"
+      }
+    },
+    {
+      "over": "vr_max",
+      "after": 0.01,
+      "becomes": "short",
+      "explain": {
+        "zh-CN": "反接电压 {v} 超过 {vr_max}，被击穿"
+      }
+    }
+  ],
+  "erc": [
+    {
+      "rule": "needs-series-resistance",
+      "explain": {
+        "zh-CN": "LED 必须串一个电阻限流，否则电流只由电源内阻决定。阻值 ≈（电源电压 − LED 压降）÷ 0.01A。"
+      }
+    }
+  ],
+  "visual": {
+    "model3d": "./model.ts",
+    "symbol": "auto:led",
+    "footprint": "auto:th-2pin-2.54"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "5mm LED 发光二极管 直插"
+    },
+    "price_cny": 0.05
+  },
+  "docs": "./docs.md",
+  "tests": "./tests.json",
+  "license": "Apache-2.0"
+}

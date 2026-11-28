@@ -1,0 +1,7 @@
+{
+  "name": "@tabkit/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI 转发（密钥只在服务器）、固件编译（arduino-cli / mpy-cross）、静态资源。"
+}

@@ -1,0 +1,37 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:e12",
+        "K": "bb:e13"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": "uno:D13",
+      "to": "bb:a12",
+      "color": "#ff3b30"
+    },
+    {
+      "id": "w2",
+      "from": "bb:a13",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    }
+  ]
+}
