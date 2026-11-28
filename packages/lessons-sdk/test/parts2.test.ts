@@ -29,9 +29,9 @@ test('电位器：两头接 4.5V 和地，中间脚的电压跟着旋钮走；�
 test('光敏电阻、热敏电阻：和 10kΩ 串起来分压，光越强 / 温度越高，中点电压越高', () => {
   const circuit = (type: string, attrs: any) => new Sim({ defs, diagram: { parts: [bb, bat, { id: 's1', type, attrs, at: { 1: 'bb:c10', 2: 'bb:c11' } }, { id: 'r1', type: 'resistor', attrs: { ohms: 10000 }, at: { 1: 'bb:d11', 2: 'bb:d15' } }], wires: [{ id: 'w1', from: 'bb:bp.5', to: 'bb:a10' }, { id: 'w2', from: 'bb:bn.10', to: 'bb:a15' }] } });
   const ldr = circuit('ldr-gl5528', { light: 10 });
-  near(volts(ldr, 'bb:a11'), 4.5 * 10000 / 24000, 0.02, '10 lux（14kΩ）时的中点');
+  near(volts(ldr, 'bb:a11'), 4.5 * 10000 / 25000, 0.02, '10 lux（手册 10–20kΩ，取 15kΩ）时的中点');
   ldr.setAttr('s1', 'light', 1000); const bright = volts(ldr, 'bb:a11'); ldr.setAttr('s1', 'light', 0); const dark = volts(ldr, 'bb:a11');
-  assert.ok(bright > 4.2 && dark < 0.06, `亮 ${bright.toFixed(2)}V，暗 ${dark.toFixed(3)}V`);
+  near(bright, 4.5 * 10000 / (10000 + 946), 0.02, '1000 lux（按 γ = 0.6 推出 946Ω）'); assert.ok(dark < 0.06, `暗 ${dark.toFixed(3)}V`);
   const ntc = circuit('ntc-10k', { temp: 25 });
   near(volts(ntc, 'bb:a11'), 2.25, 0.01, '25℃（正好 10kΩ）时的中点');
   ntc.setAttr('s1', 'temp', 0); near(volts(ntc, 'bb:a11'), 4.5 * 10000 / (10000 + 32040), 0.03, '0℃（手册表里是 32.04kΩ）');
@@ -76,4 +76,11 @@ test('自己定的检查：某一刻某个元件在不在工作；板上没有�
   assert.deepEqual(r.checks.map((c) => c.pass), [true, true, false, false, false], r.checks.map((c) => c.detail).join(' | '));
   assert.match(r.checks[2].detail, /第 0.3 秒时.*没有动/); assert.match(r.checks[3].detail, /没有 nope/); assert.match(r.checks[4].detail, /到不了第 9 秒/);
   console.log('   ' + r.checks.map((c) => c.detail).join('；'));
+});
+
+test('摆放：电位器的中间脚落在隔壁一排（实物是三角形排布），碰到中间的槽就偏向另一边；电气上和一字排开一样', async () => {
+  const { footprint } = await import('../../../apps/web/src/bench.ts');
+  assert.deepEqual(footprint(defs['pot-10k'], 'bb:c20'), { A: 'bb:c20', W: 'bb:d21', B: 'bb:c22' });
+  assert.deepEqual(footprint(defs['pot-10k'], 'bb:e20'), { A: 'bb:e20', W: 'bb:d21', B: 'bb:e22' });
+  assert.deepEqual(footprint(defs['pot-10k'], 'bb:j20'), { A: 'bb:j20', W: 'bb:i21', B: 'bb:j22' });
 });

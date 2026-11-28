@@ -118,7 +118,8 @@ export function footprint(def: PartDef, hole: string): Record<string, string> | 
   const [, bb, row, c] = m, col = +c, kind = def.model?.kind, at = (r: string, k: number) => `${bb}:${r}${col + k}`;
   const fits = (n: number) => col + n <= 30;
   // 元件定义里写了每只脚在第几列（第一只脚算 0）：照着排
-  if (def.pins?.length && def.pins.every((p: any) => typeof p.col === 'number')) { const span = Math.max(...def.pins.map((p: any) => p.col)); return fits(span) ? Object.fromEntries(def.pins.map((p: any) => [p.id, at(row, p.col)])) : `右边放不下（它要占 ${span + 1} 列），换个孔`; }
+  if (def.pins?.length && def.pins.every((p: any) => typeof p.col === 'number')) { const span = Math.max(...def.pins.map((p: any) => p.col)); const ROWS = 'abcdefghij', side = (d: number) => { const i = ROWS.indexOf(row), j = i + d; return j >= 0 && j < 10 && Math.floor(j / 5) === Math.floor(i / 5) ? ROWS[j] : ROWS[i - d]; };
+    return fits(span) ? Object.fromEntries(def.pins.map((p: any) => [p.id, at(p.row ? side(p.row) : row, p.col)])) : `右边放不下（它要占 ${span + 1} 列），换个孔`; }
   if (kind === 'diode') return fits(1) ? { [def.model.a]: hole, [def.model.k]: at(row, 1) } : '右边放不下另一只脚，换个孔';
   if (kind === 'resistor') return fits(4) ? { [def.model.a]: hole, [def.model.b]: at(row, 4) } : '右边放不下另一只脚（要隔 4 个孔），换个孔';
   if (kind === 'switch') return fits(2) ? { '1a': at('e', 0), '1b': at('f', 0), '2a': at('e', 2), '2b': at('f', 2) } : '右边放不下，换个孔';

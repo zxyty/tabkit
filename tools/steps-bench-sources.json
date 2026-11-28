@@ -1,0 +1,3 @@
+[
+ { "name": "1-panel", "js": "tk.arm({kind:'part', type:'pot-10k', attrs:{}}); tk.pick({hole:'bb:c20'}); tk.pick({ part: tk.diagram.parts.find(p => p.type === 'pot-10k').id }); await new Promise(r => setTimeout(r, 600)); const box = document.querySelector('.sources'); box.scrollIntoView({ block: 'start' }); await new Promise(r => setTimeout(r, 300)); return box.textContent.slice(0, 160);", "wait": 1500 }
+]

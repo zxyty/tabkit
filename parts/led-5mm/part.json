@@ -148,5 +148,8 @@
   },
   "docs": "./docs.md",
   "tests": "./tests.json",
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "provenance": {
+    "zh-CN": "没有对应某一份手册：正向电压（红 2.0、绿 2.1、黄 2.0、蓝和白 3.1V）、额定 20mA、瞬间峰值 100mA、反向 5V 是教学用的常见偏保守值。具体型号的数不一样，比如 Kingbright WP7113 系列：红色 10mA 时典型 1.9V、蓝色 20mA 时典型 3.3V，连续电流上限 25–30mA。"
+  }
 }

@@ -61,5 +61,8 @@
   "visual": {
     "model3d": "apps/web/src/scene.ts"
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "provenance": {
+    "zh-CN": "示意用的路由器，不对应某个型号。"
+  }
 }

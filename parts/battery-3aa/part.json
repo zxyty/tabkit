@@ -53,5 +53,8 @@
     },
     "price_cny": 2
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "provenance": {
+    "zh-CN": "通用 3 节 5 号电池盒，电压和内阻是估的。"
+  }
 }

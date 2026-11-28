@@ -89,5 +89,8 @@
     },
     "price_cny": 0.05
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "provenance": {
+    "zh-CN": "常见 6×6 轻触按键，没有对应某一份手册。同类的欧姆龙 B3F 额定 1–50mA、接触电阻最大 100mΩ，这里没有做额定电流。"
+  }
 }

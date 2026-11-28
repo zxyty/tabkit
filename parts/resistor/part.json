@@ -72,5 +72,8 @@
     },
     "price_cny": 0.02
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "provenance": {
+    "zh-CN": "通用 1/4W 色环电阻，没有对应某一份手册；没有模拟误差和温度漂移。"
+  }
 }

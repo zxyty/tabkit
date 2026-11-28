@@ -16,7 +16,7 @@ function sideText(text: string, color: string, h: number, px = 56) {
 }
 
 /** 3362 方形单圈微调电位器的本体（底面中心在原点）：蓝色塑料壳，顶上一个象牙色的调节盘，盘上一道十字槽和一个箭头；正面印着阻值代码 */
-export function trimpotBody(bw = 6.6, bh = 4.9, bd = 7.0, code = '103'): { group: THREE.Group; dial: THREE.Group; body: THREE.Mesh } {
+export function trimpotBody(bw = 6.6, bh = 4.88, bd = 6.99, code = '103'): { group: THREE.Group; dial: THREE.Group; body: THREE.Mesh } {
   const group = new THREE.Group(), blue = std('#1f63c9', 0.4), ivory = std('#ece6d2', 0.42), dark = std('#3a3a40', 0.7);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) group.add(box(1.0, 0.4, 1.0, std('#1a54ab', 0.5), sx * (bw / 2 - 0.7), 0.2, sz * (bd / 2 - 0.7)));        // 四角的垫脚：把壳体抬离板面
   const body = slab(roundRect(bw, bd, 0.45), bh - 0.4, blue, 0.22); body.position.y = 0.4; group.add(body);
@@ -28,6 +28,8 @@ export function trimpotBody(bw = 6.6, bh = 4.9, bd = 7.0, code = '103'): { group
   dial.add(disc, box(slotL, 0.2, slotW, dark, 0, 0.42, 0), box(slotW, 0.2, slotL, dark, 0, 0.42, 0));
   const arrow = new THREE.Shape(); arrow.moveTo(0, slotW * 0.9); arrow.lineTo(slotW * 1.5, 0); arrow.lineTo(0, -slotW * 0.9); arrow.closePath();                 // 十字槽一头的箭头：指着滑片现在的位置
   const tip = new THREE.Mesh(new THREE.ShapeGeometry(arrow), dark); tip.rotation.x = -Math.PI / 2; tip.position.set(slotL / 2 - 0.02, 0.515, 0); dial.add(tip);
+  for (let k = 0; k < 11; k++) { const a = Math.PI * (0.62 + k * 0.176), tooth = box(0.5, 0.34, 0.3, ivory, Math.cos(a) * (rr + 0.2), 0.17, -Math.sin(a) * (rr + 0.2)); tooth.rotation.y = a; dial.add(tooth); }     // 调节盘外缘的一圈齿
+  for (const sx of [-1, 1]) for (const k of [-1, 0, 1]) group.add(box(0.22, bh - 1.0, 0.9, blue, sx * (bw / 2 + 0.06), 0.5 + (bh - 1.0) / 2, k * 1.9));                      // 两个侧面的竖筋
   group.add(dial);
   const mark = sideText(code, '#f2f4f7', 1.5); mark.position.set(0, 0.4 + (bh - 0.4) * 0.5, bd / 2 + 0.012); group.add(mark);
   for (const [n, sx] of [['1', -1], ['3', 1]] as const) { const t = sideText(n, '#cfd9ee', 0.9); t.rotation.x = -Math.PI / 2; t.position.set(sx * (bw / 2 - 0.75), top + 0.014, bd / 2 - 0.8); group.add(t); }
@@ -35,15 +37,15 @@ export function trimpotBody(bw = 6.6, bh = 4.9, bd = 7.0, code = '103'): { group
 }
 export function buildTrimpot(pins: THREE.Vector3[], def: any): Built {
   const group = new THREE.Group(), c = center(pins), top = pins[0].y, [bw, bh, bd] = def.mechanical.body, pot = trimpotBody(bw, bh, bd);
-  const zc = (Math.min(...pins.map((p) => p.z)) + Math.max(...pins.map((p) => p.z))) / 2; pot.group.position.set(c.x, top + 0.25, zc); group.add(pot.group);
-  for (const q of pins) group.add(rod(V(q.x, top + 0.6, q.z), V(q.x, top - 3, q.z), 0.25));
+  pot.group.position.set(c.x, top + 0.05, pins[0].z); group.add(pot.group);                    // 1、3 脚那一排就是壳体的中线，2 脚偏在一侧
+  for (const q of pins) group.add(rod(V(q.x, top + 0.8, q.z), V(q.x, top - 3, q.z), (def.mechanical.pin_dia ?? 0.46) / 2));
   // 实物从一头拧到另一头的角度写在 mechanical.turn_deg
   const turn = (def.mechanical.turn_deg ?? 240) * Math.PI / 180;
   return { group, pickable: [pot.body, ...pot.dial.children], update: ({ attrs }) => { pot.dial.rotation.y = -(+(attrs.pos ?? 0.5) - 0.5) * turn + Math.PI / 2; } };
 }
 
 /** 光敏电阻的头（底面中心在原点，面朝上）：陶瓷圆片，正面一条蛇形的感光带夹在两片梳子状的电极之间，外面封一层透明树脂。track = false 就是素面的圆片 */
-export function ldrHead(r: number, th: number, track = true, color = '#ded5c0'): THREE.Group {
+export function ldrHead(r: number, th: number, track = true, color = '#ded5c0', flat = 0): THREE.Group {
   const g = new THREE.Group(), side = std(color, 0.6);
   const face = track ? new THREE.MeshStandardMaterial({ map: canvasTexture(256, 256, (c) => {
     c.fillStyle = '#cfc4a8'; c.beginPath(); c.arc(128, 128, 128, 0, 7); c.fill();
@@ -52,12 +54,15 @@ export function ldrHead(r: number, th: number, track = true, color = '#ded5c0'):
     for (let k = 0; k < 7; k++) { const y = 52 + k * 25.5, half = Math.sqrt(Math.max(0, 100 * 100 - (y - 128) ** 2)) - 10, x0 = 128 - half, x1 = 128 + half; if (k === 0) c.moveTo(x0, y); c.lineTo(k % 2 ? x0 : x1, y); if (k < 6) c.lineTo(k % 2 ? x0 : x1, y + 25.5); }
     c.stroke();
   }), roughness: 0.38, envMapIntensity: 0.4 }) : std(color, 0.5);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, th, 40), [side, face, side]); disc.position.y = th / 2; g.add(disc);
+  const round = new THREE.CylinderGeometry(r, r, th, 64);
+  if (flat) { const pos = round.attributes.position; for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.max(-flat / 2, Math.min(flat / 2, pos.getZ(i)))); round.computeVertexNormals(); }
+  const disc = new THREE.Mesh(round, [side, face, side]); disc.position.y = th / 2; g.add(disc);
   if (track) { const coat = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#fff7e6', transparent: true, opacity: 0.07, roughness: 0.05, depthWrite: false })); coat.scale.y = 0.22; coat.position.y = th; g.add(coat); }
   return g;
 }
 export function buildLdr(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [dia, th] = def.mechanical.disc, y0 = top + 4.2, head = ldrHead(dia / 2, th);
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [dia, th] = def.mechanical.disc, y0 = top + 4.2, head = ldrHead(dia / 2, th, true, '#ded5c0', def.mechanical.flat ?? 0);
+  const across = pins[1].clone().sub(pins[0]); head.rotation.y = -Math.atan2(across.z, across.x);     // 削平的两边和两只脚的连线平行
   head.position.set(c.x, y0, c.z); group.add(head);
   const dir = pins[1].clone().sub(pins[0]).setY(0).normalize(), s = (def.mechanical.lead_spacing ?? 3.4) / 2, lr = (def.mechanical.lead_dia ?? 0.45) / 2;
   for (const [q, k] of [[pins[0], -1], [pins[1], 1]] as const) group.add(bentWire([c.clone().setY(y0).addScaledVector(dir, k * s), c.clone().setY(y0 - 1.6).addScaledVector(dir, k * s), V(q.x, y0 - 2.6, q.z), V(q.x, top - 3, q.z)], lr, 0.6));
@@ -100,7 +105,7 @@ export function buildBuzzer(pins: THREE.Vector3[], def: any): Built {
 export function buildSlide(pins: THREE.Vector3[], def: any): Built {
   const group = new THREE.Group(), c = center(pins), top = pins[0].y, [bw, bh, bd] = def.mechanical.body, [lw, lh, ld] = def.mechanical.lever ?? [2, 4, 1.7], travel = def.mechanical.travel ?? 2, y0 = top + 0.15, t = 0.3;
   const steel = new THREE.MeshStandardMaterial({ color: '#c3c7ce', metalness: 0.95, roughness: 0.28 }), plastic = std('#16161a', 0.5);
-  const base = box(bw - 2 * t, bh - t, bd - 2 * t, plastic, c.x, y0 + (bh - t) / 2, c.z);
+  const base = box(bw - 2 * t, bh - t, bd - 2 * t, std('#4a2c1c', 0.7), c.x, y0 + (bh - t) / 2, c.z);          // 酚醛板基座：深棕色
   const winW = travel + lw + 0.5, winD = ld + 0.4;
   const topPlate = new THREE.Shape(); topPlate.moveTo(-bw / 2, -bd / 2); topPlate.lineTo(bw / 2, -bd / 2); topPlate.lineTo(bw / 2, bd / 2); topPlate.lineTo(-bw / 2, bd / 2); topPlate.closePath();
   const win = new THREE.Path(); win.moveTo(-winW / 2, -winD / 2); win.lineTo(-winW / 2, winD / 2); win.lineTo(winW / 2, winD / 2); win.lineTo(winW / 2, -winD / 2); win.closePath(); topPlate.holes.push(win);
