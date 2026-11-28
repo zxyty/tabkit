@@ -28,3 +28,6 @@ const wall = (performance.now() - t0) / 1000;
 console.log(`--- 仿真 ${soc.time.toFixed(3)} 秒，${(soc.cpu.cycles / 1e6).toFixed(1)}M 条指令，用时 ${wall.toFixed(1)} 秒（${(soc.cpu.cycles / 1e6 / wall).toFixed(0)} MIPS，实时的 ${(soc.time / wall).toFixed(2)} 倍）`);
 console.log(`--- 中断：${soc.irqState()}`);
 console.log(`--- 停在 pc=0x${soc.cpu.pc.toString(16)} ${sym(soc.cpu.pc)}，ra=0x${(soc.cpu.x[1] >>> 0).toString(16)} ${sym(soc.cpu.x[1] >>> 0)}，${soc.cpu.waiting ? '在 WFI 里睡着' : '在跑'}，mcause=0x${(soc.cpu.mcause >>> 0).toString(16)}`);
+// --regs：打印通用寄存器；--dump 地址:长度:文件：把一段内存存成文件（配合 objdump -b binary -m riscv:rv32 -D --adjust-vma=地址 看停在哪段代码里）
+if (has('--regs')) console.log('--- 寄存器：' + Array.from(soc.cpu.x, (v, i) => `x${i}=0x${(v >>> 0).toString(16)}`).join(' '));
+if (arg('--dump')) { const [a, n, f] = arg('--dump')!.split(':'), buf = new Uint8Array(+n); for (let i = 0; i < +n; i++) buf[i] = soc.mem.read8(+a + i); (await import('node:fs')).writeFileSync(f, buf); }

@@ -138,3 +138,14 @@ test('I2C：扫描总线找到 0x3C 的屏幕，整屏 1024 字节写进去和�
   // 把屏幕的前 8 行打出来看一眼
   for (let y = 0; y < 8; y++) console.log('   ' + Array.from({ length: 80 }, (_, x) => (oled.pixel(x, y) ? '#' : '.')).join(''));
 });
+
+test('Wi-Fi：乐鑫的协议栈能启动（射频校准、MAC 初始化），扫描跑得完；没有模拟空中信号，所以扫不到网络', { skip }, () => {
+  const soc = new Esp32C3({ rom, flash: fw }), repl = new Repl(soc);
+  assert.ok(repl.boot());
+  const up = repl.exec('import network, binascii\nw = network.WLAN(network.STA_IF)\nprint(w.active(True), w.active(), binascii.hexlify(w.config("mac")).decode())', 5);
+  assert.ok(up.ok, up.err); assert.equal(up.out.trim(), 'True True 7cdfa1a2b3c4');
+  const t0 = soc.time, scan = repl.exec('print(w.scan())', 10), took = soc.time - t0;
+  assert.ok(scan.ok, scan.err); assert.equal(scan.out.trim(), '[]');
+  assert.ok(took > 1 && took < 5, `扫描用了 ${took.toFixed(2)} 秒（13 个信道，每个信道等一会儿）`);
+  console.log(`   Wi-Fi 启动后 MAC 7c:df:a1:a2:b3:c4，扫描 ${took.toFixed(2)} 秒，结果 ${scan.out.trim()}`);
+});

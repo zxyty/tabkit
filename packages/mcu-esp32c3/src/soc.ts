@@ -77,6 +77,9 @@ export type PinState = { gpio: number; output: boolean; level: 0 | 1; pullup: bo
   /** 这个脚被接到了 I2C0 的时钟线或数据线（开漏：平时放开，靠上拉变高） */
   i2c?: 'scl' | 'sda' };
 
+/** 射频前端（0x60006000）里固件会等的「完成」位：偏移 → 位。没有射频，校准瞬间「完成」，结果是寄存器里原来的值。 */
+const RF_DONE: Record<number, number> = { 0x174: 1 << 16 };
+
 export class Esp32C3 {
   mem = new Memory();
   cpu = new RV32(this.mem);
@@ -367,7 +370,9 @@ export class Esp32C3 {
         if (o === 0x844) return 0xa1a2b3c4 | 0; if (o === 0x848) return 0x7cdf; if (o === 0x850) return 3 << 18;
         if (o === 0x8d4 || o === 0x8cc) return 0;                                               // CMD：读写瞬间完成
         break;
-      case 0x6000e: return (this.peek(a) | (1 << 24)) & ~(1 << 25);                              // 模拟 I2C 主机：不忙；PLL 校准已完成
+      case 0x6000e: return a === 0x6000e050 ? this.peek(a) | (7 << 24) : (this.peek(a) | (1 << 24)) & ~(1 << 25);   // 模拟 I2C 主机：状态机空闲、不忙；PLL 校准已完成
+      case 0x60033: if (o === 0xd14) { const v = this.peek(a); return v & 2 ? v | 1 : v; } break;   // Wi-Fi MAC：让它停就立刻「停好了」
+      case 0x60006: { const d = RF_DONE[o]; if (d) return this.peek(a) | d; break; }              // 射频前端：各项校准的「完成」位立刻为 1
       case 0x6001f: case 0x60020: {                                                             // 定时器组 0 / 1
         const g = this.tg[page === 0x6001f ? 0 : 1];
         if (o === 0x68) return this.peek(a) | (1 << 15);                                        // RTC 校准：立即完成
