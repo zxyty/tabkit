@@ -1,0 +1,9 @@
+#!/bin/bash
+# 在无头浏览器里把每一课走一遍：tools/run-lessons.sh [宽 高] 。每课输出各步的结果和有没有横向溢出
+: "${CHROME:?set CHROME to a headless Chromium}"; export CHROME
+cd "$(dirname "$0")/.."
+W=${1:-1440}; H=${2:-900}; TAG=v; [ "$W" -lt 760 ] && TAG=m
+for n in ${LESSONS:-00 01 02 03 04 05 06 07}; do
+  echo "== 第 $n 课（${W}×${H}）"
+  timeout 300 node tools/shot.mjs "http://127.0.0.1:5311/?lesson=$n&noguide=1" out/$TAG$n --steps tools/steps-lesson$n.json --w $W --h $H 2>&1 | grep "→\|溢出 [1-9]\|Error\|error" | cut -c1-190
+done

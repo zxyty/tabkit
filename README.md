@@ -29,6 +29,14 @@
 
 ![第 6 课：带密码的热点。右边空中的对话里多了四条握手消息，握手完成后才分配地址](docs/images/lesson06-handshake.png)
 
+![第 7 课：把读传感器挪进循环以后，时间轴上网关收到的温度跟着实际温度走；右边能拖滑块改传感器周围的温湿度](docs/images/lesson07-sensor.png)
+
+![元件近景（模型核对页）：色环电阻的瓷体、色环和弯成圆角的引脚](docs/images/part-resistor.png)
+
+![轻触按键：钢盖板、铆点、按帽、折弯的扁脚](docs/images/part-button.png)
+
+![温湿度传感器模块：传感器芯片、贴片阻容、丝印和排针焊点](docs/images/part-aht20.png)
+
 ![AI 老师：先在电路副本上演示「串 10kΩ 会怎样」，再提出改动，学生点确认后才改](docs/images/lesson01-ai.png)
 
 ![Uno 模型按官方机械尺寸建：导线插的就是实物上那个孔](docs/images/uno.png)
@@ -81,7 +89,12 @@
   - 改对以后：握手四条消息走完，再分配地址，绿灯亮。
   - 握手两边都是真算的：板子这边是乐鑫固件（解第 3 条消息里的组密钥时用芯片的 AES 硬件，这里把 AES 加速器和它用的 DMA 也模拟了）；热点那边是 `packages/devices/src/wpa.ts`（PBKDF2、PRF、HMAC-SHA1、AES 密钥封装，对着标准测试向量核过）。
   - 没有真做的：握手之后数据帧的加密。真芯片由 MAC 硬件做，仿真里那一层是直通的——帧里有加密头和校验的位置，内容没有加密。
-- **每一课开头都有几步讲解**（右上角「讲解」随时再看）：这一课桌上有什么、开发板和引脚是什么、线是怎么连的、程序每一行在说什么，讲到哪工作台的镜头就对到哪。面向没学过电路和编程的人。
+- **第 7 课「ESP32：读温湿度并上报」**（`?lesson=07`）：AHT20 传感器（I2C）读温湿度，每两秒用 POST 报给网关。情景在第 5 秒把传感器周围从 24℃ 变成 31℃。
+  - 起始程序只在进循环之前读了一次传感器，之后上报的永远是 24℃。证据链：第 16 行读了一次 → 周围温度变了 → 网关收到的还是 24 → 循环里发的是同一个没被重新赋值的变量。
+  - 时间轴上白线是实际温度，圆点是网关收到的温度（对不上的标红），底下的短线是每一次测量。点传感器可以拖滑块改它周围的温湿度。
+  - 传感器模型按数据手册做了状态字节、触发测量、80 毫秒忙等待、20 位结果和 CRC-8（驱动库 `aht20.py` 会校验）。没有模拟热惯性和精度误差：真传感器要几秒到几十秒才跟得上。
+- **AI 老师在每一课上都实测过**（`tools/ai-lessons.mjs`，deepseek-chat）：八课各问一个典型问题再让它帮忙改，八课都指到了真正的原因，改完都过关。第一次测时它在第 0 课把「LED 要跨过中间的槽」当成了正确接法（改动能过关，但会把新手教错），原因是提示词里的面包板规则不够细、改动工具里没有「挪动元件」；两处补上以后重测两次都只挪一只脚。回答是模型生成的，换模型要重测。
+- **每一课开头都有几步讲解**（右上角「讲解」随时再看）：这一课桌上有什么、开发板和引脚是什么、线是怎么连的、程序每一行在说什么，讲到哪工作台的镜头就对到哪。面向没学过电路和编程的人。讲到哪个元件，镜头会让开讲解卡片，不挡住它；手机上卡片放在 3D 画面下面（`tools/walk-guides.sh` 逐步截图检查，桌面和 375 宽都走过一遍）。
 - **ESP32-C3：跑真的芯片 ROM 和官方 MicroPython 固件**
   - 启动路径和真芯片一样：复位向量 → 芯片 ROM（打印 `ESP-ROM:esp32c3-api1-20210207`、`rst:0x1 (POWERON),boot:0xc (SPI_FAST_FLASH_BOOT)`）→ ROM 从闪存读出二级引导程序并用硬件 SHA-256 校验 → 引导程序装载应用 → FreeRTOS → MicroPython v1.29.0 的提示符。首次上电它自己格式化文件系统。仿真时间 0.11 秒到提示符。
   - 处理器核心 RV32IMC（`packages/mcu-esp32c3/src/rv32.ts`），用真编译器编出来的自检程序验证过：算术（含除零和溢出）、CRC32、SHA-256、递归和跳转表、异常和中断，六种编译方式的结果都和独立算出的答案一致。
@@ -93,12 +106,18 @@
     - `w.connect('Tabkit-Lab')`：认证 → 关联 → DHCP，`w.ifconfig()` 是 `('192.168.4.2', '255.255.255.0', '192.168.4.1', '192.168.4.1')`；网络名不对就是 `STAT_NO_AP_FOUND`。
     - 怎么做到的：乐鑫没有公开这块寄存器，布局是对着固件的读写一步步试出来的（和已经被人逆向过的老款 ESP32 同构），接收信息头的格式是读芯片 ROM 里 `wDev_ProcessRxSucData` 的反汇编确认的。射频没有模拟：各项校准的「完成」位是直接给的。
     - 带密码的网络（WPA2-个人版）能连，见第 6 课；WPA3 没有。
-    - 没有的：握手之后数据帧的真实加密、信号强弱和丢包、速率、省电；虚拟局域网里只有网关一台机器（ARP、DHCP、80 端口上一个只支持 GET 的网页服务；回应 ping 的代码写了但没测过），不通外网。发送槽只验证过管理帧和数据帧用到的那一个。
+    - 没有的：握手之后数据帧的真实加密、信号强弱和丢包、速率、省电；虚拟局域网里只有网关一台机器（ARP、DHCP、80 端口上一个小网页服务（GET 取页面、POST 收数据）；回应 ping 的代码写了但没测过），不通外网。发送槽只验证过管理帧和数据帧用到的那一个。
   - 还没有：蓝牙、I2C 从机、SPI 主机、RMT（板载 RGB 灯）、定时器组的计数器、看门狗超时、深度睡眠；PWM 没有模拟渐变；按键没有模拟抖动；悬空输入的「噪声」是随机翻转，只表示它不可靠，不代表真实的干扰波形。没专门实现的寄存器是「写什么读回什么」。
   - 两处和真芯片不同、需要知道的地方：乐鑫发布的 ROM 文件里，ROM 启动时要拷进内存的初始数据没有放在 ROM 地址上，这里按程序头记录的位置拼了回去，有一个 4 字节的槽位没找到对应的数据，留空了；ADC 各衰减档的满量程是近似值，eFuse 里没有校准数据。
   - 开发板 ESP32-C3-DevKitM-1 的元件定义和 3D 模型：板 25.40 × 38.91、排针中心距 22.86、针距 2.54 是官方尺寸图上印的数，模组 13.2 × 16.6 × 2.4 来自模组手册；元件位置是从官方尺寸图上量的（约 ±0.3mm），板厚 1.6 是假定。
-- 元件模型尽量照实物：面包板的电源轨孔位（5 个一组、组间空一格）、400 孔板的外形；5mm LED（Ø5 透镜、Ø5.8 带削边的凸缘、里面一大一小两片金属）、1/4W 色环电阻（Ø2.3 × 6.3 的瓷体和两头的金属帽）、6×6 轻触按键（金属盖板、Ø3.5 按帽、侧面弯下来的脚）按通用外形尺寸建；0.96 寸 OLED 的玻璃和显示区尺寸来自面板规格书，电路板上有丝印、焊盘、安装孔、驱动芯片和软排线；三节 5 号电池盒按 AA 电池的标准尺寸。每个元件的 `part.json` 里写了哪些数是规格书上的、哪些是照实物比例估的。
-- 模型核对页：`/model.html?m=esp32c3&view=top`（或 `m=uno`），正交俯视加毫米网格，标注的尺寸是从模型里量出来的。
+- 元件模型都是程序化生成、按实物结构做的（`apps/web/src/models/`）：
+  - 面包板：带倒角的方孔、真的凹下去的中槽、拼接用的燕尾榫、电源轨 5 个一组。
+  - LED（带削边的凸缘、里面两片支架、反光碗、芯片、金线）、色环电阻（两头金属帽、色环贴着瓷体起伏、引脚弯成圆角）、轻触按键（钢盖板、铆点、折弯扁脚）。
+  - 杜邦线插头（胶壳、压线小窗、插针）。胶壳比实物（约 14mm）做矮了，原样高度会把旁边的孔挡得看不见。
+  - OLED（丝印、焊点、驱动芯片、软排线）、AHT20 模块（芯片、贴片阻容、丝印）、电池盒（弹簧、弹片、首尾交替的电池，外皮是通用样式不仿品牌）、迷你路由器（散热缝、指示灯、背面网口和电源口；示意外形，不对应具体型号）。
+  - 两块开发板的接口、按键、芯片引脚、电解电容。
+  - 每个元件的 `part.json` 写明哪些尺寸来自规格书、哪些是照实物比例估的。
+- 模型核对页：`/model.html?m=esp32c3&view=top`（或 `m=uno`），正交俯视加毫米网格，标注的尺寸是从模型里量出来的；`m=led|resistor|button|plug|breadboard|oled|aht20|battery|router` 单独看某个元件的近景（`tools/model-shots.sh` 一次全拍）。
 - 还没有：Pico、Linux 节点、物理世界、PCB。路线见设计文档。
 
 ## 运行
@@ -108,7 +127,7 @@ pnpm install
 pnpm dev          # 打开 http://127.0.0.1:5311/
 # AI 老师（可选）：把密钥放在 ~/.deepseek.key，或用 LLM_KEY_FILE / LLM_BASE / LLM_MODEL 指到别的 OpenAI 兼容接口
 node apps/server/agent.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

@@ -1,6 +1,6 @@
 // 一台虚拟的 Wi-Fi 热点（开放网络，不加密），自带一个很小的局域网：按 802.11 的帧格式跟板子上的协议栈说话。
 // 会的：信标、探测响应（板子扫描得到它）、认证、关联（板子连得上）、ARP、DHCP（板子拿得到地址）、回应 ping。
-// 网关上有一个很小的网页服务（80 端口，HTTP/1.0）：pages 里写着每个路径回什么，别的路径回 404。
+// 网关上有一个很小的网页服务（80 端口，HTTP/1.0）：GET 取 pages 里的页面，POST 把数据交到 inbox 里列的路径上；别的路径回 404。
 // TCP 只做了够用的部分：三次握手、按序收数据、发数据、挥手；空中不丢包，所以没有重传和窗口。
 // 带密码时是 WPA2-个人版（CCMP）：四次握手是真算的（密码 → 主密钥 → 会话密钥，签名对不上就拒绝）。
 // 握手之后的数据帧，真芯片由 MAC 硬件加密；仿真里那一层是直通的，帧里留着加密头和校验的位置，内容没有真的加密。
@@ -14,7 +14,7 @@ const macText = (m: Uint8Array) => Array.from(m, (x) => x.toString(16).padStart(
 const u16 = (n: number) => [(n >> 8) & 255, n & 255];
 function checksum(b: ArrayLike<number>): number { let s = 0; for (let i = 0; i < b.length; i += 2) s += (b[i] << 8) | (b[i + 1] ?? 0); while (s >> 16) s = (s & 0xffff) + (s >> 16); return ~s & 0xffff; }
 
-export interface ApEvent { t: number; dir: 'rx' | 'tx' | 'note'; what: string; code?: string; ssid?: string }
+export interface ApEvent { t: number; dir: 'rx' | 'tx' | 'note'; what: string; code?: string; ssid?: string; body?: string }
 
 export class WifiAp {
   ssid: string; bssid: Uint8Array; channel: number;
@@ -33,6 +33,10 @@ export class WifiAp {
   onIp: ((packet: Uint8Array) => void) | null = null;
   /** 网关上的网页：路径 → 内容。板子用 GET 来取 */
   pages: Record<string, string> = {};
+  /** 网关收数据的地址：设备用 POST 把内容发到这些路径上 */
+  inbox: string[] = [];
+  /** 收到过的数据 */
+  received: Array<{ t: number; path: string; body: string }> = [];
   private conns = new Map<string, { iss: number; snd: number; rcv: number; buf: number[]; done: boolean }>();
   private seq = 0; private nextBeacon = 0; private time = 0; private noRoute = new Set<string>();
 
@@ -87,7 +91,7 @@ export class WifiAp {
   /** 握手完成了没有（开放网络一关联就算） */
   get secured() { return !this.password || this.hs?.step === 'done'; }
 
-  private note(dir: ApEvent['dir'], what: string, code?: string, ssid?: string) { const e = { t: this.time, dir, what, code, ssid }; this.log.push(e); this.onEvent?.(e); }
+  private note(dir: ApEvent['dir'], what: string, code?: string, ssid?: string, body?: string) { const e = { t: this.time, dir, what, code, ssid, body }; this.log.push(e); this.onEvent?.(e); }
   private mgmt(subtype: number, to: Uint8Array, body: number[]): Uint8Array {
     const s = (this.seq++ & 0xfff) << 4;
     return Uint8Array.from([subtype << 4, 0, 0, 0, ...to, ...this.bssid, ...this.bssid, s & 0xff, s >> 8, ...body]);
@@ -191,13 +195,19 @@ export class WifiAp {
       c.buf.push(...body); c.rcv = (c.rcv + body.length) >>> 0;
       const text = new TextDecoder().decode(Uint8Array.from(c.buf)), end = text.indexOf('\r\n\r\n');
       if (end < 0 || c.done) { this.segment(mac, from, 80, sport, c.snd, c.rcv, ACK); return; }
+      // POST 带着正文：按 Content-Length 等它收全（可能分几段到）
+      const head = text.slice(0, end), want = +(/content-length:\s*(\d+)/i.exec(head)?.[1] ?? 0), headBytes = new TextEncoder().encode(text.slice(0, end + 4)).length;
+      if (c.buf.length - headBytes < want) { this.segment(mac, from, 80, sport, c.snd, c.rcv, ACK); return; }
       c.done = true;
-      const [method, path] = text.split('\r\n')[0].split(' '), page = this.pages[path.split('?')[0]], ok = method === 'GET' && page != null;
-      this.note('rx', `HTTP 请求：${method} ${path}`, 'http-req', path);
-      const status = ok ? '200 OK' : method !== 'GET' ? '405 Method Not Allowed' : '404 Not Found', content = ok ? page : method !== 'GET' ? 'only GET here\n' : `no such page: ${path}\n`;
+      const [method, path] = head.split('\r\n')[0].split(' '), route = path.split('?')[0], page = this.pages[route], sent = new TextDecoder().decode(Uint8Array.from(c.buf.slice(headBytes, headBytes + want)));
+      const posted = method === 'POST' && this.inbox.includes(route), ok = posted || (method === 'GET' && page != null);
+      this.note('rx', `HTTP 请求：${method} ${path}${method === 'POST' ? `，带着「${sent}」` : ''}`, 'http-req', path, method === 'POST' ? sent : undefined);
+      if (posted) this.received.push({ t: this.time, path: route, body: sent });
+      const wrongMethod = !ok && (page != null || this.inbox.includes(route));
+      const status = ok ? '200 OK' : wrongMethod ? '405 Method Not Allowed' : '404 Not Found', content = posted ? 'saved' : ok ? page : wrongMethod ? `${route} does not take ${method}\n` : `no such page: ${path}\n`;
       const reply = [...new TextEncoder().encode(`HTTP/1.0 ${status}\r\nContent-Type: text/plain\r\nContent-Length: ${new TextEncoder().encode(content).length}\r\nConnection: close\r\n\r\n${content}`)];
       this.segment(mac, from, 80, sport, c.snd, c.rcv, ACK | PSH | FIN, reply); c.snd = (c.snd + reply.length + 1) >>> 0;
-      this.note('tx', ok ? `HTTP 响应：200 OK，内容是「${content.trim()}」` : `HTTP 响应：${status}（${method !== 'GET' ? '这里只能 GET' : '网关上没有 ' + path + ' 这个页面'}）`, ok ? 'http-200' : 'http-' + status.slice(0, 3), path);
+      this.note('tx', posted ? 'HTTP 响应：200 OK，网关收下了这条数据' : ok ? `HTTP 响应：200 OK，内容是「${content.trim()}」` : `HTTP 响应：${status}（${wrongMethod ? `${route} 不接受 ${method}` : '网关上没有 ' + path + ' 这个页面'}）`, ok ? 'http-200' : 'http-' + status.slice(0, 3), path, posted ? sent : undefined);
       return;
     }
     if (flags & FIN) { c.rcv = (c.rcv + 1) >>> 0; this.segment(mac, from, 80, sport, c.snd, c.rcv, ACK); this.conns.delete(key); }

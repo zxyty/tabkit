@@ -1,0 +1,205 @@
+{
+  "id": "07-esp32-sensor",
+  "title": {
+    "zh-CN": "ESP32：读温湿度并上报"
+  },
+  "learn": [
+    "传感器：把环境变成数字",
+    "先让它测，等一会儿，再读结果",
+    "用 POST 把数据交给网关",
+    "变量不会自己更新"
+  ],
+  "board": "esp32-c3-devkitm-1",
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "aht20",
+      "count": 1
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 4
+    }
+  ],
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    },
+    "files": {
+      "aht20.py": "./aht20.py"
+    }
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "一个完整的物联网设备"
+      },
+      "text": {
+        "zh-CN": "这一课把前面学的连起来：板子从传感器读出温度和湿度，通过 Wi-Fi 报给网关。这就是一个最基本的物联网设备在做的事——感知、联网、上报。家里的温湿度计、大棚里的探头，大体都是这样工作的。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "传感器"
+      },
+      "text": {
+        "zh-CN": "面包板右下方这块很小的板子是 AHT20 温湿度传感器：中间那颗黑色小方块就是芯片，上面的小孔让空气进去。它和第 3 课的屏幕一样走 I2C，两根线通信，地址是 0x38。"
+      },
+      "view": "board",
+      "part": "sensor1"
+    },
+    {
+      "title": {
+        "zh-CN": "四根线"
+      },
+      "text": {
+        "zh-CN": "红线 3.3V 供电，黑线接地，黄线是 SCL（接 GPIO6），绿线是 SDA（接 GPIO7）。传感器的四只脚插在第 22–25 列，导线插在同一列——还是那条规则：同一列连在一起。"
+      },
+      "view": "desk",
+      "strip": "bb:d24"
+    },
+    {
+      "title": {
+        "zh-CN": "读一次要两步"
+      },
+      "text": {
+        "zh-CN": "传感器不会一直往外报数。要读的时候：先发一条命令让它「测一次」，等 80 毫秒让它测完，再把结果读回来。这些细节写在 aht20.py 这个驱动里，主程序只要调用 sensor.read()。每调用一次，才有一次新的测量。"
+      },
+      "tab": "code",
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "把数交出去：POST"
+      },
+      "text": {
+        "zh-CN": "第 5 课用 GET 向网关「要」东西。要把数据「交」给网关，用 POST：请求里带上一段正文，比如 temp=24.0&hum=55.0。网关在 /report 这个地址上收，收到回 200。点路由器能看到它收到过什么。"
+      },
+      "view": "desk",
+      "part": "router"
+    },
+    {
+      "title": {
+        "zh-CN": "现在轮到你"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会在第 5 秒改变传感器周围的温度（好比有热风吹过来），看看网关收到的数字跟不跟得上。时间轴上白线是实际温度，圆点是网关收到的温度。"
+      },
+      "view": "desk"
+    }
+  ],
+  "promises": [
+    {
+      "id": "found",
+      "text": {
+        "zh-CN": "板子在 I2C 总线上找到传感器"
+      }
+    },
+    {
+      "id": "sent",
+      "text": {
+        "zh-CN": "网关收到至少 3 条上报"
+      }
+    },
+    {
+      "id": "fresh",
+      "text": {
+        "zh-CN": "每一条上报都是当时的实际温度（差不超过 0.5℃）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "run10",
+      "name": {
+        "zh-CN": "通电 10 秒，第 5 秒温度从 24℃ 升到 31℃"
+      },
+      "run": 10,
+      "steps": [
+        {
+          "at": 5,
+          "set": "sensor1",
+          "temp": 31,
+          "humidity": 48
+        }
+      ],
+      "expect": [
+        {
+          "promise": "found",
+          "i2c": 56
+        },
+        {
+          "promise": "sent",
+          "report": "/report",
+          "router": "router",
+          "at_least": 3
+        },
+        {
+          "promise": "fresh",
+          "report": "/report",
+          "router": "router",
+          "sensor": "sensor1",
+          "fresh": true,
+          "tolerance": 0.5
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "看时间轴：实际温度在第 5 秒变了，网关收到的点有没有跟着变？再看串口输出里每次上报的数字。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "在程序里找 sensor.read()：它在循环里面还是外面？整个过程它执行了几次？"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "把读传感器那一行挪进循环里，每次上报之前读一次。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "temp, hum = sensor.read()\n\nwhile True:\n",
+            "replace": "while True:\n    temp, hum = sensor.read()\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "现在每一圈循环都先让传感器测一次，再把新结果发出去。时间轴上网关收到的点跟着实际温度走：第 5 秒之后的上报变成了 31℃。点传感器能看到它周围现在的温湿度，可以自己拖滑块改，再通电看上报跟着变。到这里，你已经做出了一个完整的物联网设备：供电和接线、读传感器、连网络、上报数据。"
+  },
+  "cards": [
+    "sensor",
+    "http-post",
+    "variables"
+  ]
+}

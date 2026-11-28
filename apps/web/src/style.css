@@ -128,3 +128,12 @@ h3 { margin: 0 0 6px; font-size: 14px; } h4 { margin: 14px 0 6px; font-size: 11.
 
 .air { display: grid; grid-template-columns: 44px 84px 1fr; gap: 6px; align-items: baseline; padding: 5px 8px; border-radius: 8px; font-size: 12px; background: rgba(255,255,255,.03); margin-bottom: 3px; }
 .air em { font-style: normal; font-size: 11px; color: var(--mute); } .air.tx em { color: #59e3a0; } .air small { color: var(--mute); }
+
+.envbox { margin: 4px 0 10px; } .slider { display: grid; grid-template-columns: 34px 1fr 62px; gap: 8px; align-items: center; padding: 4px 0; font-size: 12.5px; }
+.slider input { width: 100%; accent-color: #f0a23c; min-height: 28px; } .slider b { text-align: right; font-weight: 600; }
+
+@media (max-width: 760px) {
+  body.guiding .hud .title { display: none; }
+  .center > .guide { position: static; width: auto; flex: none; }
+  .hud .title small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+}

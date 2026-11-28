@@ -7,6 +7,7 @@ import { Uno } from '../../mcu-avr/src/index.ts';
 import { Esp32C3 } from '../../mcu-esp32c3/src/soc.ts';
 import { Repl } from '../../mcu-esp32c3/src/repl.ts';
 import { Ssd1306 } from '../../devices/src/ssd1306.ts';
+import { Aht20 } from '../../devices/src/aht20.ts';
 import { WifiAp } from '../../devices/src/wifi-ap.ts';
 
 export type SimEvent =
@@ -19,8 +20,12 @@ export type SimEvent =
   | { t: number; kind: 'serial'; text: string; error?: boolean }
   /** 板子在 I2C 上寻址：ok = 有器件应答；没应答时 why 说明接线上的原因 */
   | { t: number; kind: 'i2c'; addr: number; ok: boolean; part?: string; why?: string }
+  /** 传感器周围的环境变了（温度、湿度） */
+  | { t: number; kind: 'env'; id: string; temp: number; humidity: number }
+  /** 传感器做了一次测量：这一刻读走的值 */
+  | { t: number; kind: 'measure'; id: string; temp: number; humidity: number }
   /** 空中的一次对话：板子和热点之间收发了什么（dir 是从热点这边看的：rx = 板子发来，tx = 热点发出） */
-  | { t: number; kind: 'wifi'; id: string; dir: 'rx' | 'tx' | 'note'; what: string; code?: string; ssid?: string }
+  | { t: number; kind: 'wifi'; id: string; dir: 'rx' | 'tx' | 'note'; what: string; code?: string; ssid?: string; body?: string }
   /** 屏幕画面变了：ram 是 SSD1306 的 1024 字节显存 */
   | { t: number; kind: 'screen'; id: string; on: boolean; invert: boolean; lit: number; ram: Uint8Array };
 
@@ -43,6 +48,8 @@ export class Sim {
   board: Uno | null = null;
   esp: { soc: Esp32C3; repl: Repl; t0: number; pinOf: Map<number, Pin>; used: Set<number>; bus: Set<number>; inputs: Map<string, { level: 0 | 1; floating: boolean; until: number }>; thresholds: { vih: number; vil: number } } | null = null;
   boardId: string | null = null;
+  /** 能感受环境的器件（现在只有温湿度传感器） */
+  sensors = new Map<string, Aht20>();
   /** 空中的热点（接线图里的路由器元件） */
   aps: Array<{ id: string; ap: WifiAp }> = [];
   events: SimEvent[] = [];
@@ -93,8 +100,9 @@ export class Sim {
         const d = defs[p.type]; if (d?.model?.kind !== 'wifi-ap') continue;
         const ap = new WifiAp({ ssid: String(p.attrs?.ssid ?? d.attrs?.ssid?.default ?? 'Tabkit-Lab'), channel: +(p.attrs?.channel ?? d.attrs?.channel?.default ?? 6), password: String(p.attrs?.password ?? d.attrs?.password?.default ?? '') });
         ap.pages = { ...(d.attrs?.pages?.default ?? {}), ...(p.attrs?.pages ?? {}) };
+        ap.inbox = [...(p.attrs?.inbox ?? d.attrs?.inbox?.default ?? [])];
         ap.send = (f) => { soc.wifiRx(f, { channel: ap.channel }); };
-        ap.onEvent = (e) => { if (this.events.length < 60000) this.events.push({ t: this.t, kind: 'wifi', id: p.id, dir: e.dir, what: e.what, code: e.code, ssid: e.ssid }); };
+        ap.onEvent = (e) => { if (this.events.length < 60000) this.events.push({ t: this.t, kind: 'wifi', id: p.id, dir: e.dir, what: e.what, code: e.code, ssid: e.ssid, body: e.body }); };
         this.aps.push({ id: p.id, ap });
       }
       if (this.aps.length) soc.onWifiTx = (f) => { for (const a of this.aps) a.ap.receive(f); };
@@ -106,23 +114,35 @@ export class Sim {
   /** I2C：板子寻址时，按现在的接线和供电决定哪个器件能应答。接错了的器件「不在总线上」，并记下原因。 */
   private setupI2c(boardId: string, soc: Esp32C3) {
     const devices = this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'i2c').map((p) => {
-      const m = this.defs[p.type].model, dev = new Ssd1306();
-      dev.onFrame = (d) => { if (this.events.filter((e) => e.kind === 'screen' && e.id === p.id).length < 400) this.events.push({ t: this.t, kind: 'screen', id: p.id, on: d.on, invert: d.invert, lit: d.lit(), ram: d.ram.slice() }); };
+      const def = this.defs[p.type], m = def.model;
+      let dev: Ssd1306 | Aht20;
+      if (m.device === 'aht20') {
+        const a = (dev = new Aht20());
+        a.temp = +(p.attrs?.temp ?? def.attrs?.temp?.default ?? 24); a.humidity = +(p.attrs?.humidity ?? def.attrs?.humidity?.default ?? 55);
+        a.now = () => soc.time;
+        a.onMeasure = (temp, humidity) => { this.events.push({ t: this.t, kind: 'measure', id: p.id, temp, humidity }); };
+        this.sensors.set(p.id, a); this.events.push({ t: 0, kind: 'env', id: p.id, temp: a.temp, humidity: a.humidity });
+      } else {
+        const o = (dev = new Ssd1306());
+        o.onFrame = (d) => { if (this.events.filter((e) => e.kind === 'screen' && e.id === p.id).length < 400) this.events.push({ t: this.t, kind: 'screen', id: p.id, on: d.on, invert: d.invert, lit: d.lit(), ram: d.ram.slice() }); };
+      }
       return { part: p, m, dev, net: (k: string) => this.net.netOf(`${p.id}:${m.pins[k]}`) };
     });
     const pinNet = (gpio: number | null) => (gpio == null ? null : this.esp?.pinOf.get(gpio)?.node ?? null), name = (gpio: number | null) => (gpio == null ? '?' : `GPIO${gpio}`);
+    const short = (d: (typeof devices)[number]) => this.defs[d.part.type].short?.['zh-CN'] ?? '器件';
     const why = (d: (typeof devices)[number]): string | null => {
       const { scl, sda } = soc.i2cPins(), ns = pinNet(scl), nd = pinNet(sda), s = this.circuit.solve(), label = this.defs[d.part.type].name['zh-CN'];
       const vcc = (s.v[d.net('vcc')] ?? 0) - (s.v[d.net('gnd')] ?? 0);
       if (d.net('gnd') !== '0') return `${label}的 GND 没接到地`;
       if (vcc < d.m.supply.min) return `${label}没有电：VCC 上只有 ${vcc.toFixed(2)}V，至少要 ${d.m.supply.min}V`;
-      if (d.net('scl') === nd && d.net('sda') === ns) return `两根线接反了：程序把 ${name(scl)} 当时钟（SCL）、${name(sda)} 当数据（SDA），可屏幕的 SCL 接在 ${name(sda)} 上、SDA 接在 ${name(scl)} 上`;
+      if (d.net('scl') === nd && d.net('sda') === ns) return `两根线接反了：程序把 ${name(scl)} 当时钟（SCL）、${name(sda)} 当数据（SDA），可${short(d)}的 SCL 接在 ${name(sda)} 上、SDA 接在 ${name(scl)} 上`;
       if (d.net('scl') !== ns) return `${label}的 SCL 没接到程序用的时钟脚 ${name(scl)}`;
       if (d.net('sda') !== nd) return `${label}的 SDA 没接到程序用的数据脚 ${name(sda)}`;
       const th = this.esp!.thresholds.vih; if ((s.v[ns!] ?? 0) < th || (s.v[nd!] ?? 0) < th) return `总线空闲时拉不到高电平（SCL ${(s.v[ns!] ?? 0).toFixed(2)}V，SDA ${(s.v[nd!] ?? 0).toFixed(2)}V）：缺上拉，或者被什么拉低了`;
       return null;
     };
     let lastWhy = '';
+
     soc.i2cDevice = (addr) => {
       const here = devices.filter((d) => d.m.addr === addr), ok = here.find((d) => why(d) === null);
       if (ok) { this.events.push({ t: this.t, kind: 'i2c', addr, ok: true, part: ok.part.id }); return ok.dev; }
@@ -140,6 +160,12 @@ export class Sim {
     const part = this.diagram.parts.find((p) => p.id === id), full = part && this.defs[part.type]?.model?.light?.full;
     if (!full || this.circuit.state[id] === 'open' || this.circuit.state[id] === 'short') return 0;
     return Math.max(0, Math.min(1, this.solution().i[id] / full));
+  }
+  /** 改传感器周围的环境（情景里安排的，或者学生自己拨的） */
+  setEnv(id: string, env: { temp?: number; humidity?: number }) {
+    const s = this.sensors.get(id); if (!s) throw new Error(`没有传感器 ${id}`);
+    if (env.temp != null) s.temp = env.temp; if (env.humidity != null) s.humidity = env.humidity;
+    this.events.push({ t: this.t, kind: 'env', id, temp: s.temp, humidity: s.humidity });
   }
   /** 按下 / 松开一个按键 */
   press(id: string, pressed: boolean) {

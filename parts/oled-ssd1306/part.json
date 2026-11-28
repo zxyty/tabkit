@@ -132,5 +132,8 @@
     },
     "price_cny": 9
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "short": {
+    "zh-CN": "屏幕"
+  }
 }

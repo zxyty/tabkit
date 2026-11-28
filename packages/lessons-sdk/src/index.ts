@@ -44,9 +44,12 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
   const todo: Array<{ t: number; id: string; pressed: boolean }> = [];
   for (const s of scenario.steps ?? []) if (s.press) { todo.push({ t: s.at, id: s.press, pressed: true }, { t: s.at + (s.for ?? 0.2), id: s.press, pressed: false }); }
   todo.sort((a, b) => a.t - b.t);
+  // { at, set: 传感器 id, temp?, humidity? } = 到这一刻周围的温湿度变成这样
+  const env = (scenario.steps ?? []).filter((s: any) => s.set).sort((a: any, b: any) => a.at - b.at);
   const steps = Math.round(scenario.run / sim.dt);
   for (let k = 0; k < steps; k++) {
     while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; sim.press(a.id, a.pressed); }
+    while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
     sim.step();
     for (const id of lit) { const b = +sim.light(id).toFixed(2); if (b !== last[id]) { last[id] = b; lights[id].push([+sim.t.toFixed(4), b]); } }
   }
@@ -59,11 +62,22 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
   const crashed = sim.events.find((e) => e.kind === 'serial' && e.error);
   // 检查里写的那颗灯被学生拿掉重放过（换了 id）：就看板上现在的那一颗
   const theLight = (id: string) => (lit.includes(id) ? id : lit[0] ?? id);
+  /** 网关在某个路径上收到的数据，顺带把 temp=… 解出来 */
+  const reportsAt = (router: string, path: string) => sim.events.filter((e): e is Extract<SimEvent, { kind: 'wifi' }> => e.kind === 'wifi' && e.id === router && e.code === 'http-200' && e.ssid === path && e.body != null).map((e) => { const m = /temp=(-?[\d.]+)/.exec(e.body!); return { t: e.t, body: e.body!, temp: m ? +m[1] : null }; });
   const checks: Check[] = scenario.expect.map((x0: any): Check => {
     const x = x0.light ? { ...x0, light: theLight(x0.light) } : x0;
     if (x.light && x.glow) {                                              // 灯一直亮着，电流在范围里
       const i = state[x.light] && state[x.light] !== 'ok' ? 0 : Math.max(0, sim.solution().i[x.light] ?? 0), [lo, hi] = x.glow;
       return { ...x, pass: i >= lo && i <= hi, amps: i, detail: !lit.length ? '板上没有 LED' : i < 1e-4 ? 'LED 没有亮：流过它的电流是 0' : i < lo ? `LED 只有一点点亮：电流 ${fmt(i, 'A')}，至少要 ${fmt(lo, 'A')}` : i > hi ? `电流 ${fmt(i, 'A')}，超过了 ${fmt(hi, 'A')}` : `LED 亮着，电流 ${fmt(i, 'A')}` };
+    }
+    if (x.report) {                                                       // 网关收到了上报，而且数字跟得上实际温度
+      const got = reportsAt(x.router, x.report), actual = (t: number) => (sim.events.filter((e) => e.kind === 'env' && e.id === x.sensor && e.t <= t + 1e-9).at(-1) as any)?.temp as number | undefined;
+      if (!x.fresh) return { ...x, pass: got.length >= x.at_least, count: got.length, detail: got.length ? `网关收到 ${got.length} 条上报，最后一条是「${got.at(-1)!.body}」` : '网关一条上报都没收到' };
+      // 上报之前一小段时间里温度刚变过的，新旧两个值都算对
+      const stale = got.filter((r) => { const v = r.temp, a = actual(r.t), b = actual(Math.max(0, r.t - 0.6)); return v == null || a == null || (Math.abs(v - a) > x.tolerance && Math.abs(v - (b ?? a)) > x.tolerance); });
+      const changed = sim.events.filter((e) => e.kind === 'env' && e.id === x.sensor).length > 1, after = changed ? got.filter((r) => r.t > (sim.events.filter((e) => e.kind === 'env' && e.id === x.sensor).at(-1) as any).t + 0.6) : got;
+      const pass = got.length > 0 && after.length > 0 && stale.length === 0;
+      return { ...x, pass, stale: stale.map((r) => ({ t: r.t, said: r.temp, actual: actual(r.t) })), detail: !got.length ? '网关一条上报都没收到' : stale.length ? `有 ${stale.length} 条上报跟实际对不上：第 ${stale[0].t.toFixed(1)} 秒报的是 ${stale[0].temp}℃，那时实际是 ${actual(stale[0].t)}℃` : !after.length ? '温度变了以后，网关没有再收到上报' : `${got.length} 条上报都和当时的实际温度一致` };
     }
     if (x.http) {                                                         // 板子向网关要到了这个页面（状态码 200）
       const ev = sim.events.filter((e) => e.kind === 'wifi' && e.id === x.router && /^http-/.test(e.code ?? '')) as any[], ok = ev.filter((e) => e.code === 'http-200' && e.ssid === x.http), bad = ev.filter((e) => /^http-[45]/.test(e.code)), reqs = ev.filter((e) => e.code === 'http-req');
@@ -127,6 +141,15 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
         if (over) stepsOut.push({ t: went.t, lane: 'board', kind: 'note', text: `${pin} 自己也超了：输出 ${fmt(over.value, 'A')}，单脚上限 ${fmt(over.rated, 'A')}。时间长了引脚也会坏`, part: src.id });
       }
       stepsOut.push({ t: d.t, lane: 'circuit', kind: 'broken', text: d.text, data: `通电 ${((d.t - (went?.t ?? 0)) * 1000).toFixed(0)} 毫秒后`, part: d.id });
+    } else if (c.stale?.length) {
+      const src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const n = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return n < 0 ? undefined : n + 1; };
+      const first = c.stale[0], measures = sim.events.filter((e) => e.kind === 'measure' && e.id === c.sensor) as any[], change = sim.events.filter((e) => e.kind === 'env' && e.id === c.sensor)[1] as any;
+      const readLine = lineOf(/\.read\s*\(\s*\)/), loop = lineOf(/^\s*while\b(?!.*isconnected)/), once = measures.length === 1;
+      if (once) stepsOut.push({ t: measures[0].t, lane: 'code', kind: 'trigger', broken: readLine != null && loop != null && readLine < loop, text: readLine != null && loop != null && readLine < loop ? `程序在进入循环之前读了一次传感器（第 ${readLine} 行），读到 ${measures[0].temp}℃` : `整个过程里传感器只被读了一次，读到 ${measures[0].temp}℃`, file: readLine ? firmware?.file : undefined, line: readLine, part: c.sensor });
+      else if (measures.length) stepsOut.push({ t: measures[0].t, lane: 'code', kind: 'trigger', text: `传感器一共被读了 ${measures.length} 次`, file: readLine ? firmware?.file : undefined, line: readLine, part: c.sensor });
+      if (change) stepsOut.push({ t: change.t, lane: 'circuit', kind: 'path', text: `周围的温度变了：现在是 ${change.temp}℃。传感器只有在被问到的时候才会把新的数给你`, part: c.sensor });
+      stepsOut.push({ t: first.t, lane: 'air', kind: 'reading', broken: true, text: `网关收到的却是 ${first.said}℃，而这一刻实际是 ${first.actual}℃`, data: once ? '变量里存的还是开头那一次的结果：变量不会自己更新' : undefined, part: c.router });
+      if (once) stepsOut.push({ t: first.t, lane: 'code', kind: 'broken', text: '循环里每次发出去的都是同一个变量，它从来没有被重新赋值', file: loop ? firmware?.file : undefined, line: lineOf(/requests\.post\s*\(/) ?? loop });
     } else if (checks.some((k) => k.http && !k.pass) && sim.events.some((e) => e.kind === 'wifi' && /^http-(req|[45])/.test((e as any).code ?? ''))) {
       // 请求发出去了，但没要到想要的东西：程序请求了什么 → 网关怎么答的 → 程序拿这个回答做了什么
       const k = checks.find((q) => q.http && !q.pass)!, src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const n = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return n < 0 ? undefined : n + 1; };
@@ -179,7 +202,7 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
       stepsOut.push({ t: 0, lane: 'code', kind: 'trigger', text: '程序在这里说了 I2C 用哪两个引脚', file: cfg ? firmware?.file : undefined, line: cfg });
       stepsOut.push({ t: bad.t, lane: 'circuit', kind: 'path', broken: true, text: bad.why, part: bad.part });
       stepsOut.push({ t: bad.t, lane: 'board', kind: 'reading', text: `板子在总线上喊地址 0x${bad.addr.toString(16)}，没有器件应答`, data: '应答（ACK）= 器件把数据线拉低一下，表示「我在」', part: bad.part });
-      if (crashed) stepsOut.push({ t: crashed.t, lane: 'code', kind: 'broken', text: '程序接着去用屏幕，出错停下了', data: errs.at(-1)?.text, file: errLine ? firmware?.file : undefined, line: errLine });
+      if (crashed) stepsOut.push({ t: crashed.t, lane: 'code', kind: 'broken', text: '程序接着去用这个器件，出错停下了', data: errs.at(-1)?.text, file: errLine ? firmware?.file : undefined, line: errLine });
     } else if (c.stray?.length || c.each_press) {
       // 没有元件损坏，是行为不对。最常见的原因：输入脚悬空，读到的是噪声
       const src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const k = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return k < 0 ? undefined : k + 1; };

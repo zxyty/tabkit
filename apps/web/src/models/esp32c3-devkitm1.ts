@@ -8,6 +8,7 @@
 // 没有印在图上的位置（元件中心、模组伸出板外多少、圆角）是从官方尺寸图上按比例量的，精度约 ±0.3mm，下面标了「量」。
 // 板厚图上没有，按常见的 1.6mm（标了「假定」）。
 import * as THREE from 'three';
+import { smdChip, roundRect, slab } from './common.ts';
 
 export const C3_SIZE = { w: 25.40, d: 38.91, t: 1.6 /* 假定 */, spacer: 2.54, pinBelow: 6.1 };
 const J1 = ['GND', '3V3', '3V3', 'IO2', 'IO3', 'GND', 'RST', 'GND', 'IO0', 'IO1', 'IO10', 'GND', '5V', '5V', 'GND'];
@@ -81,17 +82,32 @@ export function buildC3DevKitM1(): { group: THREE.Group; led: { rgb: THREE.MeshS
     g.add(pad); }
 
   // Micro-USB 口：下边缘居中，探出板边 0.7（量）
-  { const u = new THREE.Group(); u.add(box(7.3, 2.6, 5.6, steel)); const mouth = box(6.3, 1.5, 0.3, std('#0b0b0d')); mouth.position.set(0, 0.1, 2.75); u.add(mouth); at(u, 12.7, -0.7 + 2.8, top + 1.3); }
+  { // 冲压的钢壳：开口是上宽下窄的梯形（Micro-B 的认法），里面有一片白色舌片和五个金触点，两侧有焊脚
+    const u = new THREE.Group(), trap = (wt: number, wb: number, hh: number) => { const s = new THREE.Shape(); s.moveTo(-wb / 2, -hh / 2); s.lineTo(wb / 2, -hh / 2); s.lineTo(wt / 2, -hh / 6); s.lineTo(wt / 2, hh / 2); s.lineTo(-wt / 2, hh / 2); s.lineTo(-wt / 2, -hh / 6); s.closePath(); return s; };
+    const shell = trap(7.5, 6.3, 2.7), cut = trap(6.7, 5.6, 2.0), path = new THREE.Path(cut.getPoints()); shell.holes.push(path);
+    const tube = new THREE.Mesh(new THREE.ExtrudeGeometry(shell, { depth: 5.6, bevelEnabled: false }), steel); tube.position.z = -2.8; u.add(tube);
+    const back = new THREE.Mesh(new THREE.ShapeGeometry(cut), std('#0b0b0d', { roughness: 0.8 })); back.position.z = -1.6; u.add(back);
+    const tongue = box(5.0, 0.55, 3.6, std('#eceae4')); tongue.position.set(0, 0.1, 0.4); u.add(tongue);
+    for (let i = -2; i <= 2; i++) { const c = box(0.34, 0.08, 2.6, gold); c.position.set(i * 0.65, -0.2, 0.8); u.add(c); }
+    for (const sx of [-1, 1]) for (const z of [-1.6, 1.6]) { const tab = box(0.9, 0.35, 1.1, steel); tab.position.set(sx * 4.0, -1.18, z); u.add(tab); }
+    at(u, 12.7, -0.7 + 2.8, top + 1.35); }
   // 两个按键（原理图型号 NTC013，贴片侧按 3 × 5）：BOOT 接 GPIO9，RST 接 CHIP_PU（位置：量）
-  for (const x of [5.2, 20.4]) { at(box(3.0, 1.6, 5.0, steel), x, 3.4, top + 0.8); at(box(1.6, 0.7, 2.6, std('#1f2023')), x, 3.4, top + 1.6 + 0.35); }
+  for (const x of [5.2, 20.4]) {   // 米色塑料座 + 钢盖板 + 黑色圆按帽，四只贴片脚
+    const base = slab(roundRect(3.0, 4.6, 0.3), 1.1, std('#d9d4c4'), 0.1); base.position.set(x, top, -3.4); g.add(base);
+    const plate = slab(roundRect(2.9, 3.6, 0.25), 0.3, steel, 0.05); plate.position.set(x, top + 1.1, -3.4); g.add(plate);
+    at(new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.75, 24), std('#202024', { roughness: 0.4 })), x, 3.4, top + 1.75);
+    for (const sx of [-1, 1]) for (const dy of [-1.5, 1.5]) at(box(0.9, 0.18, 0.55, tin), x + sx * 1.75, 3.4 + dy, top + 0.09);
+  }
   // RGB 灯 SK68XXMINI-HS（3.5 × 3.5，数据脚接 GPIO8）
   const rgb = new THREE.MeshStandardMaterial({ color: '#f4f2ea', emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.35 });
   at(box(3.5, 0.9, 3.5, std('#e9e7df')), 19.5, 22.1, top + 0.45); { const lens = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.5, 24), rgb); at(lens, 19.5, 22.1, top + 0.9 + 0.2); }
   const glow = new THREE.PointLight('#ffffff', 0, 60, 1.8); at(glow, 19.5, 22.1, top + 3);
   // 稳压器 SGM2212-3.3（SOT-223）、USB 转串口 CP2102N（QFN28 5 × 5）、自动下载三极管（SOT-23 × 2）
-  at(box(6.5, 1.6, 3.5, black), 11.9, 20.5, top + 0.8); at(box(3.0, 0.3, 1.6, tin), 11.9, 22.9, top + 0.15);
-  at(box(5.0, 0.85, 5.0, black), 10.6, 13.0, top + 0.425);
-  for (const y of [9.7, 13.7]) at(box(2.9, 1.0, 1.3, black), 20.3, y, top + 0.5);
+  at(smdChip(6.5, 3.5, 1.6, { mark: 'SGM2212' }), 11.9, 20.5, top);
+  for (const dx of [-2.3, 0, 2.3]) at(box(0.75, 0.2, 1.3, tin), 11.9 + dx, 18.2, top + 0.1);
+  at(box(3.0, 0.25, 1.5, tin), 11.9, 22.9, top + 0.12);                                                  // SOT-223 的散热脚
+  at(smdChip(5.0, 5.0, 0.85, { sides: 4, perSide: 7, pitch: 0.5, mark: 'CP2102N' }), 10.6, 13.0, top);
+  for (const y of [9.7, 13.7]) { const q = smdChip(2.9, 1.3, 1.0, {}); at(q, 20.3, y, top); for (const [dx, dy] of [[-0.95, -0.95], [0.95, -0.95], [0, 0.95]]) at(box(0.42, 0.16, 0.65, tin), 20.3 + dx, y + dy, top + 0.08); }
   // 电源灯（红色 0603）
   const power = new THREE.MeshStandardMaterial({ color: '#efe9d6', emissive: '#ff3b30', emissiveIntensity: 0, roughness: 0.4 });
   at(box(1.6, 0.6, 0.8, power), 4.6, 8.5, top + 0.3);

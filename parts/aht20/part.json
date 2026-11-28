@@ -1,0 +1,124 @@
+{
+  "id": "aht20",
+  "name": {
+    "zh-CN": "AHT20 温湿度传感器模块（I2C）",
+    "en": "AHT20 temperature/humidity module (I2C)"
+  },
+  "short": {
+    "zh-CN": "传感器"
+  },
+  "category": "input",
+  "attrs": {
+    "temp": {
+      "default": 24,
+      "unit": "℃"
+    },
+    "humidity": {
+      "default": 55,
+      "unit": "%"
+    }
+  },
+  "pins": [
+    {
+      "id": "VIN",
+      "name": {
+        "zh-CN": "电源（2.0V–5.5V）"
+      },
+      "pitch": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "GND",
+      "name": {
+        "zh-CN": "地"
+      },
+      "pitch": [
+        2.54,
+        0
+      ]
+    },
+    {
+      "id": "SCL",
+      "name": {
+        "zh-CN": "I2C 时钟线"
+      },
+      "pitch": [
+        5.08,
+        0
+      ]
+    },
+    {
+      "id": "SDA",
+      "name": {
+        "zh-CN": "I2C 数据线"
+      },
+      "pitch": [
+        7.62,
+        0
+      ]
+    }
+  ],
+  "model": {
+    "kind": "i2c",
+    "device": "aht20",
+    "addr": 56,
+    "pins": {
+      "vcc": "VIN",
+      "gnd": "GND",
+      "scl": "SCL",
+      "sda": "SDA"
+    },
+    "supply": {
+      "min": 2,
+      "max": 5.5,
+      "load_ohms": 3300
+    },
+    "pullups": {
+      "ohms": 4700
+    }
+  },
+  "ratings": {
+    "v_supply": {
+      "value": 5.5,
+      "unit": "V",
+      "note": {
+        "zh-CN": "供电上限"
+      }
+    }
+  },
+  "mechanical": {
+    "pcb": [
+      16,
+      11.5,
+      1.2
+    ],
+    "chip": [
+      3,
+      3,
+      0.8
+    ],
+    "header_from_top": 1.5,
+    "holes": [],
+    "note": {
+      "zh-CN": "芯片本体 3 × 3 × 0.8mm 来自数据手册；模块电路板各家不一样，这里取常见小板的大致尺寸（约 16 × 11.5mm），位置照实物比例估的。针序按 VIN、GND、SCL、SDA（也有别的排法，买回来看丝印）。耗电按测量时约 1mA 算（数据手册给的是测量时约 0.98mA、休眠时不到 1µA，这里没有区分两种状态）。"
+    }
+  },
+  "docs": {
+    "zh-CN": "一颗能量温度和湿度的小芯片，焊在小电路板上。四根线：电源、地，加 I2C 的两根。地址是 0x38。用法分两步：先让它「测一次」，等大约 80 毫秒，再把结果读回来；结果后面带一个校验码，能发现传输出错。它只在你让它测的时候才给新的数。"
+  },
+  "limits": {
+    "zh-CN": "这里的传感器没有热惯性：周围温度一变，下一次测量立刻就是新值。真的传感器要几秒到几十秒才跟得上，还有几分之一度的误差。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/scene.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "AHT20 温湿度传感器模块 I2C"
+    },
+    "price_cny": 5
+  },
+  "license": "Apache-2.0"
+}

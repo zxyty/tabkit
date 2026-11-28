@@ -2,6 +2,7 @@
 // 外形 68.58 × 53.34（右侧带斜角），板厚 1.6，四个 3.2mm 安装孔，排母间距 2.54。
 // 所以每个引脚的位置是准的：导线插到哪个孔，就是实物上那个孔。
 import * as THREE from 'three';
+import { smdChip, roundRect, slab } from './common.ts';
 
 const MIL = 0.0254;
 export const UNO_SIZE = { w: 2700 * MIL, d: 2100 * MIL, t: 1.6, lift: 2.0, header: 8.5 };
@@ -84,7 +85,16 @@ export function buildUno(): { group: THREE.Group; led: Record<'L' | 'ON' | 'TX' 
     for (const x of xs) { at(new THREE.Mesh(holeGeo, dark), x, y, top + header - 0.2); at(new THREE.Mesh(contactGeo, gold), x, y - 0.35, top + header - 2.8); }
   }
   // USB-B 口：金属壳，探出板边 6.3mm，正面是开口
-  { const u = new THREE.Group(); u.add(box(16.2, 10.9, 12, steel)); const mouth = box(0.6, 7.6, 8.4, dark); mouth.position.set(-8.0, 0.4, 0); u.add(mouth); const tongue = box(7, 1.4, 5.6, std('#e9e9ea')); tongue.position.set(-4.4, 1.2, 0); u.add(tongue); at(u, -6.3 + 8.1, 38.1, top + 5.45); }
+  { // USB-B：折弯的钢壳。开口上面两个角是斜的（B 型的认法），里面是白色方舌片和四个触点；壳顶和侧面有冲压的弹片
+    const u = new THREE.Group(), bshape = (ww: number, hh: number, c: number) => { const s = new THREE.Shape(); s.moveTo(-ww / 2, -hh / 2); s.lineTo(ww / 2, -hh / 2); s.lineTo(ww / 2, hh / 2 - c); s.lineTo(ww / 2 - c, hh / 2); s.lineTo(-ww / 2 + c, hh / 2); s.lineTo(-ww / 2, hh / 2 - c); s.closePath(); return s; };
+    u.add(box(9.6, 10.9, 12, steel).translateX(3.3));                                                     // 后半截是实心的
+    const mouthShape = bshape(8.4, 7.8, 2.0), shell = new THREE.Shape([new THREE.Vector2(-6, -5.45), new THREE.Vector2(6, -5.45), new THREE.Vector2(6, 5.45), new THREE.Vector2(-6, 5.45)]); shell.holes.push(new THREE.Path(mouthShape.getPoints()));
+    const front = new THREE.Mesh(new THREE.ExtrudeGeometry(shell, { depth: 6.6, bevelEnabled: false }), steel); front.rotation.y = Math.PI / 2; front.position.x = -8.1; u.add(front);
+    const inside = new THREE.Mesh(new THREE.ShapeGeometry(mouthShape), dark); inside.rotation.y = -Math.PI / 2; inside.position.x = -1.7; u.add(inside);
+    const tongue = box(5.6, 3.0, 4.2, std('#ecebe6')); tongue.position.set(-4.6, -0.5, 0); u.add(tongue);
+    for (const dz of [-1.2, 1.2]) for (const dy of [-2.05, 1.05]) { const c = box(5.0, 0.1, 0.7, gold); c.position.set(-4.8, dy, dz); u.add(c); }
+    for (const dz of [-3, 3]) { const spring = box(4.6, 0.16, 1.7, std('#9ea2aa', { metalness: 0.9, roughness: 0.4 })); spring.position.set(-4.4, 5.5, dz); u.add(spring); }
+    at(u, -6.3 + 8.1, 38.1, top + 5.45); }
   // 电源插座（5.5×2.1mm 圆孔）
   { const j = new THREE.Group(); j.add(box(13.4, 10.8, 8.9, black)); const hole = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.6, 24), dark); hole.rotation.z = Math.PI / 2; hole.position.set(-6.5, 0.6, 0); j.add(hole); const pin = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 5, 12), steel); pin.rotation.z = Math.PI / 2; pin.position.set(-4.4, 0.6, 0); j.add(pin); at(j, -1.9 + 6.7, 7.6, top + 5.4); }
   // 主芯片 ATmega328P（DIP-28，插在座子上）：引脚间距 2.54，两排相距 7.62
@@ -95,10 +105,16 @@ export function buildUno(): { group: THREE.Group; led: Record<'L' | 'ON' | 'TX' 
     const body = new THREE.Mesh(new THREE.BoxGeometry(35.6, 3.4, 7.3), [black, black, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), black, black, black]); at(body, cx, cy, top + 3.0 + 1.7);
     const legs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 3.2, 0.3), steel, 28); for (let k = 0; k < 14; k++) for (const s of [1, -1]) { m4.makeTranslation(30.5 + k * 2.54, top + 3.0 + 0.6, -(cy + s * 3.81)); legs.setMatrixAt(k * 2 + (s > 0 ? 0 : 1), m4); } g.add(legs); }
   // USB 转串口芯片（ATmega16U2，贴片）、晶振、稳压器、两个电解电容
-  at(box(5.2, 1.0, 5.2, black), 21.8, 37.6, top + 0.5);
+  at(smdChip(5.2, 5.2, 1.0, { sides: 4, perSide: 8, pitch: 0.5, mark: '16U2' }), 21.8, 37.6, top);
   { const x = new THREE.Mesh(new THREE.CapsuleGeometry(1.75, 7.6, 6, 16), steel); x.rotation.z = Math.PI / 2; x.scale.set(1, 1, 1.25); at(x, 27.4, 30.6, top + 1.75); at(box(12, 0.5, 5.2, steel), 27.4, 30.6, top + 0.25); }
-  { at(box(6.5, 1.7, 3.6, black), 14.2, 14.2, top + 0.85); at(box(3.1, 0.3, 1.8, steel), 14.2, 16.6, top + 0.15); }
-  for (const x of [20.2, 27.2]) { const cap = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.15, 5.6, 28), std('#c9ccd2', { metalness: 0.85, roughness: 0.32 })); at(cap, x, 6.9, top + 2.8 + 0.5); at(box(6.8, 0.5, 6.8, black), x, 6.9, top + 0.25); const mark = new THREE.Mesh(new THREE.CylinderGeometry(3.16, 3.16, 0.05, 28, 1, false, 0, Math.PI * 0.8), dark); at(mark, x, 6.9, top + 5.63 + 0.5); }
+  { at(smdChip(6.5, 3.6, 1.7, { mark: '1117-50' }), 14.2, 14.2, top); for (const dx of [-2.3, 0, 2.3]) at(box(0.75, 0.2, 1.3, steel), 14.2 + dx, 11.9, top + 0.1); at(box(3.1, 0.3, 1.8, steel), 14.2, 16.6, top + 0.15); }
+  for (const x of [20.2, 27.2]) {   // 贴片铝电解电容：黑色塑料底座、铝壳（根部一道束腰、顶面圆边），顶上印着黑色的负极标记和容量
+    const alu = std('#cdd0d6', { metalness: 0.8, roughness: 0.34 });
+    const base = slab(roundRect(6.8, 6.8, 0.9), 0.7, black, 0.12); base.position.set(x, top, -6.9); g.add(base);
+    at(new THREE.Mesh(new THREE.LatheGeometry([[3.0, 0.7], [3.15, 0.9], [3.15, 1.5], [2.9, 1.8], [3.15, 2.1], [3.15, 5.9], [2.95, 6.2], [0.01, 6.2]].map(([rr, yy]) => new THREE.Vector2(rr, yy)), 40), alu), x, 6.9, top);
+    const c = document.createElement('canvas'); c.width = c.height = 256; const t2 = c.getContext('2d')!; t2.clearRect(0, 0, 256, 256); t2.fillStyle = '#1a1a1d'; t2.beginPath(); t2.arc(128, 128, 122, Math.PI * 0.62, Math.PI * 1.38); t2.closePath(); t2.fill(); t2.fillStyle = '#3c3f45'; t2.font = 'bold 46px ui-sans-serif, system-ui'; t2.textAlign = 'center'; t2.fillText('47', 164, 118); t2.fillText('25V', 164, 170);
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; const face = new THREE.Mesh(new THREE.PlaneGeometry(5.9, 5.9), new THREE.MeshStandardMaterial({ map: tx, transparent: true, metalness: 0.3, roughness: 0.5 })); face.rotation.x = -Math.PI / 2; at(face, x, 6.9, top + 6.22);
+  }
   // 复位键：金属底座 + 红色按帽
   { at(box(6.2, 3.4, 6.2, steel), 6.3, 49.4, top + 1.7); const capm = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 1.3, 20), std('#c8372d', { roughness: 0.45 })); at(capm, 6.3, 49.4, top + 3.4 + 0.65); }
   // ICSP 排针（2×3）两组：黑色底座 + 镀金针

@@ -1,13 +1,15 @@
-// 模型查看页：model.html?m=esp32c3|uno&view=iso|top
+// 模型查看页：model.html?m=esp32c3|uno|led|resistor|button|plug|breadboard|oled|aht20|battery|router&view=iso|top|front
 // 用来对着官方尺寸核对模型：俯视图是正交投影，带毫米网格和尺寸标注（标注的数是从模型里量出来的，不是写死的）。
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildUno, UNO_PINS, UNO_SIZE } from './models/uno.ts';
 import { buildC3DevKitM1, C3_PINS, C3_SIZE, C3_MODULE } from './models/esp32c3-devkitm1.ts';
+import { showPart, PART_VIEWS } from './partview.ts';
 
 const q = new URLSearchParams(location.search), which = q.get('m') ?? 'esp32c3', view = q.get('view') ?? 'iso';
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
+if (PART_VIEWS[which]) { showPart(canvas, which, view); } else {
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = view !== 'top';
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#e9eaec');
@@ -56,3 +58,4 @@ fit(); addEventListener('resize', fit);
 document.getElementById('facts')!.innerHTML = facts.map((f, i) => (i ? `<li>${f}</li>` : `<b>${f}</b><ul>`)).join('') + '</ul>';
 renderer.setAnimationLoop(() => renderer.render(scene, camera));
 (window as any).tk = { model: which };
+}

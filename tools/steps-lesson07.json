@@ -1,0 +1,6 @@
+[
+  { "name": "1-start", "wait": 3000 },
+  { "name": "2-stale", "js": "await tk.start(); tk.setCursor(7.9); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "3-fixed", "js": "tk.hint(3); [...document.querySelectorAll('.hint button.primary')].at(-1).click(); await tk.start(); tk.pick({ part: 'sensor1' }); tk.setCursor(8); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "4-slider", "js": "const r = document.querySelector('.slider input'); r.value = -5; r.dispatchEvent(new Event('change')); await new Promise(q => setTimeout(q, 300)); await tk.start(); tk.setCursor(3); return { first: tk.run.events.filter(e => e.kind === 'measure')[0], serial: tk.run.serial.slice(0, 2).map(s => s.text) };", "wait": 1500 }
+]
