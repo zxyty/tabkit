@@ -50,12 +50,14 @@ export class RV32 {
   /** 其余 CSR（PMP、调试、C3 自定义的 0x7E0…、0x800…）：读回写入的值 */
   csrs = new Map<number, number>();
   waiting = false;                // WFI：等中断
+  /** ESP32-C3 的中断开关在芯片的中断矩阵里，mie 相当于全开：置 true 后忽略对 mie 的写入 */
+  lockMie = false;
   /** 取到非法指令、访问没映射的地址时调用（调试用）；返回 true 表示已处理，不进异常 */
   onFault: ((cause: number, pc: number, info: number) => boolean) | null = null;
   mem: Memory;
 
   constructor(mem: Memory) { this.mem = mem; }
-  reset(pc: number) { this.x.fill(0); this.pc = pc >>> 0; this.priv = 3; this.mstatus = MSTATUS_MPP; this.mie = this.mip = 0; this.waiting = false; }
+  reset(pc: number) { this.x.fill(0); this.pc = pc >>> 0; this.priv = 3; this.mstatus = MSTATUS_MPP; this.mip = 0; this.mie = this.lockMie ? -1 : 0; this.waiting = false; }
 
   /** 外设拉高 / 放下第 n 条中断线 */
   irq(n: number, level: boolean) { if (level) this.mip |= 1 << n; else this.mip &= ~(1 << n); }
@@ -65,7 +67,7 @@ export class RV32 {
       case 0x300: return this.mstatus; case 0x301: return 0x40001104 | 0;          // misa: RV32 IMC
       case 0x304: return this.mie; case 0x305: return this.mtvec; case 0x340: return this.mscratch;
       case 0x341: return this.mepc; case 0x342: return this.mcause; case 0x343: return this.mtval; case 0x344: return this.mip;
-      case 0xb00: case 0xc00: case 0xb02: case 0xc02: case 0x7e2: return this.cycles | 0;   // mcycle / minstret / C3 的 mpccr 性能计数
+      case 0xb00: case 0xc00: case 0xb02: case 0xc02: case 0x7e2: case 0x802: return this.cycles | 0;   // mcycle / minstret / C3 的性能计数（ROM 的延时函数读 0x802 数 CPU 周期）
       case 0xb80: case 0xc80: case 0xb82: case 0xc82: return (this.cycles / 4294967296) | 0;
       case 0xf11: return 0x612; case 0xf12: return 0x80000001 | 0; case 0xf13: return 1; case 0xf14: return 0;   // mvendorid（乐鑫）、marchid、mimpid、mhartid
       default: return this.csrs.get(n) ?? 0;
@@ -74,7 +76,7 @@ export class RV32 {
   private writeCsr(n: number, v: number) {
     switch (n) {
       case 0x300: this.mstatus = (v & (MSTATUS_MIE | MSTATUS_MPIE | MSTATUS_MPP | (1 << 17) | (1 << 21))) | 0; break;
-      case 0x304: this.mie = v; break; case 0x305: this.mtvec = v; break; case 0x340: this.mscratch = v; break;
+      case 0x304: if (!this.lockMie) this.mie = v; break; case 0x305: this.mtvec = v; break; case 0x340: this.mscratch = v; break;
       case 0x341: this.mepc = v & ~1; break; case 0x342: this.mcause = v; break; case 0x343: this.mtval = v; break;
       case 0x344: break;                                                            // mip 由外设驱动
       case 0x301: case 0xf11: case 0xf12: case 0xf13: case 0xf14: break;
