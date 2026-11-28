@@ -1,0 +1,102 @@
+{
+  "parts": [
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "esp",
+      "type": "esp32-c3-devkitm-1",
+      "at": {
+        "J1.1": "bb:i17",
+        "J1.2": "bb:i16",
+        "J1.3": "bb:i15",
+        "J1.4": "bb:i14",
+        "J1.5": "bb:i13",
+        "J1.6": "bb:i12",
+        "J1.7": "bb:i11",
+        "J1.8": "bb:i10",
+        "J1.9": "bb:i9",
+        "J1.10": "bb:i8",
+        "J1.11": "bb:i7",
+        "J1.12": "bb:i6",
+        "J1.13": "bb:i5",
+        "J1.14": "bb:i4",
+        "J1.15": "bb:i3",
+        "J3.1": "bb:b17",
+        "J3.2": "bb:b16",
+        "J3.3": "bb:b15",
+        "J3.4": "bb:b14",
+        "J3.5": "bb:b13",
+        "J3.6": "bb:b12",
+        "J3.7": "bb:b11",
+        "J3.8": "bb:b10",
+        "J3.9": "bb:b9",
+        "J3.10": "bb:b8",
+        "J3.11": "bb:b7",
+        "J3.12": "bb:b6",
+        "J3.13": "bb:b5",
+        "J3.14": "bb:b4",
+        "J3.15": "bb:b3"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:d20",
+        "2": "bb:d24"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "bb:c24",
+        "K": "bb:c25"
+      }
+    },
+    {
+      "id": "btn1",
+      "type": "button-6mm",
+      "at": {
+        "1a": "bb:e27",
+        "1b": "bb:f27",
+        "2a": "bb:e29",
+        "2b": "bb:f29"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": "bb:a8",
+      "to": "bb:a20",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "w2",
+      "from": "bb:a25",
+      "to": "bb:a6",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w3",
+      "from": "bb:a7",
+      "to": "bb:a27",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "w4",
+      "from": "bb:a29",
+      "to": "bb:a3",
+      "color": "#1c1c1e"
+    }
+  ]
+}

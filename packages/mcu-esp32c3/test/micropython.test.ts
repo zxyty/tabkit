@@ -95,3 +95,14 @@ test('main.py：上电自动运行，输出从串口出来', { skip }, () => {
   const again = board(b.soc.flash); assert.ok(again.repl.boot());
   assert.match(again.repl.log, /main\.py ran/); assert.ok(again.pins.some((p) => p.gpio === 7 && p.output && p.level === 1));
 });
+
+test('PWM（LEDC）：machine.PWM 设的频率和占空比，从引脚上看得到', { skip }, () => {
+  const b = board(); b.repl.boot(); b.pins.length = 0;
+  const r = b.repl.exec('from machine import Pin, PWM\npwm = PWM(Pin(6), freq=1000, duty_u16=16384)\nprint(pwm.freq(), pwm.duty_u16())');
+  assert.ok(r.ok, r.err); assert.equal(r.out, '1000 16384\n');
+  const last = () => b.pins.filter((p) => p.gpio === 6 && p.pwm).at(-1)!;
+  assert.ok(last(), '没有看到 GPIO6 上的 PWM'); near(last().pwm!.freq, 1000, 5, 'PWM 频率'); near(last().pwm!.duty, 0.25, 0.005, '占空比');
+  assert.ok(b.repl.exec('pwm.duty_u16(49152)\npwm.freq(5000)').ok); near(last().pwm!.freq, 5000, 25, 'PWM 频率'); near(last().pwm!.duty, 0.75, 0.005, '占空比');
+  assert.ok(b.repl.exec('pwm.deinit()').ok);
+  console.log(`   GPIO6：${last().pwm ? `${last().pwm!.freq.toFixed(0)}Hz ${(last().pwm!.duty * 100).toFixed(1)}%` : '已关闭'}`);
+});

@@ -1,14 +1,27 @@
 // 一次仿真：一块开发板（真固件）+ 电路求解器，按同一个仿真时钟一步步往前走。
-// 每一步：芯片跑到 t+dt → 引脚变化写进电路 → 求解 → 累积损伤 → 记录事件。
-// 记录下来的事件（引脚翻转、读数变化、损坏）就是时间轴、证据链和录像回放的数据。
-import { Circuit, type Pin, type DamageEvent, type Solution } from '../../circuit/src/index.ts';
-import { buildNetlist, type Diagram, type PartDef, type Netlist } from '../../board/src/index.ts';
+// 每一步：芯片跑到 t+dt → 引脚输出写进电路 → 求解 → 电路里的电压回到引脚输入和 ADC → 累积损伤 → 记录事件。
+// 记录下来的事件（引脚翻转、读数变化、按键、串口输出、损坏）就是时间轴、证据链和录像回放的数据。
+import { Circuit, type Pin, type Resistor, type DamageEvent, type Solution } from '../../circuit/src/index.ts';
+import { buildNetlist, SWITCH_ON, SWITCH_OFF, type Diagram, type PartDef, type Netlist } from '../../board/src/index.ts';
 import { Uno } from '../../mcu-avr/src/index.ts';
+import { Esp32C3 } from '../../mcu-esp32c3/src/soc.ts';
+import { Repl } from '../../mcu-esp32c3/src/repl.ts';
 
 export type SimEvent =
-  | { t: number; kind: 'pin'; id: string; mode: 'out' | 'in'; level: 0 | 1 }
+  | { t: number; kind: 'pin'; id: string; mode: 'out' | 'in'; level: 0 | 1; pull?: 'up' | 'down' | null; pwm?: { duty: number; freq: number } }
   | { t: number; kind: 'reading'; i: Record<string, number>; v: Record<string, number> }
-  | { t: number; kind: 'damage'; id: string; becomes: string; text: string; value: number; limit: number; over: string };
+  | { t: number; kind: 'damage'; id: string; becomes: string; text: string; value: number; limit: number; over: string }
+  | { t: number; kind: 'press'; id: string; pressed: boolean }
+  | { t: number; kind: 'input'; id: string; level: 0 | 1; floating: boolean; volts: number }
+  | { t: number; kind: 'floating'; id: string; floating: boolean }
+  | { t: number; kind: 'serial'; text: string; error?: boolean };
+
+export type Firmware =
+  | { hex: string; source?: string; file?: string }
+  /** ESP32-C3：芯片 ROM、闪存镜像（官方 MicroPython），code 是要跑的 MicroPython 程序 */
+  | { rom: Uint8Array; flash: Uint8Array; code: string; source?: string; file?: string };
+
+const DRIVE_OHMS = [132, 66, 33, 16.5];       // IO_MUX 的驱动档 0–3（约 5 / 10 / 20 / 40mA）对应的输出内阻，按数据手册 40mA 档 VOH ≥ 2.64V 推算
 
 export class Sim {
   t = 0;
@@ -18,23 +31,52 @@ export class Sim {
   net: Netlist;
   circuit: Circuit;
   board: Uno | null = null;
+  esp: { soc: Esp32C3; repl: Repl; t0: number; pinOf: Map<number, Pin>; used: Set<number>; inputs: Map<string, { level: 0 | 1; floating: boolean; until: number }>; thresholds: { vih: number; vil: number } } | null = null;
   boardId: string | null = null;
   events: SimEvent[] = [];
+  /** 板子启动花了多少仿真时间（不算在情景时间里） */
+  bootSeconds = 0;
   private lastReading = '';
+  private floating: Set<string> | null = null;
+  private serialLine = ''; private serialErr = false;
+  private seed = 0x9e3779b9;
 
-  constructor({ diagram, defs, firmware }: { diagram: Diagram; defs: Record<string, PartDef>; firmware?: { hex: string } }) {
+  constructor({ diagram, defs, firmware }: { diagram: Diagram; defs: Record<string, PartDef>; firmware?: Firmware }) {
     this.diagram = diagram; this.defs = defs;
     this.net = buildNetlist(diagram, defs);
     this.circuit = new Circuit(this.net.comps);
-    const b = diagram.parts.find((p) => defs[p.type]?.mcu?.core === 'avr');
-    if (b && firmware) {
-      this.boardId = b.id; this.board = new Uno(firmware.hex);
-      const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1) => { const c = this.circuit.comps.find((x) => x.id === `${b.id}:${pin}`) as Pin | undefined; if (!c) return; c.mode = mode; c.level = level; this.circuit.touch(); this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level }); };
+    const b = diagram.parts.find((p) => defs[p.type]?.mcu);
+    if (!b || !firmware) return;
+    this.boardId = b.id;
+    const pinComp = (id: string) => this.circuit.comps.find((x) => x.id === id) as Pin | undefined;
+    if ('hex' in firmware) {
+      this.board = new Uno(firmware.hex);
+      const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; c.mode = mode; c.level = level; this.touch(); this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level }); };
       for (const p of Object.values(this.board.pins)) if (p.mode === 'out') apply(p.pin, p.mode, p.level);
       this.board.onPin = (p) => apply(p.pin, p.mode, p.level);
+    } else {
+      // 上电，等 MicroPython 起来，再像 mpremote 那样把程序交给它跑；情景时间从程序开始跑的那一刻算起
+      const soc = new Esp32C3({ rom: firmware.rom, flash: firmware.flash }), repl = new Repl(soc);
+      if (!repl.boot(3)) throw new Error('开发板没有启动到 MicroPython 提示符：' + repl.log.slice(-200));
+      const pinOf = new Map<number, Pin>();
+      for (const c of this.circuit.comps) { const o = this.net.owner[c.id]; if (c.kind === 'pin' && o?.part === b.id && o.gpio != null) pinOf.set(o.gpio, c); }
+      this.esp = { soc, repl, t0: 0, pinOf, used: new Set(), inputs: new Map(), thresholds: defs[b.type].gpio.thresholds ?? { vih: 2.475, vil: 0.825 } };
+      soc.onPin = (p) => {
+        const c = pinOf.get(p.gpio); if (!c) return;
+        this.esp!.used.add(p.gpio);                      // 程序配置过的引脚才参与电路；没碰过的脚保持高阻，不算「悬空的输入」
+        const mode = p.output ? 'out' : 'in', pull = p.output ? null : p.pullup ? 'up' : p.pulldown ? 'down' : null, rout = DRIVE_OHMS[p.drive] ?? 33;
+        const duty = p.output && p.pwm && p.pwm.freq > 0 ? p.pwm.duty : undefined;      // PWM 的频率远高于仿真步长：电路按占空比算平均值
+        if (c.mode === mode && c.level === p.level && (c.pull ?? null) === pull && c.rout === rout && c.duty === duty) return;
+        c.mode = mode; c.level = p.level; c.pull = pull; c.rout = rout; c.duty = duty; this.touch();
+        this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level: p.level, pull, pwm: duty != null ? p.pwm : undefined });
+      };
+      repl.start(firmware.code);
+      this.esp.t0 = soc.time; this.bootSeconds = soc.time;
     }
   }
 
+  private touch() { this.circuit.touch(); this.floating = null; }
+  private rand() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 8) / 16777216; }
   solution(): Solution { return this.circuit.solve(); }
   /** 发光元件现在的亮度 0–1（由电流算，坏了就是 0） */
   light(id: string): number {
@@ -42,15 +84,45 @@ export class Sim {
     if (!full || this.circuit.state[id] === 'open' || this.circuit.state[id] === 'short') return 0;
     return Math.max(0, Math.min(1, this.solution().i[id] / full));
   }
+  /** 按下 / 松开一个按键 */
+  press(id: string, pressed: boolean) {
+    const c = this.circuit.comps.find((x) => x.id === id) as Resistor | undefined; if (!c || c.kind !== 'resistor') throw new Error(`没有按键 ${id}`);
+    c.ohms = pressed ? SWITCH_ON : SWITCH_OFF; this.touch(); this.events.push({ t: this.t, kind: 'press', id, pressed });
+  }
+
+  /** 电路里的电压回到芯片：输入脚按阈值判高低（带回差），悬空的脚读到噪声；ADC 通道拿到节点电压 */
+  private feedInputs(s: Solution) {
+    const e = this.esp!; this.floating ??= this.circuit.floatingNodes();
+    for (const [gpio, c] of e.pinOf) {
+      const v = s.v[c.node] ?? 0;
+      if (gpio <= 5) e.soc.adcVolts[gpio] = Math.max(0, v);
+      if (c.mode !== 'in' || !e.used.has(gpio)) { e.inputs.delete(c.id); continue; }
+      const st = e.inputs.get(c.id) ?? { level: 0 as 0 | 1, floating: false, until: 0 }, floating = this.floating.has(c.node) && !c.pull;
+      if (floating !== st.floating) { this.events.push({ t: this.t, kind: 'floating', id: c.id, floating }); st.until = 0; }
+      let level = st.level;
+      if (floating) { if (this.t >= st.until) { level = this.rand() < 0.5 ? 0 : 1; st.until = this.t + 0.004 + this.rand() * 0.05; } }      // 悬空：隔几毫秒到几十毫秒随机跳一次（真实情况取决于周围的干扰，这里只是让它「不可靠」）
+      else if (v >= e.thresholds.vih) level = 1; else if (v <= e.thresholds.vil) level = 0;
+      if (level !== st.level || !e.inputs.has(c.id)) { e.soc.setInput(gpio, level); this.events.push({ t: this.t, kind: 'input', id: c.id, level, floating, volts: +v.toFixed(3) }); }
+      st.level = level; st.floating = floating; e.inputs.set(c.id, st);
+    }
+  }
+  private drainSerial() {
+    for (const ch of this.esp!.repl.take()) {
+      if (ch === '\x04') { this.flushSerial(); this.serialErr = true; continue; }
+      if (ch === '\n') this.flushSerial(); else if (ch !== '\r') this.serialLine += ch;
+    }
+  }
+  private flushSerial() { if (this.serialLine && this.serialLine !== '>') this.events.push({ t: this.t, kind: 'serial', text: this.serialLine, error: this.serialErr || undefined }); this.serialLine = ''; }
 
   step(): DamageEvent[] {
-    this.board?.runUntil(this.t + this.dt);
-    const s = this.circuit.solve();
+    if (this.esp) { this.esp.soc.run(this.esp.t0 + this.t + this.dt - this.esp.soc.time); this.drainSerial(); } else this.board?.runUntil(this.t + this.dt);
+    let s = this.circuit.solve();
+    if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     const key = Object.values(s.i).map((x) => x.toFixed(5)).join(',');
     if (key !== this.lastReading) { this.lastReading = key; this.events.push({ t: this.t, kind: 'reading', i: { ...s.i }, v: { ...s.v } }); }
     const broke = this.circuit.step(this.dt);
     this.t += this.dt;
-    for (const e of broke) this.events.push({ t: e.t, kind: 'damage', id: e.id, becomes: e.becomes, text: e.text, value: e.value, limit: e.limit, over: e.rule.over });
+    for (const e of broke) { this.floating = null; this.events.push({ t: e.t, kind: 'damage', id: e.id, becomes: e.becomes, text: e.text, value: e.value, limit: e.limit, over: e.rule.over }); }
     return broke;
   }
   run(seconds: number) { const end = this.t + seconds; while (this.t < end - 1e-9) this.step(); }

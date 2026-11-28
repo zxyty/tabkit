@@ -14,7 +14,7 @@ export type Netlist = {
   /** 节点名 → 这个节点上的所有端点 */
   nets: Record<string, string[]>;
   /** 求解器元件 id → 接线图里的元件 id 和引脚（'uno:D13' 这个引脚元件属于 uno） */
-  owner: Record<string, { part: string; pin?: string }>;
+  owner: Record<string, { part: string; pin?: string; gpio?: number }>;
   problems: Array<{ kind: string; part?: string; text: string }>;
 };
 
@@ -30,6 +30,9 @@ export function strip(def: PartDef, hole: string): string | null {
   return g < 0 ? null : `g${g}c${m[2]}`;
 }
 
+/** 按键：按下是触点电阻，松开是开路（阻值大到求解器把两边当成不通） */
+export const SWITCH_ON = 0.05, SWITCH_OFF = 1e12;
+
 export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): Netlist {
   const parent = new Map<string, string>(), problems: Netlist['problems'] = [];
   const find = (x: string): string => { if (!parent.has(x)) parent.set(x, x); const p = parent.get(x)!; if (p === x) return x; const r = find(p); parent.set(x, r); return r; };
@@ -44,6 +47,13 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
   };
   for (const p of diagram.parts) for (const [pin, hole] of Object.entries(p.at ?? {})) union(`${p.id}:${pin}`, canon(hole));
   for (const w of diagram.wires) union(canon(w.from), canon(w.to));
+  // 元件内部本来就连在一起的脚：按键同一侧的两只脚、开发板上同一路电源的几根针
+  for (const p of diagram.parts) {
+    const def = defs[p.type]; if (!def) continue;
+    for (const [a, b] of def.model?.internal ?? []) union(`${p.id}:${a}`, `${p.id}:${b}`);
+    const rails = new Map<string, string>();
+    for (const pin of def.pins ?? []) if (pin.power?.rail) { const first = rails.get(pin.power.rail); if (first) union(`${p.id}:${first}`, `${p.id}:${pin.id}`); else rails.set(pin.power.rail, pin.id); }
+  }
   // 地：任何带 ground 标记的引脚所在的节点都是 '0'
   const grounds = new Set<string>();
   for (const p of diagram.parts) for (const pin of defs[p.type]?.pins ?? []) if (pin.ground) grounds.add(find(`${p.id}:${pin.id}`));
@@ -60,10 +70,21 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
     const m = def.model;
     if (m?.kind === 'diode') { comps.push({ id: p.id, kind: 'diode', a: netOf(`${p.id}:${m.a}`), k: netOf(`${p.id}:${m.k}`), vf: param(m.params.vf), n: param(m.params.n), ifRef: param(m.params.ifRef), rs: param(m.params.rs), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'resistor') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: +param(m.params.ohms), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
-    if (def.mcu) for (const pin of def.pins) {
-      const t = `${p.id}:${pin.id}`, id = t;
-      if (pin.gpio) { comps.push({ id, kind: 'pin', node: netOf(t), mode: 'in', level: 0, vhigh: def.gpio.vhigh, rout: def.gpio.rout, ratings: def.gpio.ratings, damage: localize(def.gpio.damage), label: `${text(def.name)} 的 ${pin.id}` }); owner[id] = { part: p.id, pin: pin.id }; }
-      else if (pin.power) { comps.push({ id, kind: 'vsource', a: netOf(t), b: '0', volts: pin.power.volts, rs: pin.power.rs, label: `${pin.id} 电源` }); owner[id] = { part: p.id, pin: pin.id }; }
+    else if (m?.kind === 'switch') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: attrs.pressed ? SWITCH_ON : SWITCH_OFF, label: text(def.name) }); owner[p.id] = { part: p.id }; }
+    if (def.mcu) {
+      const railsDone = new Set<string>();
+      for (const pin of def.pins) {
+        const t = `${p.id}:${pin.id}`, id = t, label = pin.label ?? pin.id;
+        if (pin.gpio != null && pin.gpio !== false) {
+          const rout = def.gpio.rout ?? def.gpio.rout_by_drive_ma?.[String(pin.drive_ma ?? 20)] ?? 33;
+          comps.push({ id, kind: 'pin', node: netOf(t), mode: 'in', level: 0, vhigh: def.gpio.vhigh, rout, pullOhms: def.gpio.pull?.up_ohms, ratings: def.gpio.ratings, damage: localize(def.gpio.damage), label: `${text(def.name)} 的 ${label}` });
+          owner[id] = { part: p.id, pin: label, gpio: typeof pin.gpio === 'number' ? pin.gpio : undefined };
+        } else if (pin.power) {
+          if (pin.power.rail) { if (railsDone.has(pin.power.rail)) continue; railsDone.add(pin.power.rail); }
+          const rs = pin.power.rs ?? (pin.power.rail === '3V3' ? def.power?.regulator?.rs : def.power?.rail_5v?.rs) ?? 0.3;
+          comps.push({ id, kind: 'vsource', a: netOf(t), b: '0', volts: pin.power.volts, rs, label: `${label} 电源` }); owner[id] = { part: p.id, pin: label };
+        }
+      }
     }
   }
   const nets: Record<string, string[]> = {};

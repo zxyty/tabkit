@@ -1,0 +1,6 @@
+[
+  { "name": "a0", "js": "for (let i = 0; i < 40 && !tk.ai.available; i++) await new Promise(r => setTimeout(r, 500)); return { available: tk.ai.available };", "shot": false, "wait": 200 },
+  { "name": "a1-why", "js": "await tk.start(); tk.setRight('ai'); await tk.ai.ask('没人按，灯为什么自己在变？'); return { tools: [...document.querySelectorAll('.steps .tool')].map(e => e.textContent), answer: [...document.querySelectorAll('.msg.ai')].at(-1)?.textContent };", "wait": 1500 },
+  { "name": "a2-fix", "js": "const p = tk.ai.ask('明白了，帮我改好'); let card = null; for (let i = 0; i < 300 && !card; i++) { card = document.querySelector('.propose:not(.yes):not(.no)'); if (!card) await new Promise(r => setTimeout(r, 500)); } const text = card?.textContent; card?.querySelector('button.primary')?.click(); await p; return { card: text, pullup: tk.code.includes('PULL_UP'), tools: [...[...document.querySelectorAll('.steps')].at(-1).querySelectorAll('.tool')].map(e => e.textContent), answer: [...document.querySelectorAll('.msg.ai')].at(-1)?.textContent };", "wait": 1500 },
+  { "name": "a3-run", "js": "await tk.start(); tk.setCursor(1.6); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1200 }
+]

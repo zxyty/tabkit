@@ -68,7 +68,9 @@ function sha1Block(H: Int32Array, w16: Int32Array) {
 }
 const bswap = (x: number) => ((x >>> 24) | ((x >>> 8) & 0xff00) | ((x << 8) & 0xff0000) | (x << 24)) | 0;
 
-export type PinState ={ gpio: number; output: boolean; level: 0 | 1; pullup: boolean; pulldown: boolean; drive: number };
+export type PinState = { gpio: number; output: boolean; level: 0 | 1; pullup: boolean; pulldown: boolean; drive: number;
+  /** 这个脚由 LEDC（PWM）驱动时：占空比 0–1 和频率（赫兹） */
+  pwm?: { duty: number; freq: number } };
 
 export class Esp32C3 {
   mem = new Memory();
@@ -92,11 +94,14 @@ export class Esp32C3 {
   private rx: { uart0: number[]; usb: number[] } = { uart0: [], usb: [] };
   private uart = { intEna: 0, intRaw: 0, conf1: 0x60 };
   private usbj = { intEna: 0, intRaw: 0 };
-  private gpio = { out: 0, enable: 0, in: 0, intStatus: 0, pin: new Int32Array(22), iomux: new Int32Array(22).fill(0x800) };
+  private gpio = { out: 0, enable: 0, in: 0, intStatus: 0, pin: new Int32Array(22), iomux: new Int32Array(22).fill(0x800), funcOut: new Int32Array(22).fill(0x80) };
   private spi = { w: new Int32Array(16), addr: 0, user: 0, user1: 0, user2: 0, mosiDlen: 0, misoDlen: 0, status: 0, wel: false, ctrl: 0 };
   private rng = 0x2545f491;
   private tg = [{ cali: 0 }, { cali: 0 }];
   private adc = { intRaw: 0, intEna: 0, data: [0, 0] };
+  private delayLoop = 0;
+  /** 延时循环里快进掉的周期数（调试用） */
+  skipped = 0;
   /** 各 ADC 通道上的电压（伏）：通道 0–4 是 GPIO0–4，由外面的电路设置 */
   adcVolts: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   // SHA 加速器：消息块和摘要在寄存器里按「内存里的字节顺序」摆放，所以进出压缩函数都要换一次字节序
@@ -129,6 +134,12 @@ export class Esp32C3 {
     this.vflash = new Uint8Array(0x800000);
     m.add('drom-flash', 0x3c000000, 0x800000, false, this.vflash); m.add('irom-flash', 0x42000000, 0x800000, false, this.vflash);
     m.mmio = this.mmio;
+    // 各引脚驱动档的复位值（数据手册）：GPIO2–5 是 10mA 档，GPIO18/19 是 40mA 档，其余 20mA 档
+    for (let n = 0; n < 22; n++) this.gpio.iomux[n] = ([2, 3, 4, 5].includes(n) ? 1 : n === 18 || n === 19 ? 3 : 2) << 10;
+    // ROM 的延时函数 ets_delay_us 里那个「等周期计数器走到目标值」的空转循环，可以整段快进（见 run）
+    const delay = elfSymbols(rom).find((s) => s.name === 'ets_delay_us');
+    if (delay && this.mem.read16(delay.addr + 0x10) === 0x27f3 && this.mem.read16(delay.addr + 0x12) === 0x8020 && this.mem.read16(delay.addr + 0x14) === 0x8f99) this.delayLoop = delay.addr + 0x10;
+    else this.notes.push('没在 ROM 里认出 ets_delay_us 的等待循环：延时期间不快进，会比较慢');
     this.cpu.lockMie = true; this.cpu.mie = -1;        // C3 的中断开关在中断矩阵里，不在 mie
     this.cpu.reset(0x40000000);
   }
@@ -246,7 +257,17 @@ export class Esp32C3 {
   }
 
   // ── GPIO ────────────────────────────────────────────────
-  private pinChanged(mask: number) { for (let n = 0; n < 22; n++) if (mask & (1 << n)) { const mux = this.gpio.iomux[n]; this.onPin({ gpio: n, output: !!(this.gpio.enable & (1 << n)), level: ((this.gpio.out >> n) & 1) as 0 | 1, pullup: !!(mux & (1 << 8)), pulldown: !!(mux & (1 << 7)), drive: (mux >> 10) & 3 }); } }
+  /** LEDC（PWM）：某个脚如果经 GPIO 矩阵接到了 LEDC 的输出信号（45–50 号），算出它的占空比和频率。
+   *  频率 = 时钟 ÷ (分频 ÷ 256) ÷ 2^分辨率；占空比 = (duty >> 4) ÷ 2^分辨率。时钟：1 = APB 80MHz，2 = RC 17.5MHz，3 = 晶振 40MHz。 */
+  private ledcOf(gpio: number): { duty: number; freq: number } | undefined {
+    const sig = this.gpio.funcOut[gpio] & 0xff; if (sig < 45 || sig > 50) return undefined;
+    const base = 0x60019000, ch = sig - 45, conf0 = this.peek(base + ch * 0x14), tconf = this.peek(base + 0xa0 + (conf0 & 3) * 8);
+    if (!(conf0 & 4)) return { duty: conf0 & 8 ? 1 : 0, freq: 0 };                               // 输出没使能：停在空闲电平
+    const res = tconf & 15, div = (tconf >>> 4) & 0x3ffff, clk = [0, 80e6, 17.5e6, 40e6][this.peek(base + 0xd0) & 3];
+    const duty = Math.min(1, (this.peek(base + ch * 0x14 + 8) >>> 4) / (1 << res));
+    return { duty, freq: div && clk ? clk / (div / 256) / (1 << res) : 0 };
+  }
+  private pinChanged(mask: number) { for (let n = 0; n < 22; n++) if (mask & (1 << n)) { const mux = this.gpio.iomux[n], pwm = this.ledcOf(n); this.onPin({ gpio: n, output: !!(this.gpio.enable & (1 << n)), level: pwm ? (pwm.duty > 0 ? 1 : 0) : ((this.gpio.out >> n) & 1) as 0 | 1, pullup: !!(mux & (1 << 8)), pulldown: !!(mux & (1 << 7)), drive: (mux >> 10) & 3, pwm }); } }
   /** 外面的电路把某个引脚拉高 / 拉低（输入） */
   setInput(gpio: number, level: 0 | 1) {
     const old = (this.gpio.in >> gpio) & 1; if (old === level) return;
@@ -287,7 +308,9 @@ export class Esp32C3 {
         if (o === 0x3c) return (this.gpio.in & ~this.gpio.enable) | (this.gpio.out & this.gpio.enable);
         if (o === 0x44) return this.gpio.intStatus; if (o === 0x5c) return this.gpio.intStatus;
         if (o >= 0x74 && o < 0x74 + 22 * 4) return this.gpio.pin[(o - 0x74) >> 2];
+        if (o >= 0x554 && o < 0x554 + 22 * 4) return this.gpio.funcOut[(o - 0x554) >> 2];
         break;
+      case 0x60019: if (o < 0x78 && o % 0x14 === 0x10) return this.peek(a - 8); break;              // LEDC：「当前占空比」只读寄存器跟着设置值走（没有模拟渐变）
       case 0x60009: if (o >= 4 && o < 4 + 22 * 4) return this.gpio.iomux[(o - 4) >> 2]; break;  // IO_MUX
       case 0x60008:
         if (o < 0x800) {                                                                        // RTC_CNTL
@@ -370,8 +393,17 @@ export class Esp32C3 {
         else if (o === 0x20) g.enable = v; else if (o === 0x24) g.enable |= v; else if (o === 0x28) g.enable &= ~v;
         else if (o === 0x44) g.intStatus = v; else if (o === 0x48) g.intStatus |= v; else if (o === 0x4c) { g.intStatus &= ~v; this.raise(SRC.GPIO, g.intStatus !== 0); return; }
         else if (o >= 0x74 && o < 0x74 + 22 * 4) { g.pin[(o - 0x74) >> 2] = v; return; }
+        else if (o >= 0x554 && o < 0x554 + 22 * 4) { const n = (o - 0x554) >> 2; if (g.funcOut[n] !== v) { g.funcOut[n] = v; this.pinChanged(1 << n); } return; }
         else break;
         const changed = (g.out ^ oldOut) | (g.enable ^ oldEn); if (changed) this.pinChanged(changed);
+        return;
+      }
+      case 0x60019: {
+        let val = v;
+        if (o < 0x78 && o % 0x14 === 0) val &= ~(1 << 4); else if (o < 0x78 && o % 0x14 === 0x0c) val &= ~(1 << 31); else if (o >= 0xa0 && o < 0xc0 && o % 8 === 0) val &= ~(1 << 25);
+        this.reg.set(a, val);
+        let mask = 0; for (let n = 0; n < 22; n++) { const sig = this.gpio.funcOut[n] & 0xff; if (sig >= 45 && sig <= 50) mask |= 1 << n; }
+        if (mask) this.pinChanged(mask);
         return;
       }
       case 0x60009: if (o >= 4 && o < 4 + 22 * 4) { const n = (o - 4) >> 2; if (this.gpio.iomux[n] !== v) { this.gpio.iomux[n] = v; this.pinChanged(1 << n); } return; } break;
@@ -434,6 +466,11 @@ export class Esp32C3 {
       if (cpu.waiting) {                                                                       // 睡着了：直接快进到下一次定时器到点
         const skip = Math.min(this.cyclesToNextAlarm(), end - cpu.cycles);
         cpu.cycles += Number.isFinite(skip) && skip > 0 ? skip : end - cpu.cycles;
+      } else if (this.delayLoop && cpu.pc >= this.delayLoop && cpu.pc <= this.delayLoop + 6) {
+        // 在 ets_delay_us 的循环里：「读周期计数 → 减去起点 a4 → 还没到 a0 就再来」。循环体不碰别的状态，
+        // 所以直接把周期计数拨到目标值，或者下一次定时器中断、这次 run 的终点，哪个先到算哪个；和一圈一圈跑的结果一样。
+        const waited = ((cpu.cycles | 0) - cpu.x[14]) >>> 0, want = cpu.x[10] >>> 0;
+        if (waited < want) { const skip = Math.min(want - waited, this.cyclesToNextAlarm(), end - cpu.cycles); if (skip > 8) { cpu.cycles += Math.floor(skip) - 4; this.skipped += Math.floor(skip) - 4; } }
       }
       this.pollTimers();
     }

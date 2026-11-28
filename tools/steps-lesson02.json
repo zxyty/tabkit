@@ -1,0 +1,7 @@
+[
+  { "name": "1-start", "wait": 3000 },
+  { "name": "1b-esp", "js": "document.querySelector('[data-v=esp]').click();", "wait": 1500 },
+  { "name": "2-floating", "js": "document.querySelector('[data-v=desk]').click(); await tk.start(); tk.setCursor(0.6); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "3-code", "js": "tk.hint(3); tk.setRight('code');", "wait": 800 },
+  { "name": "4-fixed", "js": "[...document.querySelectorAll('.hint button.primary')].at(-1).click(); await tk.start(); tk.setCursor(1.6); tk.setRight('why'); return { code: tk.code.includes('PULL_UP'), pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 }
+]

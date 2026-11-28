@@ -16,12 +16,16 @@ export type Resistor = Base & { kind: 'resistor'; a: string; b: string; ohms: nu
 export type VSource = Base & { kind: 'vsource'; a: string; b: string; volts: number; rs?: number };
 export type Diode = Base & { kind: 'diode'; a: string; k: string; vf: number; ifRef?: number; n?: number; rs?: number };
 /** 单片机引脚：输出时是带内阻的电压源，输入 / 高阻时只有极小的漏电 */
-export type Pin = Base & { kind: 'pin'; node: string; gnd?: string; mode: 'out' | 'in'; level: 0 | 1; vhigh: number; rout: number };
+export type Pin = Base & { kind: 'pin'; node: string; gnd?: string; mode: 'out' | 'in'; level: 0 | 1; vhigh: number; rout: number; pull?: 'up' | 'down' | null; pullOhms?: number;
+  /** PWM 输出的占空比 0–1（没有就是普通的高 / 低电平） */
+  duty?: number };
 export type Comp = Resistor | VSource | Diode | Pin;
 
 export type State = 'ok' | 'open' | 'short' | 'dim' | 'stuck';
 export type DamageEvent = { t: number; id: string; becomes: State; rule: DamageRule; value: number; limit: number; text: string };
-export type Solution = { v: Record<string, number>; i: Record<string, number>; converged: boolean; iterations: number };
+export type Solution = { v: Record<string, number>; i: Record<string, number>; converged: boolean; iterations: number;
+  /** 有 PWM 时：v 和 i 是一个周期里的平均值，ipeak 是周期里的最大电流（没有 PWM 时不给） */
+  ipeak?: Record<string, number> };
 
 const VT = 0.025852, GMIN = 1e-12, R_SHORT = 0.05, R_LEAK = 1e9;
 
@@ -63,8 +67,25 @@ export class Circuit {
 
   private isat(d: Diode) { const n = d.n ?? 2; return (d.ifRef ?? 0.02) / Math.exp(d.vf / (n * VT)); }
 
+  /** 求解。有引脚在输出 PWM 时，按占空比把一个周期切成几段（LEDC 的各通道都在周期开头变高，占空比小的先变低），
+   *  每段各解一次直流工作点，再按时间加权平均。电路里没有电容电感，所以这样算出来的平均电流是准确的。 */
   solve(): Solution {
     if (this.last) return this.last;
+    const pwm = this.comps.filter((c): c is Pin => c.kind === 'pin' && c.mode === 'out' && c.duty != null);
+    if (!pwm.length) return (this.last = this.solveDC());
+    const saved = pwm.map((p) => p.level), cuts = [...new Set([0, 1, ...pwm.map((p) => Math.max(0, Math.min(1, p.duty!)))])].sort((a, b) => a - b);
+    const v: Record<string, number> = {}, i: Record<string, number> = {}, ipeak: Record<string, number> = {}; let converged = true, iterations = 0;
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const w = cuts[k + 1] - cuts[k]; if (w <= 0) continue;
+      for (const p of pwm) p.level = p.duty! > cuts[k] ? 1 : 0;
+      const s = this.solveDC(); converged &&= s.converged; iterations += s.iterations;
+      for (const [n, x] of Object.entries(s.v)) v[n] = (v[n] ?? 0) + x * w;
+      for (const [n, x] of Object.entries(s.i)) { i[n] = (i[n] ?? 0) + x * w; if (Math.abs(x) > Math.abs(ipeak[n] ?? 0)) ipeak[n] = x; }
+    }
+    pwm.forEach((p, k) => { p.level = saved[k]; });
+    return (this.last = { v, i, converged, iterations, ipeak });
+  }
+  private solveDC(): Solution {
     // 节点编号；二极管有串联电阻时加一个内部节点
     const idx = new Map<string, number>();
     const node = (name: string) => { if (name === '0') return -1; if (!idx.has(name)) idx.set(name, idx.size); return idx.get(name)!; };
@@ -89,6 +110,7 @@ export class Circuit {
         else if (c.kind === 'pin') {
           const a = node(c.node), b = node(c.gnd ?? '0');
           if (c.mode === 'out' && st !== 'open') { const g = 1 / c.rout; stamp(A, a, b, g); inject(z, a, b, (st === 'stuck' ? 0 : c.level ? c.vhigh : 0) * g); }
+          else if (c.pull && st !== 'stuck') { const g = 1 / (c.pullOhms ?? 45000); stamp(A, a, b, g); if (c.pull === 'up') inject(z, a, b, c.vhigh * g); }   // 输入 + 内部上拉 / 下拉
           else stamp(A, a, b, 1 / R_LEAK);
         } else {
           const a = node(c.a), j = node(`${c.id}#j`), k = node(c.k);
@@ -126,18 +148,38 @@ export class Circuit {
       const st = this.state[c.id];
       if (c.kind === 'resistor') i[c.id] = (V(c.a) - V(c.b)) / (st === 'open' ? R_LEAK : st === 'short' ? R_SHORT : Math.max(c.ohms, 1e-3));
       else if (c.kind === 'vsource') i[c.id] = (c.volts - (V(c.a) - V(c.b))) / Math.max(c.rs ?? 0.01, 1e-3);                 // 从 a 端流出
-      else if (c.kind === 'pin') i[c.id] = c.mode === 'out' && st !== 'open' ? ((st === 'stuck' ? 0 : c.level ? c.vhigh : 0) - (V(c.node) - V(c.gnd ?? '0'))) / c.rout : -(V(c.node) - V(c.gnd ?? '0')) / R_LEAK;   // 从引脚流出为正
+      else if (c.kind === 'pin') i[c.id] = c.mode === 'out' && st !== 'open' ? ((st === 'stuck' ? 0 : c.level ? c.vhigh : 0) - (V(c.node) - V(c.gnd ?? '0'))) / c.rout : c.pull && st !== 'stuck' ? ((c.pull === 'up' ? c.vhigh : 0) - (V(c.node) - V(c.gnd ?? '0'))) / (c.pullOhms ?? 45000) : -(V(c.node) - V(c.gnd ?? '0')) / R_LEAK;   // 从引脚流出为正
       else i[c.id] = (V(c.a) - V(`${c.id}#j`)) / Math.max(c.rs ?? 0, 1e-3);                                                    // 正向为正
     }
-    return (this.last = { v, i, converged, iterations });
+    return { v, i, converged, iterations };
+  }
+
+  /** 悬空的节点：既没有通到地、也没有通到任何电源或输出脚的节点。接在上面的输入脚读到的是噪声。
+   *  这里把「通」定义成：电阻（没烧断、阻值小于 100MΩ）、电压源、二极管、处于输出状态的引脚、带上下拉的输入脚。 */
+  floatingNodes(): Set<string> {
+    const adj = new Map<string, string[]>(), link = (a: string, b: string) => { (adj.get(a) ?? adj.set(a, []).get(a)!).push(b); (adj.get(b) ?? adj.set(b, []).get(b)!).push(a); };
+    const all = new Set<string>();
+    for (const c of this.comps) {
+      const st = this.state[c.id];
+      if (c.kind === 'resistor') { all.add(c.a); all.add(c.b); if (st !== 'open' && c.ohms < 1e8) link(c.a, c.b); }
+      else if (c.kind === 'vsource') { all.add(c.a); all.add(c.b); link(c.a, c.b); }
+      else if (c.kind === 'diode') { all.add(c.a); all.add(c.k); if (st !== 'open') link(c.a, c.k); }
+      else { all.add(c.node); if ((c.mode === 'out' && st !== 'open') || (c.mode === 'in' && c.pull)) link(c.node, c.gnd ?? '0'); }
+    }
+    const seen = new Set<string>(['0']), queue = ['0'];
+    while (queue.length) for (const n of adj.get(queue.pop()!) ?? []) if (!seen.has(n)) { seen.add(n); queue.push(n); }
+    return new Set([...all].filter((n) => !seen.has(n)));
   }
 
   /** 这条规则现在的被测量和限值：返回 [当前值, 限值]，不适用返回 null */
   private measure(c: Comp, r: DamageRule, s: Solution): [number, number] | null {
     const rating = c.ratings?.[r.over]; if (!rating) return null;
     const limit = rating.value * (r.times ?? 1);
+    if (r.over === 'if_peak' && c.kind === 'diode') return [s.ipeak?.[c.id] ?? s.i[c.id], limit];      // 瞬间峰值看 PWM 周期里的最大值，发热看平均值
     if (r.over.startsWith('if_') && c.kind === 'diode') return [s.i[c.id], limit];
     if (r.over.startsWith('vr_') && c.kind === 'diode') return [s.v[c.k] - s.v[c.a], limit];
+    if (r.over.startsWith('v_') && c.kind === 'pin') return [s.v[c.node] - (s.v[c.gnd ?? '0'] ?? 0), limit];      // 引脚上的电压（比如 5V 信号进了 3.3V 的脚）
+    if (r.over === 'i_total') return null;
     if (r.over.startsWith('i_')) return [Math.abs(s.i[c.id]), limit];
     if (r.over.startsWith('p_') && c.kind === 'resistor') return [s.i[c.id] ** 2 * c.ohms, limit];
     return null;

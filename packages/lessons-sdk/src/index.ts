@@ -1,6 +1,7 @@
 // 任务：跑情景、检查承诺、整理证据链、应用改动。
 // 承诺 = 这个电路 / 系统该做到的事；情景 = 拿什么去考验它；证据链 = 没做到时从源头到后果的每一环。
-import { Sim, type SimEvent } from '../../sim-core/src/index.ts';
+import { Sim, type SimEvent, type Firmware } from '../../sim-core/src/index.ts';
+export type { Firmware };
 import { fmt } from '../../circuit/src/index.ts';
 import type { Diagram, PartDef } from '../../board/src/index.ts';
 
@@ -8,7 +9,7 @@ const text = (x: any) => (x && typeof x === 'object' ? x['zh-CN'] ?? Object.valu
 export type Check = { promise: string; pass: boolean; detail: string; [k: string]: any };
 export type Step = { t: number; lane: string; kind: 'trigger' | 'path' | 'reading' | 'broken' | 'end' | 'note'; text: string; data?: string; file?: string; line?: number; broken?: boolean; end?: boolean; part?: string };
 export type Chain = { promise: string; steps: Step[] };
-export type Run = { pass: boolean; checks: Check[]; events: SimEvent[]; chains: Chain[]; seconds: number; lights: Record<string, Array<[number, number]>>; state: Record<string, string>; preflight: ReturnType<Sim['circuit']['preflight']> };
+export type Run = { pass: boolean; checks: Check[]; events: SimEvent[]; chains: Chain[]; seconds: number; lights: Record<string, Array<[number, number]>>; state: Record<string, string>; preflight: ReturnType<Sim['circuit']['preflight']>; serial: Array<{ t: number; text: string; error: boolean }>; bootSeconds: number };
 
 export type Op =
   | { op: 'move_wire'; wire: string; end: 'from' | 'to'; to: string }
@@ -32,19 +33,38 @@ export function applyOps(diagram: Diagram, ops: Op[]): Diagram {
   return d;
 }
 
-export function runScenario({ lesson, scenario, diagram, defs, firmware }: { lesson: any; scenario: any; diagram: Diagram; defs: Record<string, PartDef>; firmware?: { hex: string; source?: string; file?: string } }): Run {
+export function runScenario({ lesson, scenario, diagram, defs, firmware }: { lesson: any; scenario: any; diagram: Diagram; defs: Record<string, PartDef>; firmware?: Firmware }): Run {
   const sim = new Sim({ diagram, defs, firmware });
   const preflight = sim.circuit.preflight();
   const lit = diagram.parts.filter((p) => defs[p.type]?.model?.light).map((p) => p.id);
   const lights: Run['lights'] = Object.fromEntries(lit.map((id) => [id, []])), last: Record<string, number> = {};
+  // 情景里安排的动作：{ at, press, for } = 第 at 秒按下某个按键，按住 for 秒
+  const todo: Array<{ t: number; id: string; pressed: boolean }> = [];
+  for (const s of scenario.steps ?? []) if (s.press) { todo.push({ t: s.at, id: s.press, pressed: true }, { t: s.at + (s.for ?? 0.2), id: s.press, pressed: false }); }
+  todo.sort((a, b) => a.t - b.t);
   const steps = Math.round(scenario.run / sim.dt);
   for (let k = 0; k < steps; k++) {
+    while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; sim.press(a.id, a.pressed); }
     sim.step();
     for (const id of lit) { const b = +sim.light(id).toFixed(2); if (b !== last[id]) { last[id] = b; lights[id].push([+sim.t.toFixed(4), b]); } }
   }
   const state = { ...sim.circuit.state };
-  const nameOf = (id: string) => { const o = sim.net.owner[id]; const p = diagram.parts.find((x) => x.id === (o?.part ?? id)); return o?.pin ? `${text(defs[p!.type].name)} 的 ${o.pin} 引脚` : p ? `${text(defs[p.type].name)}（${p.id}）` : id; };
+  const pinLabel = (p: string) => p.replace(/^IO(\d+)$/, 'GPIO$1');
+  const nameOf = (id: string) => { const o = sim.net.owner[id]; const p = diagram.parts.find((x) => x.id === (o?.part ?? id)); return o?.pin ? `${text(defs[p!.type].name)} 的 ${pinLabel(o.pin)} 引脚` : p ? `${text(defs[p.type].name)}（${p.id}）` : id; };
+  /** 一颗灯「亮 ↔ 灭」变化的时刻 */
+  const flips = (id: string) => (lights[id] ?? []).filter(([, b], i, a) => (b > 0.05) !== ((i ? a[i - 1][1] : 0) > 0.05)).map(([t]) => t);
+  const pressTimes = (id: string) => sim.events.filter((e) => e.kind === 'press' && e.id === id && e.pressed).map((e) => e.t);
+  const crashed = sim.events.find((e) => e.kind === 'serial' && e.error);
   const checks: Check[] = scenario.expect.map((x: any): Check => {
+    if (x.light && x.each_press) {                                       // 每按一下，灯在 within 秒内恰好变一次
+      const f = flips(x.light), bad = pressTimes(x.each_press).filter((tp) => f.filter((t) => t >= tp && t <= tp + x.within).length !== 1);
+      const n = pressTimes(x.each_press).length;
+      return { ...x, pass: n > 0 && bad.length === 0, bad, detail: bad.length ? `按了 ${n} 次，其中 ${bad.length} 次灯没有恰好变一次（第 ${bad.map((t) => t.toFixed(1)).join('、')} 秒）` : `按了 ${n} 次，灯每次都变了一次` };
+    }
+    if (x.light && x.quiet_except) {                                     // 没按的时候灯不许变
+      const tp = pressTimes(x.quiet_except), stray = flips(x.light).filter((t) => !tp.some((p) => t >= p && t <= p + x.within));
+      return { ...x, pass: stray.length === 0, stray, detail: stray.length ? `没按的时候灯自己变了 ${stray.length} 次（第一次在第 ${stray[0].toFixed(2)} 秒）` : '没按的时候灯没有变过' };
+    }
     if (x.light) {
       const ons = lights[x.light]?.filter(([, b], i, a) => b > 0.05 && (i === 0 || a[i - 1][1] <= 0.05)).length ?? 0;
       return { ...x, pass: ons >= x.toggles[0] && ons <= x.toggles[1], count: ons, detail: `亮了 ${ons} 次（要求 ${x.toggles[0]}–${x.toggles[1]} 次）` };
@@ -64,8 +84,10 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
       const src = sim.circuit.comps.filter((x) => x.kind === 'pin').sort((a, b) => Math.abs(reading.i[b.id] ?? 0) - Math.abs(reading.i[a.id] ?? 0))[0];
       const went = [...sim.events].reverse().find((e) => e.kind === 'pin' && e.id === src?.id && e.t <= d.t && e.level === 1);
       if (src && went) {
-        const pin = sim.net.owner[src.id].pin!, num = pin.replace(/^D/, '');
-        const lines = firmware?.source?.split('\n') ?? [], line = lines.findIndex((l) => new RegExp(`digitalWrite\\(\\s*(${num}|LED_BUILTIN)\\s*,\\s*HIGH`).test(l)) + 1;
+        const pin = pinLabel(sim.net.owner[src.id].pin!), num = pin.replace(/^(D|GPIO)/, '');
+        const lines = firmware?.source?.split('\n') ?? [];
+        let line = lines.findIndex((l) => new RegExp(`digitalWrite\\(\\s*(${num}|LED_BUILTIN)\\s*,\\s*HIGH`).test(l)) + 1;
+        if (!line) line = lines.findIndex((l) => /\.value\(\s*1\s*\)|\.on\(\)|value\s*=\s*1/.test(l.replace(/#.*$/, ''))) + 1;      // MicroPython 的写法
         stepsOut.push({ t: went.t, lane: 'code', kind: 'trigger', text: `程序让 ${pin} 输出高电平`, data: `${pin} = ${fmt((src as any).vhigh, 'V')}`, file: line ? firmware?.file : undefined, line: line || undefined, part: src.id });
         // 路径：从这个脚出来，电流经过了谁
         const onPath = sim.circuit.comps.filter((x) => x.id !== src.id && x.kind !== 'pin' && Math.abs(reading.i[x.id] ?? 0) > 1e-3);
@@ -77,9 +99,24 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
         if (over) stepsOut.push({ t: went.t, lane: 'board', kind: 'note', text: `${pin} 自己也超了：输出 ${fmt(over.value, 'A')}，单脚上限 ${fmt(over.rated, 'A')}。时间长了引脚也会坏`, part: src.id });
       }
       stepsOut.push({ t: d.t, lane: 'circuit', kind: 'broken', text: d.text, data: `通电 ${((d.t - (went?.t ?? 0)) * 1000).toFixed(0)} 毫秒后`, part: d.id });
+    } else if (c.stray?.length || c.each_press) {
+      // 没有元件损坏，是行为不对。最常见的原因：输入脚悬空，读到的是噪声
+      const src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const k = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return k < 0 ? undefined : k + 1; };
+      const ts = c.stray?.[0] ?? c.bad?.[0] ?? 0;
+      const fl = sim.events.find((e): e is Extract<SimEvent, { kind: 'floating' }> => e.kind === 'floating' && e.floating);
+      if (fl) {
+        const o = sim.net.owner[fl.id], gpio = o?.gpio, pin = pinLabel(o?.pin ?? fl.id), cfg = lineOf(new RegExp(`Pin\\(\\s*${gpio}\\s*,\\s*Pin\\.IN\\s*\\)`));
+        const comp = sim.circuit.comp(fl.id) as any, onNode = (sim.net.nets[comp.node] ?? []).filter((t) => t !== fl.id && !t.startsWith('bb:') && !t.includes(':g')).map((t) => nameOf(t.split(':')[0]));
+        stepsOut.push({ t: fl.t, lane: 'code', kind: 'trigger', text: `程序把 ${pin} 设成输入，没有开上拉也没有开下拉`, file: cfg ? firmware?.file : undefined, line: cfg, part: fl.id });
+        stepsOut.push({ t: fl.t, lane: 'circuit', kind: 'path', broken: true, text: `按键松开的时候，${pin} 这个节点既没接到电源也没接到地：它是悬空的`, data: onNode.length ? `这个节点上只有：${[...new Set(onNode)].join('、')}` : undefined, part: fl.id });
+        const noise = [...sim.events].reverse().find((e): e is Extract<SimEvent, { kind: 'input' }> => e.kind === 'input' && e.id === fl.id && e.floating && e.t <= ts + 1e-6 && e.level === 0) ?? sim.events.find((e): e is Extract<SimEvent, { kind: 'input' }> => e.kind === 'input' && e.id === fl.id && e.floating);
+        if (noise) stepsOut.push({ t: noise.t, lane: 'board', kind: 'reading', text: `悬空的输入读到的是周围的干扰，一会儿是 1 一会儿是 0。这一刻读成了 ${noise.level}`, data: `没有人按按键`, part: fl.id });
+        if (c.stray?.length) { const flip = lineOf(/\.value\(\s*not\b|\.toggle\(|\.value\(\s*1\s*-/); stepsOut.push({ t: ts, lane: 'code', kind: 'broken', text: '程序以为按键被按下了，把灯翻了一次', file: flip ? firmware?.file : undefined, line: flip }); }
+      }
+      if (crashed) stepsOut.push({ t: crashed.t, lane: 'code', kind: 'broken', text: '程序出错停下了', data: sim.events.filter((e) => e.kind === 'serial' && e.error).map((e: any) => e.text).slice(-2).join(' / ') });
     }
     stepsOut.push({ t: scenario.run, lane: 'result', kind: 'end', end: true, text: `${text(lesson.promises.find((p: any) => p.id === c.promise)?.text) ?? c.promise}：没做到`, data: c.detail });
     chains.push({ promise: c.promise, steps: stepsOut });
   }
-  return { pass: checks.every((c) => c.pass), checks, events: sim.events, chains, seconds: scenario.run, lights, state, preflight };
+  return { pass: checks.every((c) => c.pass), checks, events: sim.events, chains, seconds: scenario.run, lights, state, preflight, serial: sim.events.filter((e) => e.kind === 'serial').map((e: any) => ({ t: e.t, text: e.text, error: !!e.error })), bootSeconds: sim.bootSeconds };
 }

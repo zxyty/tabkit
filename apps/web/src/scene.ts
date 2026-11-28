@@ -5,8 +5,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Diagram, PartDef } from '../../../packages/board/src/index.ts';
 import { buildUno, UNO_PINS, UNO_SIZE } from './models/uno.ts';
+import { buildC3DevKitM1, C3_PINS, C3_SIZE } from './models/esp32c3-devkitm1.ts';
 
-export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1> };
+export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean> };
 type Opts = { defs: Record<string, PartDef>; onPick: (hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) => void };
 
 const P = 2.54;
@@ -90,8 +91,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     im.userData.holes = holes; scene.add(im); holeMeshes.push(im);
   }
   // Uno：按官方机械尺寸建的模型（models/uno.ts）
-  const uno = buildUno();
-  uno.group.position.set(UNO.x - UNO_SIZE.w / 2, 0, UNO.z + UNO_SIZE.d / 2); uno.group.userData.part = 'uno'; scene.add(shadow(uno.group));
+  // 开发板在 build 里按接线图放：Uno 摆在面包板左边；ESP32-C3-DevKitM-1 直接插在面包板上
+  let uno: ReturnType<typeof buildUno> | null = null, esp: ReturnType<typeof buildC3DevKitM1> | null = null;
+  const boards = new THREE.Group(); scene.add(boards);
 
   // 元件和导线：每次接线图变了就重建
   const dyn = new THREE.Group(); scene.add(dyn);
@@ -99,15 +101,36 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   const leds: Record<string, { dome: THREE.MeshPhysicalMaterial; light: THREE.PointLight; tint: THREE.Color }> = {};
   const wires: Record<string, { mat: THREE.MeshStandardMaterial; flow: THREE.Points; curve: THREE.Curve<THREE.Vector3>; color: THREE.Color }> = {};
   const smoke: Array<{ mesh: THREE.Mesh; born: number; at: THREE.Vector3 }> = [];
+  const buttons: Record<string, { cap: THREE.Mesh; y: number }> = {};
+  let espAt: THREE.Vector3 | null = null;
   let diagram: Diagram = { parts: [], wires: [] };
   const leg = (from: THREE.Vector3, to: THREE.Vector3, r = 0.28) => { const d = to.clone().sub(from), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), metal); m.position.copy(from).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; };
 
   function build(d: Diagram) {
-    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k];
+    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k];
+    const first = boards.children.length === 0 && !uno && !esp;
+    for (const p of d.parts) {
+      const def = opts.defs[p.type];
+      if (def?.mcu?.core === 'avr' && !uno) { uno = buildUno(); uno.group.position.set(UNO.x - UNO_SIZE.w / 2, 0, UNO.z + UNO_SIZE.d / 2); uno.group.userData.part = p.id; boards.add(shadow(uno.group)); }
+      if (def?.mcu?.core === 'esp32c3' && p.at) {
+        // 板上坐标 (x, y) 转到面包板上：板子的长边顺着面包板的列，USB 口朝左。绕竖轴转 −90° 后，板的 y 变成世界的 x，板的 x 变成世界的 z。
+        const j315 = C3_PINS.find((q) => q.id === 'J3.15')!, hole = terminalPos(p.at['J3.15']);
+        if (hole) { if (esp) boards.remove(esp.group); esp = buildC3DevKitM1(); esp.group.rotation.y = -Math.PI / 2; esp.group.position.set(hole.x - j315.y, TOP, hole.z - j315.x); esp.group.userData.part = p.id; boards.add(shadow(esp.group)); espAt = new THREE.Vector3(hole.x + C3_SIZE.d / 2, TOP + 6, hole.z - C3_SIZE.w / 2 + 1.27); }
+      }
+    }
+    if (first) view('desk');
     for (const p of d.parts) {
       const def = opts.defs[p.type]; if (!def?.model || !p.at) continue;
       const g = new THREE.Group(); g.userData.part = p.id;
-      if (def.model.kind === 'diode') {
+      if (def.model.kind === 'switch') {
+        // 6×6 轻触按键：四只脚跨在中缝两边，黑色方壳，上面是圆按帽（按下去会沉一点）
+        const pts = Object.values(p.at).map((h) => terminalPos(h)!), c = pts.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(6, 3.5, 6), new THREE.MeshStandardMaterial({ color: '#1b1b1e', roughness: 0.55 })); body.position.set(c.x, TOP + 1.75 + 0.4, c.z); body.userData.part = p.id;
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.3, 6.1), metal); plate.position.set(c.x, TOP + 3.9 + 0.15, c.z);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 1.6, 24), new THREE.MeshStandardMaterial({ color: '#2f2f34', roughness: 0.4 })); cap.position.set(c.x, TOP + 4.2 + 0.8, c.z); cap.userData.part = p.id;
+        g.add(body, plate, cap, ...pts.map((q) => leg(q.clone().setY(TOP - 3), new THREE.Vector3(q.x + (q.x < c.x ? 0.3 : -0.3), TOP + 1.2, q.z), 0.3)));
+        buttons[p.id] = { cap, y: TOP + 4.2 + 0.8 };
+      } else if (def.model.kind === 'diode') {
         const a = terminalPos(p.at[def.model.a])!, k = terminalPos(p.at[def.model.k])!, mid = a.clone().add(k).multiplyScalar(0.5);
         const tint = new THREE.Color(def.variants.color[p.attrs?.color ?? def.variants.default.color].tint);
         const dome = new THREE.MeshPhysicalMaterial({ color: tint, transparent: true, opacity: 0.82, roughness: 0.15, transmission: 0.35, thickness: 3, emissive: tint, emissiveIntensity: 0 });
@@ -159,7 +182,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       l.dome.color.copy(dead ? new THREE.Color('#3a2a22') : l.tint).multiplyScalar(dead ? 1 : 0.32 + 0.68 * Math.min(1, b + over));   // 不亮的时候是暗的有色塑料，亮了才鲜艳 l.dome.opacity = dead ? 0.95 : 0.82;
       l.light.intensity = dead ? 0 : b * 900 * (1 + over);
     }
-    uno.led.L.emissiveIntensity = moment.pins['uno:D13'] ? 3.5 : 0; uno.led.ON.emissiveIntensity = powered ? 2.5 : 0;
+    if (uno) { uno.led.L.emissiveIntensity = moment.pins['uno:D13'] ? 3.5 : 0; uno.led.ON.emissiveIntensity = powered ? 2.5 : 0; }
+    if (esp) esp.led.power.emissiveIntensity = powered ? 2.5 : 0;
+    for (const [id, b] of Object.entries(buttons)) b.cap.position.y = b.y - (moment.pressed?.[id] ? 0.7 : 0);
     phase += dt;
     for (const [id, w] of Object.entries(wires)) {
       const a = Math.abs(moment.amps[`wire:${id}`] ?? 0), on = a > 1e-4, pos = w.flow.geometry.getAttribute('position') as THREE.BufferAttribute, n = pos.count;
@@ -187,7 +212,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;       // 拖动是转视角，不算点
     const r = canvas.getBoundingClientRect(); ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, camera);
     if (armed) { const hit = ray.intersectObject(holeIM)[0]; if (hit?.instanceId != null) { opts.onPick({ hole: holes[hit.instanceId] }); return; } }
-    for (const hit of ray.intersectObjects([dyn, ...scene.children.filter((c) => c.userData.part)], true)) {
+    for (const hit of ray.intersectObjects([dyn, boards], true)) {
       let o: THREE.Object3D | null = hit.object; while (o && !o.userData.part && !o.userData.wire) o = o.parent;
       if (o?.userData.wire) { opts.onPick({ wire: o.userData.wire, end: o.userData.end }); return; }
       if (o?.userData.part) { opts.onPick({ part: o.userData.part }); return; }
@@ -205,6 +230,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     uno: [new THREE.Vector3(-70, 70, 78), new THREE.Vector3(-74, 6, 0)],
     board: [new THREE.Vector3(34, 62, 72), new THREE.Vector3(28, 10, 2)],
   };
+  function view(name: string) {
+    if (name === 'esp' && espAt) { camera.position.set(espAt.x - 6, 62, espAt.z + 70); controls.target.copy(espAt); return; }
+    const v = !uno && name === 'desk' ? [new THREE.Vector3(BB.x - 2, 100, 118), new THREE.Vector3(BB.x, 8, 2)] : !uno && name === 'top' ? [new THREE.Vector3(BB.x, 235, 1), new THREE.Vector3(BB.x, 0, 0)] : VIEWS[name];
+    if (v) { camera.position.copy(v[0]); controls.target.copy(v[1]); }
+  }
   return {
     build, setMoment, armHoles,
     /** 板子有没有通电（电源灯亮不亮） */
@@ -212,7 +242,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     /** 端点在页面上的位置（像素），lift 是抬高多少毫米（点插头用）。测试脚本靠它模拟真实点击 */
     screenOf(t: string, lift = 0): [number, number] | null { const p = terminalPos(t); if (!p) return null; camera.updateMatrixWorld(); const v = p.clone().setY(p.y + lift).project(camera), r = canvas.getBoundingClientRect(); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; },
     select(id: string | null) { selected = id; },
-    view(name: string) { const v = VIEWS[name]; if (v) { camera.position.copy(v[0]); controls.target.copy(v[1]); } },
+    view,
     focus(t: string) { const p = terminalPos(t); if (p) { controls.target.lerp(p, 0.8); camera.position.lerp(new THREE.Vector3(p.x + 10, 70, p.z + 80), 0.8); } },
   };
 }

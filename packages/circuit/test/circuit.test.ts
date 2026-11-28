@@ -50,4 +50,11 @@ test('预检：不上电就能说出谁会超额定值', () => {
   assert.equal(good.length, 0);
 });
 
+test('PWM：25% 占空比驱动 LED，平均电流是全亮时的四分之一，峰值不变', () => {
+  const mk = (duty?: number): Comp[] => [{ id: 'P', kind: 'pin', node: 'n1', mode: 'out', level: 1, vhigh: 3.3, rout: 33, duty }, { id: 'R1', kind: 'resistor', a: 'n1', b: 'a', ohms: 220 }, led('D1', 'a', '0')];
+  const full = new Circuit(mk()).solve().i.D1, s = new Circuit(mk(0.25)).solve();
+  between(s.i.D1 / full, 0.249, 0.251, '平均电流 ÷ 全亮电流'); between(s.ipeak!.D1 / full, 0.999, 1.001, '峰值 ÷ 全亮电流');
+  between(new Circuit(mk(0)).solve().i.D1, -1e-9, 1e-9, '0% 时的电流'); between(new Circuit(mk(1)).solve().i.D1 / full, 0.999, 1.001, '100%');
+});
+
 test('读数格式', () => { assert.equal(fmt(0.0123, 'A'), '12.3mA'); assert.equal(fmt(220, 'Ω'), '220Ω'); assert.equal(fmt(4700, 'Ω'), '4.7kΩ'); assert.equal(fmt(2.046, 'V'), '2.05V'); });

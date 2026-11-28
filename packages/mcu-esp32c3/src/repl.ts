@@ -20,7 +20,8 @@ export class Repl {
     const end = this.soc.time + timeout;
     while (!this.buf.includes(text)) {
       if (this.soc.time >= end) return false;
-      if (this.pending.length && this.soc.rxFree('uart0') >= 16) this.soc.send(Uint8Array.from(this.pending.splice(0, 16)));
+      // 115200 波特率大约每毫秒 11 个字节；发得比这快，板子那头的接收缓冲会溢出丢字符
+      if (this.pending.length && this.soc.rxFree('uart0') >= 16) this.soc.send(Uint8Array.from(this.pending.splice(0, 5)));
       this.soc.run(0.0005);
     }
     return true;
@@ -28,6 +29,15 @@ export class Repl {
   private type(s: string) { this.pending.push(...new TextEncoder().encode(s)); }
   /** 等启动完成（出现提示符） */
   boot(timeout = 3): boolean { return this.until('>>> ', timeout); }
+  /** 让板子开始跑一段代码，不等它结束（课程里的程序通常是死循环）。之后它打印的东西从 take() 取。 */
+  start(code: string) {
+    if (!this.raw) { this.buf = ''; this.type('\r\x03\x03\r\x01'); if (!this.until('raw REPL; CTRL-B to exit\r\n>', 3)) throw new Error('进不了原始 REPL：' + JSON.stringify(this.buf.slice(-200))); this.raw = true; }
+    this.buf = ''; this.type(code + '\x04');
+    if (!this.until('OK', 5)) throw new Error('板子没有确认收到代码：' + JSON.stringify(this.buf.slice(-200)));
+    this.buf = this.buf.slice(this.buf.indexOf('OK') + 2);
+  }
+  /** 取走上次以来串口新出来的文字（\x04 是原始 REPL 的分隔符：第一个之后是报错信息） */
+  take(): string { const s = this.buf; this.buf = ''; return s; }
   /** 执行一段代码，返回它打印的内容和报错。timeout 是仿真时间（秒）。 */
   exec(code: string, timeout = 10): { out: string; err: string; ok: boolean } {
     if (!this.raw) { this.buf = ''; this.type('\r\x03\x03\r\x01'); if (!this.until('raw REPL; CTRL-B to exit\r\n>', 3)) throw new Error('进不了原始 REPL：' + JSON.stringify(this.buf.slice(-200))); this.raw = true; }

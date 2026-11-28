@@ -10,17 +10,16 @@ type Region = { base: number; end: number; u8: Uint8Array; dv: DataView; writabl
 export class Memory {
   regions: Region[] = [];
   mmio: Mmio = { read: () => 0, write: () => {} };
-  private last: Region | null = null;
+  /** 按地址高 16 位直接查表（每 64KB 一格，一格里最多一段内存），取指令和读写内存都不用再逐段比较 */
+  table: Array<Region | null> = new Array(65536).fill(null);
   add(name: string, base: number, size: number, writable = true, data?: Uint8Array): Uint8Array {
     const u8 = data && data.length === size ? data : new Uint8Array(size); if (data && data !== u8) u8.set(data.subarray(0, size));
-    this.regions.push({ base: base >>> 0, end: (base >>> 0) + size, u8, dv: new DataView(u8.buffer, u8.byteOffset, size), writable, name });
+    const r: Region = { base: base >>> 0, end: (base >>> 0) + size, u8, dv: new DataView(u8.buffer, u8.byteOffset, size), writable, name };
+    this.regions.push(r);
+    for (let p = r.base >>> 16; p <= (r.end - 1) >>> 16; p++) { if (this.table[p]) throw new Error(`内存段 ${name} 和 ${this.table[p]!.name} 落在同一个 64KB 格子里`); this.table[p] = r; }
     return u8;
   }
-  find(addr: number): Region | null {
-    const l = this.last; if (l && addr >= l.base && addr < l.end) return l;
-    for (const r of this.regions) if (addr >= r.base && addr < r.end) return (this.last = r);
-    return null;
-  }
+  find(addr: number): Region | null { const r = this.table[addr >>> 16]; return r !== null && addr >= r.base && addr < r.end ? r : null; }
   read8(a: number) { a >>>= 0; const r = this.find(a); return r ? r.u8[a - r.base] : this.mmio.read(a, 1) & 0xff; }
   read16(a: number) { a >>>= 0; const r = this.find(a); return r && a + 2 <= r.end ? r.dv.getUint16(a - r.base, true) : r ? this.read8(a) | (this.read8(a + 1) << 8) : this.mmio.read(a, 2) & 0xffff; }
   read32(a: number) { a >>>= 0; const r = this.find(a); return r && a + 4 <= r.end ? r.dv.getInt32(a - r.base, true) : r ? this.read16(a) | (this.read16(a + 2) << 16) : this.mmio.read(a, 4) | 0; }
@@ -97,15 +96,24 @@ export class RV32 {
 
   /** 执行 n 条指令（中途 WFI 且没有中断时提前返回）。返回实际执行的条数。 */
   run(n: number): number {
-    const x = this.x, mem = this.mem; let done = 0;
+    const x = this.x, mem = this.mem, table = mem.table; let done = 0;
+    // 取指令的快速路径：记住当前这段代码所在的内存，只要 pc 还在里面就直接读
+    let cdv: DataView | null = null, cbase = 0, climit = 0;
     while (done < n) {
       // 中断：机器模式下看 mstatus.MIE，用户模式下总是可以进
       const pend = this.mip & this.mie;
-      if (pend !== 0 && (this.priv < 3 || (this.mstatus & MSTATUS_MIE) !== 0)) { this.waiting = false; this.trap(31 - Math.clz32(pend), 0, true); }
-      else if (this.waiting) { if (pend !== 0) this.waiting = false; else break; }
+      if (pend !== 0 || this.waiting) {
+        if (pend !== 0 && (this.priv < 3 || (this.mstatus & MSTATUS_MIE) !== 0)) { this.waiting = false; this.trap(31 - Math.clz32(pend), 0, true); }
+        else if (this.waiting) { if (pend !== 0) this.waiting = false; else break; }
+      }
       const pc = this.pc;
-      let inst = mem.read16(pc), len = 2;
-      if ((inst & 3) === 3) { inst = (inst | (mem.read16(pc + 2) << 16)) | 0; len = 4; }
+      let inst: number, len = 2;
+      if (pc >= cbase && pc < climit) { const o = pc - cbase; inst = cdv!.getUint16(o, true); if ((inst & 3) === 3) { inst = (inst | (cdv!.getUint16(o + 2, true) << 16)) | 0; len = 4; } }
+      else {
+        const r = table[pc >>> 16];
+        if (r !== null && pc >= r.base && pc + 4 <= r.end) { cdv = r.dv; cbase = r.base; climit = r.end - 3; }
+        inst = mem.read16(pc); if ((inst & 3) === 3) { inst = (inst | (mem.read16(pc + 2) << 16)) | 0; len = 4; }
+      }
       let next = (pc + len) >>> 0;
       done++; this.cycles++;
 
