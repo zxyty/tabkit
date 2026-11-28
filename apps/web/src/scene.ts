@@ -7,7 +7,7 @@ import type { Diagram, PartDef } from '../../../packages/board/src/index.ts';
 import { buildUno, UNO_PINS, UNO_SIZE } from './models/uno.ts';
 import { buildC3DevKitM1, C3_PINS, C3_SIZE } from './models/esp32c3-devkitm1.ts';
 
-export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
+export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
 type Opts = { defs: Record<string, PartDef>; onPick: (hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) => void; onHover?: (hole: string | null) => void };
 
 const P = 2.54;
@@ -145,12 +145,13 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   const buttons: Record<string, { cap: THREE.Mesh; y: number }> = {};
   const screens: Record<string, { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: unknown; glow: THREE.MeshBasicMaterial }> = {};
   let espAt: THREE.Vector3 | null = null;
+  const routers: Array<{ rings: THREE.Mesh[]; leds: THREE.MeshStandardMaterial[]; at: THREE.Vector3 }> = [];
   let diagram: Diagram = { parts: [], wires: [] };
   const leg = (from: THREE.Vector3, to: THREE.Vector3, r = 0.28) => { const d = to.clone().sub(from), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), metal); m.position.copy(from).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; };
 
   function build(d: Diagram) {
     if (layoutBoards(d, opts.defs)) buildBoards();
-    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k];
+    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k]; routers.length = 0;
     const first = boards.children.length === 0 && !uno && !esp;
     for (const p of d.parts) {
       const def = opts.defs[p.type];
@@ -163,7 +164,31 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     }
     if (first) view('desk');
     for (const p of d.parts) {
-      const def = opts.defs[p.type]; if (!def?.model || !p.at) continue;
+      const def = opts.defs[p.type];
+      if (def?.model?.kind === 'wifi-ap') {
+        // 路由器：放在面包板右后方的桌面上。白色机身、两根天线、正面一排指示灯；天线顶上的圆环是「电波」，有帧在飞的时候才出现
+        const b0 = [...BBS.values()][0], [bw, bh, bd] = def.mechanical.body, [ar, ah] = def.mechanical.antenna, at = new THREE.Vector3(b0.x + BB.w / 2 + 22 + bw / 2, 0, b0.z - 12);
+        const g = new THREE.Group(); g.userData.part = p.id; g.position.copy(at); g.rotation.y = -0.32;
+        const shell = new THREE.MeshStandardMaterial({ color: '#eceef1', roughness: 0.42 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), shell); body.position.y = bh / 2 + 1.5; body.userData.part = p.id;
+        const lid = new THREE.Mesh(new THREE.BoxGeometry(bw - 6, 0.6, bd - 6), new THREE.MeshStandardMaterial({ color: '#dfe2e7', roughness: 0.3 })); lid.position.y = bh + 1.7;
+        const c = document.createElement('canvas'); c.width = 512; c.height = 96; const x = c.getContext('2d')!; x.fillStyle = '#eceef1'; x.fillRect(0, 0, 512, 96); x.fillStyle = '#5b6470'; x.font = 'bold 40px ui-sans-serif, system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillText('Wi-Fi  ' + String(p.attrs?.ssid ?? def.attrs.ssid.default), 22, 50);
+        const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+        const label = new THREE.Mesh(new THREE.PlaneGeometry(bw * 0.62, bw * 0.62 * 96 / 512), new THREE.MeshBasicMaterial({ map: tex })); label.rotation.x = -Math.PI / 2; label.position.set(-bw * 0.14, bh + 2.02, bd * 0.18);
+        const lights: THREE.MeshStandardMaterial[] = [];
+        for (let k = 0; k < 4; k++) { const m = new THREE.MeshStandardMaterial({ color: '#1b3a2a', emissive: '#35e08a', emissiveIntensity: 0 }), led = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1, 0.4), m); led.position.set(-bw / 2 + 12 + k * 6.5, bh * 0.55 + 1.5, bd / 2 + 0.1); g.add(led); lights.push(m); }
+        const rings: THREE.Mesh[] = [];
+        for (const sx of [-1, 1]) {
+          const joint = new THREE.Mesh(new THREE.CylinderGeometry(ar + 0.8, ar + 0.8, 7, 14), new THREE.MeshStandardMaterial({ color: '#2a2c30', roughness: 0.5 })); joint.rotation.x = Math.PI / 2; joint.position.set(sx * (bw / 2 - 12), bh * 0.6 + 1.5, -bd / 2 - 2.5);
+          const ant = new THREE.Mesh(new THREE.CapsuleGeometry(ar, ah - 2 * ar, 6, 14), new THREE.MeshStandardMaterial({ color: '#2a2c30', roughness: 0.5 })); ant.position.set(sx * (bw / 2 - 12), bh * 0.6 + 1.5 + ah / 2, -bd / 2 - 4); ant.rotation.z = -sx * 0.1;
+          g.add(joint, ant);
+        }
+        for (let k = 0; k < 3; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(10, 0.5, 8, 48), new THREE.MeshBasicMaterial({ color: '#59e3a0', transparent: true, opacity: 0, depthWrite: false })); ring.rotation.x = Math.PI / 2; ring.position.set(0, bh + ah * 0.92, -bd / 2 - 4); g.add(ring); rings.push(ring); }
+        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const foot = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 1.5, 12), new THREE.MeshStandardMaterial({ color: '#33363b', roughness: 0.8 })); foot.position.set(dx * (bw / 2 - 8), 0.75, dz * (bd / 2 - 8)); g.add(foot); }
+        g.add(body, lid, label); dyn.add(shadow(g)); routers.push({ rings, leds: lights, at });
+        continue;
+      }
+      if (!def?.model || !p.at) continue;
       const g = new THREE.Group(); g.userData.part = p.id;
       if (def.model.kind === 'battery') {
         // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
@@ -216,34 +241,51 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
         for (const q of pts) { const joint = new THREE.Mesh(new THREE.ConeGeometry(0.8, 0.9, 12), metal); joint.position.set(q.x, yb + pt + 0.45, q.z); g.add(joint); }
         screens[p.id] = { canvas, tex, shown: null, glow };
       } else if (def.model.kind === 'switch') {
-        // 6×6 轻触按键：四只脚跨在中缝两边，黑色方壳，上面是圆按帽（按下去会沉一点）
+        // 6 × 6mm 轻触按键：黑色塑料座 3.5mm 高，上面扣一片金属盖板（四角各一个铆点），中间是 Ø3.5 的圆按帽，总高 5mm。
+        // 四只脚从两侧出来往下弯，跨在面包板中缝两边（脚距 6.5 × 4.5mm，插进 7.62 的中缝要稍微掰开一点，实物也是这样）。
         const pts = Object.values(p.at).map((h) => terminalPos(h)!), c = pts.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / pts.length);
-        const body = new THREE.Mesh(new THREE.BoxGeometry(6, 3.5, 6), new THREE.MeshStandardMaterial({ color: '#1b1b1e', roughness: 0.55 })); body.position.set(c.x, TOP + 1.75 + 0.4, c.z); body.userData.part = p.id;
-        const plate = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.3, 6.1), metal); plate.position.set(c.x, TOP + 3.9 + 0.15, c.z);
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 1.6, 24), new THREE.MeshStandardMaterial({ color: '#2f2f34', roughness: 0.4 })); cap.position.set(c.x, TOP + 4.2 + 0.8, c.z); cap.userData.part = p.id;
-        g.add(body, plate, cap, ...pts.map((q) => leg(q.clone().setY(TOP - 3), new THREE.Vector3(q.x + (q.x < c.x ? 0.3 : -0.3), TOP + 1.2, q.z), 0.3)));
-        buttons[p.id] = { cap, y: TOP + 4.2 + 0.8 };
+        const y0 = TOP + 0.3, plastic = new THREE.MeshStandardMaterial({ color: '#17171a', roughness: 0.5 });
+        const body = new THREE.Mesh(new THREE.BoxGeometry(6, 3.3, 6), plastic); body.position.set(c.x, y0 + 1.65, c.z); body.userData.part = p.id;
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(6.05, 0.25, 6.05), metal); plate.position.set(c.x, y0 + 3.42, c.z); plate.userData.part = p.id;
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(2.25, 2.25, 0.28, 24), plastic); ring.position.set(c.x, y0 + 3.5, c.z);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 1.5, 28), new THREE.MeshStandardMaterial({ color: '#232327', roughness: 0.35 })); cap.position.set(c.x, y0 + 4.25, c.z); cap.userData.part = p.id;
+        g.add(body, plate, ring, cap);
+        for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const stud = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.36, 12), plastic); stud.position.set(c.x + dx * 2.35, y0 + 3.5, c.z + dz * 2.35); g.add(stud); }
+        // 脚：从座子侧面出来（宽 0.7 的扁脚），向外一点再折下去插进孔里
+        for (const q of pts) { const sz = Math.sign(q.z - c.z) || 1, out = new THREE.Vector3(q.x, y0 + 1.1, c.z + sz * 3), knee = new THREE.Vector3(q.x, y0 + 1.0, q.z); g.add(leg(out, knee, 0.33), leg(knee, q.clone().setY(TOP - 3), 0.33)); }
+        buttons[p.id] = { cap, y: y0 + 4.25 };
       } else if (def.model.kind === 'diode') {
+        // 5mm 直插 LED：透镜 Ø5.0、底部一圈 Ø5.8 × 1.0 的凸缘（负极一侧削平）、总高约 8.6mm，引脚 0.5mm 见方、间距 2.54。
+        // 里面看得见两片金属：大的那片（托着芯片的碗）连负极，小的那片连正极。插到面包板上灯体离板面约 3mm。
         const a = terminalPos(p.at[def.model.a])!, k = terminalPos(p.at[def.model.k])!, mid = a.clone().add(k).multiplyScalar(0.5);
         const tint = new THREE.Color(def.variants.color[p.attrs?.color ?? def.variants.default.color].tint);
-        const dome = new THREE.MeshPhysicalMaterial({ color: tint, transparent: true, opacity: 0.82, roughness: 0.15, transmission: 0.35, thickness: 3, emissive: tint, emissiveIntensity: 0 });
-        const base = 7;                                                         // 灯体离板面的高度
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 5.2, 28), dome); body.position.set(mid.x, TOP + base + 3.6, mid.z);
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(2.5, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), dome); cap.position.set(mid.x, TOP + base + 6.2, mid.z);
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 1, 28), dome); rim.position.set(mid.x, TOP + base + 0.5, mid.z);
-        g.add(body, cap, rim, leg(a.clone().setY(TOP - 3), new THREE.Vector3(a.x, TOP + base + 1.5, a.z)), leg(k.clone().setY(TOP - 3), new THREE.Vector3(k.x, TOP + base + 1.5, k.z)));
+        const dome = new THREE.MeshPhysicalMaterial({ color: tint, transparent: true, opacity: 0.78, roughness: 0.12, transmission: 0.45, thickness: 3, emissive: tint, emissiveIntensity: 0 });
+        const base = 3, dirK = k.clone().sub(a).setY(0); const ang = Math.atan2(-dirK.z, dirK.x);          // 负极在哪一边（削平的那边）
+        const lamp = new THREE.Group(); lamp.position.set(mid.x, TOP + base, mid.z); lamp.rotation.y = ang;
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 5.1, 32), dome); body.position.y = 1 + 2.55;
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(2.5, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), dome); cap.position.y = 1 + 5.1;
+        const flat = 0.62, rim = new THREE.Mesh(new THREE.CylinderGeometry(2.9, 2.9, 1, 32, 1, false, Math.PI / 2 + flat, Math.PI * 2 - 2 * flat), dome); rim.position.y = 0.5;
+        const inner = new THREE.MeshStandardMaterial({ color: '#b9bcc4', metalness: 0.85, roughness: 0.3 });
+        const anvil = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.6, 0.45), inner); anvil.position.set(0.55, 2.9, 0);                    // 负极：大的那片
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.6, 0.6, 16), inner); cup.position.set(0.35, 4.4, 0);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.9, 0.45), inner); post.position.set(-1.05, 3.05, 0);                    // 正极：小的那片
+        lamp.add(body, cap, rim, anvil, cup, post); g.add(lamp);
+        g.add(leg(a.clone().setY(TOP - 3), new THREE.Vector3(a.x, TOP + base + 1.6, a.z), 0.27), leg(k.clone().setY(TOP - 3), new THREE.Vector3(k.x, TOP + base + 1.6, k.z), 0.27));
         const light = new THREE.PointLight(tint, 0, 90, 1.6); light.position.set(mid.x, TOP + base + 5, mid.z); g.add(light);
         leds[p.id] = { dome, light, tint };
         body.userData.part = cap.userData.part = rim.userData.part = p.id;
       } else if (def.model.kind === 'resistor') {
-        const a = terminalPos(p.at[def.model.a])!, b = terminalPos(p.at[def.model.b])!, mid = a.clone().add(b).multiplyScalar(0.5), dir = b.clone().sub(a).normalize(), h = TOP + 2.2;
-        const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.15, 4.4, 6, 16), new THREE.MeshStandardMaterial({ color: '#d9c39a', roughness: 0.6 }));
+        // 1/4W 色环电阻：瓷体 Ø2.3 × 6.3mm，两头略鼓（压上去的金属帽），引线 Ø0.55，弯成门形跨 4 个孔（10.16mm）。
+        const a = terminalPos(p.at[def.model.a])!, b = terminalPos(p.at[def.model.b])!, mid = a.clone().add(b).multiplyScalar(0.5), dir = b.clone().sub(a).normalize(), h = TOP + 1.9;
+        const prof = [[0, -3.15], [0.75, -3.15], [1.15, -2.95], [1.2, -2.3], [1.05, -1.9], [1.0, -1.5], [1.0, 1.5], [1.05, 1.9], [1.2, 2.3], [1.15, 2.95], [0.75, 3.15], [0, 3.15]].map(([r, y]) => new THREE.Vector2(r, y));
+        const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), new THREE.MeshStandardMaterial({ color: '#d8c08f', roughness: 0.55 }));
         body.position.set(mid.x, h, mid.z); body.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); body.userData.part = p.id; g.add(body);
-        // 四环：两位有效数字 + 倍率 + 金（5%）
+        // 四环：两位有效数字 + 倍率，隔开一点是金色的误差环（5%）
         const ohms = +(p.attrs?.ohms ?? 220), exp = Math.floor(Math.log10(ohms)) - 1, digits = Math.round(ohms / 10 ** exp);
         const COL = ['#111', '#7a4a21', '#d11', '#f08a1c', '#f2d21b', '#2a9d3a', '#2456d6', '#8a3fc2', '#888', '#fff'];
-        [COL[Math.floor(digits / 10)], COL[digits % 10], COL[Math.max(0, exp)], '#c9a227'].forEach((col, i) => { const band = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.55, 16), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5 })); band.position.copy(mid).setY(h).addScaledVector(dir, [-1.9, -0.9, 0.1, 1.7][i]); band.quaternion.copy(body.quaternion); g.add(band); });
-        g.add(leg(a.clone().setY(TOP - 3), a.clone().setY(h)), leg(b.clone().setY(TOP - 3), b.clone().setY(h)), leg(a.clone().setY(h), mid.clone().setY(h).addScaledVector(dir, -3)), leg(b.clone().setY(h), mid.clone().setY(h).addScaledVector(dir, 3)));
+        [[COL[Math.floor(digits / 10)], -2.3, 1.23], [COL[digits % 10], -1.2, 1.03], [COL[Math.max(0, exp)], -0.3, 1.03], ['#c9a227', 2.3, 1.23]].forEach(([col, off, r]: any) => { const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.6, 20), new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, metalness: col === '#c9a227' ? 0.6 : 0 })); band.position.copy(mid).setY(h).addScaledVector(dir, off); band.quaternion.copy(body.quaternion); g.add(band); });
+        const ea = a.clone().setY(h), eb = b.clone().setY(h);
+        g.add(leg(a.clone().setY(TOP - 3), a.clone().setY(h - 0.5), 0.275), leg(b.clone().setY(TOP - 3), b.clone().setY(h - 0.5), 0.275), leg(a.clone().setY(h - 0.5), ea.clone().addScaledVector(dir, 0.5), 0.275), leg(b.clone().setY(h - 0.5), eb.clone().addScaledVector(dir, -0.5), 0.275), leg(ea.clone().addScaledVector(dir, 0.5), mid.clone().setY(h).addScaledVector(dir, -3.1), 0.275), leg(eb.clone().addScaledVector(dir, -0.5), mid.clone().setY(h).addScaledVector(dir, 3.1), 0.275));
       }
       dyn.add(shadow(g));
     }
@@ -277,6 +319,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     }
     if (uno) { uno.led.L.emissiveIntensity = moment.pins['uno:D13'] ? 3.5 : 0; uno.led.ON.emissiveIntensity = powered ? 2.5 : 0; }
     if (esp) esp.led.power.emissiveIntensity = powered ? 2.5 : 0;
+    for (const r of routers) {
+      r.leds.forEach((m, k) => { m.emissiveIntensity = !powered ? 0 : k === 0 ? 2.2 : k === 1 ? (moment.air ? (Math.sin(phase * 40) > 0 ? 2.6 : 0.2) : 1.2) : 0; });
+      r.rings.forEach((ring, k) => { const u = (phase * 0.9 + k / 3) % 1; ring.scale.setScalar(0.4 + u * 4.2); (ring.material as THREE.MeshBasicMaterial).opacity = moment.air ? 0.75 * (1 - u) : 0; });
+    }
     for (const [id, b] of Object.entries(buttons)) b.cap.position.y = b.y - (moment.pressed?.[id] ? 0.7 : 0);
     for (const [id, sc] of Object.entries(screens)) {
       const fr = moment.screens?.[id] ?? null; if (fr === sc.shown) continue; sc.shown = fr;
@@ -342,9 +388,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     if (name === 'esp' && espAt) { camera.position.set(espAt.x - 6, 62, espAt.z + 70); controls.target.copy(espAt); return; }
     if (uno && VIEWS[name]) { camera.position.copy(VIEWS[name][0]); controls.target.copy(VIEWS[name][1]); return; }
     // 没有 Uno：按面包板（和电池盒）占的范围取景
-    const xs = [...BBS.values()].map((b) => b.x), zs = [...BBS.values()].map((b) => b.z), hasBat = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'battery');
-    const x0 = Math.min(...xs) - BB.w / 2 - (hasBat ? 78 : 0), x1 = Math.max(...xs) + BB.w / 2, z0 = Math.min(...zs) - BB.d / 2, z1 = Math.max(...zs) + BB.d / 2 + (hasBat ? 8 : 0);
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, k = Math.max(hasBat ? 0.85 : 1, (x1 - x0) / 118, (z1 - z0) / 66) * (camera.aspect < 1 ? 1.25 : 1);
+    const xs = [...BBS.values()].map((b) => b.x), zs = [...BBS.values()].map((b) => b.z), hasBat = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'battery'), hasAp = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'wifi-ap');
+    const x0 = Math.min(...xs) - BB.w / 2 - (hasBat ? 78 : 0), x1 = Math.max(...xs) + BB.w / 2 + (hasAp ? 98 : 0), z0 = Math.min(...zs) - BB.d / 2, z1 = Math.max(...zs) + BB.d / 2 + (hasBat ? 8 : 0);
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, k = Math.max(hasBat ? 0.85 : 1, (x1 - x0 + 16) / 104, (z1 - z0) / 66) * (camera.aspect < 1 ? 1.25 : 1);
     if (name === 'top') { camera.position.set(cx, 235 * k, cz + 1); controls.target.set(cx, 0, cz); }
     else if (name === 'close') { const b = [...BBS.values()][0]; camera.position.set(b.x, 128 * (camera.aspect < 1 ? 1.5 : 1), b.z + 34); controls.target.set(b.x, TOP, b.z + 14); }      // 讲解用：凑近了从上往下看第一块面包板，画面下方留给讲解卡片
     else if (name === 'board') { const b = [...BBS.values()][0]; camera.position.set(b.x, 150, b.z + 46); controls.target.set(b.x, TOP, b.z + 2); }
@@ -362,6 +408,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     /** 让一个孔所在的那条金属片亮起来（null = 都不亮） */
     strip(hole: string | null) { const k = hole ? stripOf(hole) : null; if (k === hot) return; hot = k; paintStrips(); },
     view,
+    /** 把镜头对准一个不插在面包板上的元件（路由器） */
+    focusPart(id: string) { const k = diagram.parts.filter((p) => opts.defs[p.type]?.model?.kind === 'wifi-ap').findIndex((p) => p.id === id), r = routers[k]; if (r) { controls.target.lerp(new THREE.Vector3(r.at.x, 30, r.at.z), 0.85); camera.position.lerp(new THREE.Vector3(r.at.x - 34, 96, r.at.z + 150), 0.85); } },
     focus(t: string) { const p = terminalPos(t); if (p) { controls.target.lerp(p, 0.8); camera.position.lerp(new THREE.Vector3(p.x + 10, 70, p.z + 80), 0.8); } },
   };
 }

@@ -8,7 +8,7 @@ const macText = (m: Uint8Array) => Array.from(m, (x) => x.toString(16).padStart(
 const u16 = (n: number) => [(n >> 8) & 255, n & 255];
 function checksum(b: ArrayLike<number>): number { let s = 0; for (let i = 0; i < b.length; i += 2) s += (b[i] << 8) | (b[i + 1] ?? 0); while (s >> 16) s = (s & 0xffff) + (s >> 16); return ~s & 0xffff; }
 
-export interface ApEvent { t: number; dir: 'rx' | 'tx' | 'note'; what: string }
+export interface ApEvent { t: number; dir: 'rx' | 'tx' | 'note'; what: string; code?: string; ssid?: string }
 
 export class WifiAp {
   ssid: string; bssid: Uint8Array; channel: number;
@@ -29,7 +29,7 @@ export class WifiAp {
 
   constructor(o: { ssid: string; bssid?: string; channel?: number }) { this.ssid = o.ssid; this.bssid = mac(o.bssid ?? '02:54:4b:00:00:01'); this.channel = o.channel ?? 6; }
 
-  private note(dir: ApEvent['dir'], what: string) { const e = { t: this.time, dir, what }; this.log.push(e); this.onEvent?.(e); }
+  private note(dir: ApEvent['dir'], what: string, code?: string, ssid?: string) { const e = { t: this.time, dir, what, code, ssid }; this.log.push(e); this.onEvent?.(e); }
   private mgmt(subtype: number, to: Uint8Array, body: number[]): Uint8Array {
     const s = (this.seq++ & 0xfff) << 4;
     return Uint8Array.from([subtype << 4, 0, 0, 0, ...to, ...this.bssid, ...this.bssid, s & 0xff, s >> 8, ...body]);
@@ -57,17 +57,17 @@ export class WifiAp {
         for (let i = 0; i + 1 < body.length; i += 2 + body[i + 1]) { if (body[i] === 0) want = new TextDecoder().decode(body.subarray(i + 2, i + 2 + body[i + 1])); if (body[i] === 3) ch = body[i + 2]; }
         if (ch) this.heardOn = ch;
         if (ch && ch !== this.channel) return;                           // 它在别的信道上喊，这台热点听不到
-        this.note('rx', `探测请求${want ? `（找 ${want}）` : '（找所有网络）'}，信道 ${ch || '?'}`);
-        if (!want || want === this.ssid) { this.send(this.mgmt(5, from, this.describe())); this.note('tx', `探测响应：我是 ${this.ssid}`); }
+        this.note('rx', `探测请求${want ? `（找 ${want}）` : '（找所有网络）'}，信道 ${ch || '?'}`, 'probe', want);
+        if (!want || want === this.ssid) { this.send(this.mgmt(5, from, this.describe())); this.note('tx', `探测响应：我是 ${this.ssid}`, 'probe-resp'); }
       } else if (subtype === 11) {                                       // 认证（开放网络只是走个过场）
         const algo = body[0] | (body[1] << 8), step = body[2] | (body[3] << 8);
         this.heardOn = this.channel;
-        this.note('rx', `认证请求（${algo === 0 ? '开放' : '算法 ' + algo}，第 ${step} 步）`);
-        this.send(this.mgmt(11, from, [0, 0, 2, 0, algo === 0 ? 0 : 13, 0])); this.note('tx', algo === 0 ? '认证通过' : '认证拒绝：只支持开放网络');
+        this.note('rx', `认证请求（${algo === 0 ? '开放' : '算法 ' + algo}，第 ${step} 步）`, 'auth');
+        this.send(this.mgmt(11, from, [0, 0, 2, 0, algo === 0 ? 0 : 13, 0])); this.note('tx', algo === 0 ? '认证通过' : '认证拒绝：只支持开放网络', algo === 0 ? 'auth-ok' : 'auth-no');
       } else if (subtype === 0 || subtype === 2) {                       // 关联请求 / 重新关联
-        this.note('rx', '关联请求');
+        this.note('rx', '关联请求', 'assoc');
         this.station = from;
-        this.send(this.mgmt(subtype + 1, from, [0x01, 0x04, 0, 0, 0x01, 0xc0, ...this.rates, ...this.moreRates])); this.note('tx', `关联成功：${macText(from)} 连上了`);
+        this.send(this.mgmt(subtype + 1, from, [0x01, 0x04, 0, 0, 0x01, 0xc0, ...this.rates, ...this.moreRates])); this.note('tx', `关联成功：${macText(from)} 连上了`, 'assoc-ok');
       } else if (subtype === 10 || subtype === 12) { if (this.station && same(this.station, from)) this.station = null; this.note('rx', '断开连接'); }
       else this.note('rx', `管理帧（子类型 ${subtype}），没处理`);
       return;
@@ -119,6 +119,6 @@ export class WifiAp {
     reply.push(53, 1, kind === 1 ? 2 : 5, 54, 4, ...this.ip, 51, 4, 0, 1, 0x51, 0x80, 1, 4, 255, 255, 255, 0, 3, 4, ...this.ip, 6, 4, ...this.ip, 255);
     const udp = [...u16(67), ...u16(68), ...u16(8 + reply.length), 0, 0, ...reply];
     this.data(client, this.bssid, 0x0800, this.ipv4(17, this.ip, [255, 255, 255, 255], udp));
-    this.note('tx', kind === 1 ? `DHCP：可以用 ${this.lease.join('.')}` : `DHCP：${this.lease.join('.')} 归你了，网关 ${this.ip.join('.')}`);
+    this.note('tx', kind === 1 ? `DHCP：可以用 ${this.lease.join('.')}` : `DHCP：${this.lease.join('.')} 归你了，网关 ${this.ip.join('.')}`, kind === 1 ? 'dhcp-offer' : 'dhcp-ack');
   }
 }

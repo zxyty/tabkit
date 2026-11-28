@@ -1,0 +1,6 @@
+[
+  { "name": "1-start", "wait": 3000 },
+  { "name": "2-wrong-name", "js": "await tk.start(); tk.setCursor(6.6); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "3-connected", "js": "tk.hint(3); [...document.querySelectorAll('.hint button.primary')].at(-1).click(); await tk.start(); tk.setCursor(3.25); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "4-air-log", "js": "tk.pick({ part: 'router' }); tk.setCursor(5); return document.getElementById('live').textContent.slice(0, 260);", "wait": 1500 }
+]

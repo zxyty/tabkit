@@ -1,0 +1,4 @@
+[
+  { "name": "parts", "js": "tk.showGuide(-1); const c = tk.scene; c.focus('bb:d24'); return 1;", "wait": 1500 },
+  { "name": "guide4", "js": "tk.showGuide(3); return document.getElementById('guide').textContent.slice(0, 30);", "wait": 1500 }
+]

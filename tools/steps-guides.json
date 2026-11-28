@@ -1,0 +1,7 @@
+[
+  { "name": "g1", "wait": 2500 },
+  { "name": "g2", "js": "tk.showGuide(1); return document.getElementById('guide').textContent.slice(0, 24);", "wait": 1200 },
+  { "name": "g3", "js": "tk.showGuide(2); return document.getElementById('guide').textContent.slice(0, 24);", "wait": 1200 },
+  { "name": "g4", "js": "tk.showGuide(3); return document.getElementById('guide').textContent.slice(0, 24);", "wait": 1200 },
+  { "name": "g5", "js": "tk.showGuide(4); return document.getElementById('guide').textContent.slice(0, 24);", "wait": 1200 }
+]

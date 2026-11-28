@@ -1,0 +1,43 @@
+{
+  "id": "wifi-router",
+  "name": {
+    "zh-CN": "Wi-Fi 路由器（开放热点）",
+    "en": "Wi-Fi router (open access point)"
+  },
+  "category": "network",
+  "attrs": {
+    "ssid": {
+      "default": "Tabkit-Lab"
+    },
+    "channel": {
+      "default": 6
+    }
+  },
+  "model": {
+    "kind": "wifi-ap"
+  },
+  "mechanical": {
+    "body": [
+      72,
+      17,
+      48
+    ],
+    "antenna": [
+      2.4,
+      58
+    ],
+    "note": {
+      "zh-CN": "外形是口袋大小的迷你路由器的大致比例，不对应某个具体型号。"
+    }
+  },
+  "docs": {
+    "zh-CN": "路由器在空中建了一个 Wi-Fi 网络（热点）。每个网络有个名字（SSID），区分大小写。它每 0.1 秒左右广播一次「我在这，我叫什么」（信标），谁来问也会回答。设备连上以后，它再给设备分配一个地址（DHCP）。这台是开放网络，不用密码。"
+  },
+  "limits": {
+    "zh-CN": "这是一台虚拟热点：没有加密（WPA2）、没有信号强弱和丢包；它背后的局域网里只有它自己（能 ping），不通外网，也还没有 TCP/UDP 服务。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/scene.ts"
+  },
+  "license": "Apache-2.0"
+}

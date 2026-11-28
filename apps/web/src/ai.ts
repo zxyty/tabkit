@@ -44,6 +44,7 @@ function summarize(run: Run | null) {
     button_presses: run.events.filter((e: any) => e.kind === 'press' && e.pressed).map((e: any) => ({ t: round(e.t, 2), button: e.id })),
     floating_inputs: [...new Set(run.events.filter((e: any) => e.kind === 'floating' && e.floating).map((e: any) => e.id))],
     serial_output: run.serial.slice(-12).map((s) => (s.error ? '[error] ' : '') + s.text),
+    wifi_air_log: (() => { const out: string[] = []; for (const e of run.events as any[]) if (e.kind === 'wifi') { const line = `${e.dir === 'rx' ? 'board→AP' : 'AP→board'} ${e.what}`; if (!out.some((l) => l.endsWith(line))) out.push(`${round(e.t, 2)}s ${line}`); } return out.slice(0, 16); })(),
     i2c: run.events.filter((e: any) => e.kind === 'i2c').slice(0, 4).map((e: any) => ({ t: round(e.t, 3), address: '0x' + e.addr.toString(16), answered: e.ok, why_not: e.why })),
     screens: Object.fromEntries([...new Set(run.events.filter((e: any) => e.kind === 'screen').map((e: any) => e.id))].map((id) => { const fr = run.events.filter((e: any) => e.kind === 'screen' && e.id === id) as any[]; return [id, { refreshes: fr.length, display_on: fr.at(-1).on, lit_pixels: fr.at(-1).lit }]; })),
     peak_current: Object.fromEntries(Object.entries(peak).map(([id, i]) => [id, fmt(+i, 'A')])),
@@ -158,6 +159,6 @@ export function setupAI(ctx: AiCtx) {
   }
   form.onsubmit = (e) => { e.preventDefault(); const t = input.value; input.value = ''; ask(t); };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
-  document.getElementById('quick')!.replaceChildren(...(ctx.lesson.id.includes('oled') ? ['屏幕为什么不亮？', 'I2C 的两根线各是干什么的？', '帮我看看是线接错了还是程序写错了', '帮我改好'] : ctx.editable ? ['没人按，灯为什么自己在变？', '什么叫悬空？上拉电阻是干什么的？', '帮我看看程序哪里不对', '帮我改好'] : ['我的 LED 为什么烧了？', '为什么一定要串电阻？', '帮我看看现在接得对不对', '电阻换成 10kΩ 会怎样？演示给我看']).map((q) => el('button', { onclick: () => ask(q) }, q)));
+  document.getElementById('quick')!.replaceChildren(...(ctx.lesson.id.includes('wifi') ? ['为什么扫得到却连不上？', 'SSID 是什么？', '连上 Wi-Fi 要经过哪几步？', '帮我改好'] : ctx.lesson.id.includes('oled') ? ['屏幕为什么不亮？', 'I2C 的两根线各是干什么的？', '帮我看看是线接错了还是程序写错了', '帮我改好'] : ctx.editable ? ['没人按，灯为什么自己在变？', '什么叫悬空？上拉电阻是干什么的？', '帮我看看程序哪里不对', '帮我改好'] : ['我的 LED 为什么烧了？', '为什么一定要串电阻？', '帮我看看现在接得对不对', '电阻换成 10kΩ 会怎样？演示给我看']).map((q) => el('button', { onclick: () => ask(q) }, q)));
   return { ask, get busy() { return busy; }, tools: TOOLS, get available() { return available; } };
 }

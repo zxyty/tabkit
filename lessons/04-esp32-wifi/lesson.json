@@ -1,0 +1,190 @@
+{
+  "id": "04-esp32-wifi",
+  "title": {
+    "zh-CN": "ESP32：连上 Wi-Fi"
+  },
+  "learn": [
+    "热点、网络名（SSID）、扫描",
+    "连接的三步：认证、关联、拿地址",
+    "网络名区分大小写"
+  ],
+  "board": "esp32-c3-devkitm-1",
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 2
+    }
+  ],
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "让板子上网"
+      },
+      "text": {
+        "zh-CN": "ESP32 这块芯片里自带 Wi-Fi：板子尾部那段弯弯曲曲的铜线就是天线。桌子右边多了一台路由器。这一课要做的事：让板子连上路由器的 Wi-Fi，连上以后把绿灯点亮。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "热点和它的名字"
+      },
+      "text": {
+        "zh-CN": "路由器在空中建了一个网络，叫热点。每个热点有个名字（SSID）——就是你手机 Wi-Fi 列表里看到的那些名字。这台路由器的网络叫 Tabkit-Lab。它每 0.1 秒左右向四周广播一次：「我在这，我叫 Tabkit-Lab」。"
+      },
+      "view": "desk",
+      "part": "router"
+    },
+    {
+      "title": {
+        "zh-CN": "扫描：听听周围有谁"
+      },
+      "text": {
+        "zh-CN": "Wi-Fi 把无线电分成十几个信道（像不同的电台频率）。板子扫描的时候，一个信道一个信道地问：「有谁在？」在场的热点就回答自己的名字。程序里的 wlan.scan() 做的就是这件事，结果会打印在串口输出里。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "连接要走三步"
+      },
+      "text": {
+        "zh-CN": "第一步「认证」和第二步「关联」是板子和热点互相打招呼、登记；这台是开放网络，不用密码，所以很快。第三步，热点给板子分配一个地址（比如 192.168.4.2）——在网络里，别的设备靠这个地址找到它。三步都走完，才算连上。"
+      },
+      "view": "desk",
+      "part": "router"
+    },
+    {
+      "title": {
+        "zh-CN": "程序在说什么"
+      },
+      "text": {
+        "zh-CN": "右边「代码」：wlan.active(True) 打开 Wi-Fi；wlan.scan() 扫描并打印周围的网络；wlan.connect(…) 去连指定名字的网络；然后每 0.1 秒问一次 wlan.isconnected()，最多等 4 秒；连上了就点亮 GPIO5 上的绿灯，打印自己的地址。"
+      },
+      "tab": "code",
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "现在轮到你"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。扫描要花两秒多，耐心看时间轴走完。如果没连上，对照两样东西：串口输出里「附近的网络」列出来的名字，和程序里 connect 写的名字。点路由器，可以看到它和板子在空中说过的每一句话。"
+      },
+      "view": "desk"
+    }
+  ],
+  "promises": [
+    {
+      "id": "online",
+      "text": {
+        "zh-CN": "板子连上 Tabkit-Lab，拿到地址"
+      }
+    },
+    {
+      "id": "lit",
+      "text": {
+        "zh-CN": "连上以后绿灯亮着"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "run8",
+      "name": {
+        "zh-CN": "通电 8 秒"
+      },
+      "run": 8,
+      "expect": [
+        {
+          "promise": "online",
+          "wifi": "router"
+        },
+        {
+          "promise": "lit",
+          "light": "led1",
+          "glow": [
+            0.002,
+            0.02
+          ]
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "看右边「代码」下面的串口输出：「附近的网络」那一行列出了板子实际扫到的名字。把它和程序里 connect(…) 写的名字一个字一个字地对。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "网络名是区分大小写的：Tabkit-Lab 和 Tabkit-lab 是两个不同的名字。热点只回应找它自己名字的请求。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "把 connect 里的名字改成和扫描结果一模一样：Tabkit-Lab（L 大写）。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "wlan.connect('Tabkit-lab')",
+            "replace": "wlan.connect('Tabkit-Lab')"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "点一下路由器，右边能看到整段对话：板子先在各个信道上问「有谁在」，热点回答了自己的名字；然后认证、关联，热点通过 DHCP 把 192.168.4.2 分给了板子。时间轴上「拿到地址」之后大约两秒灯才亮：板子会先问一圈「有没有人已经在用这个地址」，确认没有，程序里的 isconnected() 才变成真。板子上跑的是乐鑫官方固件里的 Wi-Fi 协议栈，这些帧是它真的发出来的。这台热点是虚拟的：没有密码，也不通外网——下一步才是用这个连接收发数据。"
+  },
+  "cards": [
+    "wifi-ssid",
+    "wifi-scan",
+    "dhcp"
+  ]
+}

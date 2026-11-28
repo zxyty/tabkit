@@ -65,6 +65,11 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
       const i = state[x.light] && state[x.light] !== 'ok' ? 0 : Math.max(0, sim.solution().i[x.light] ?? 0), [lo, hi] = x.glow;
       return { ...x, pass: i >= lo && i <= hi, amps: i, detail: !lit.length ? '板上没有 LED' : i < 1e-4 ? 'LED 没有亮：流过它的电流是 0' : i < lo ? `LED 只有一点点亮：电流 ${fmt(i, 'A')}，至少要 ${fmt(lo, 'A')}` : i > hi ? `电流 ${fmt(i, 'A')}，超过了 ${fmt(hi, 'A')}` : `LED 亮着，电流 ${fmt(i, 'A')}` };
     }
+    if (x.wifi) {                                                         // 板子连上了这台热点，并且拿到了地址
+      const ev = sim.events.filter((e) => e.kind === 'wifi' && e.id === x.wifi) as any[], has = (c: string) => ev.some((e) => e.code === c), ap = sim.aps.find((a) => a.id === x.wifi)?.ap;
+      const asked = [...new Set(ev.filter((e) => e.code === 'probe' && e.ssid).map((e) => e.ssid))];
+      return { ...x, pass: has('dhcp-ack'), ssid: ap?.ssid, asked, detail: has('dhcp-ack') ? `连上了 ${ap?.ssid}，拿到地址 ${ap?.lease.join('.')}` : has('assoc-ok') ? '连上了热点，但没有拿到地址' : !ev.length ? '板子没有发出过 Wi-Fi 信号（程序没有打开 Wi-Fi？）' : asked.length ? `没连上：板子在找「${asked.join('」「')}」，附近没有叫这个名字的网络` : '没连上：板子只扫描了一下，没有去连' };
+    }
     if (x.i2c != null) {                                                  // 板子在总线上找到了这个地址
       const ok = sim.events.find((e) => e.kind === 'i2c' && e.addr === x.i2c && e.ok), bad = sim.events.find((e) => e.kind === 'i2c' && !e.ok && e.why) as any;
       return { ...x, pass: !!ok, detail: ok ? `地址 0x${x.i2c.toString(16)} 有应答` : bad?.why ? `地址 0x${x.i2c.toString(16)} 没有应答` : `程序没有去找地址 0x${x.i2c.toString(16)}` };
@@ -117,6 +122,19 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
         if (over) stepsOut.push({ t: went.t, lane: 'board', kind: 'note', text: `${pin} 自己也超了：输出 ${fmt(over.value, 'A')}，单脚上限 ${fmt(over.rated, 'A')}。时间长了引脚也会坏`, part: src.id });
       }
       stepsOut.push({ t: d.t, lane: 'circuit', kind: 'broken', text: d.text, data: `通电 ${((d.t - (went?.t ?? 0)) * 1000).toFixed(0)} 毫秒后`, part: d.id });
+    } else if (checks.some((k) => k.wifi && !k.pass)) {
+      // Wi-Fi 没连上：程序要连谁 → 板子在空中喊了什么 → 热点为什么不理 → 程序看到的结果
+      const k = checks.find((q) => q.wifi && !q.pass)!, src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const n = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return n < 0 ? undefined : n + 1; };
+      const ev = sim.events.filter((e) => e.kind === 'wifi' && e.id === k.wifi) as any[], conn = lineOf(/\.connect\s*\(/), want = k.asked?.[0] ?? /\.connect\s*\(\s*['"]([^'"]*)['"]/.exec(firmware?.source ?? '')?.[1];
+      const probes = ev.filter((e) => e.code === 'probe' && e.ssid === want), first = probes[0]?.t ?? ev[0]?.t ?? 0;
+      if (!ev.length) stepsOut.push({ t: 0, lane: 'code', kind: 'trigger', broken: true, text: '程序没有打开 Wi-Fi：要先 network.WLAN(network.STA_IF).active(True)，再 connect(…)', file: firmware?.file, line: lineOf(/WLAN\s*\(/) });
+      else {
+        stepsOut.push({ t: first, lane: 'code', kind: 'trigger', text: want ? `程序让板子去连一个叫「${want}」的网络` : '程序没有让板子去连任何网络', file: conn ? firmware?.file : undefined, line: conn });
+        if (want) stepsOut.push({ t: first, lane: 'air', kind: 'path', text: `板子在空中一个信道一个信道地喊：「有没有叫 ${want} 的网络？」`, data: `这台热点在自己的信道上听到了 ${probes.length} 次`, part: k.wifi });
+        if (want && k.ssid && want !== k.ssid) stepsOut.push({ t: first, lane: 'air', kind: 'reading', broken: true, text: `这台热点叫「${k.ssid}」，和程序里写的「${want}」不是同一个名字${want.toLowerCase() === k.ssid.toLowerCase() ? '：只差在大小写，但网络名是区分大小写的' : ''}。名字对不上，它就不回应`, data: '热点只回应找它自己、或者找「所有网络」的探测请求', part: k.wifi });
+        const said = [...sim.events].reverse().find((e) => e.kind === 'serial' && !e.error) as any;
+        if (said) stepsOut.push({ t: said.t, lane: 'code', kind: 'broken', text: '等了几秒，没有网络回应，程序判断没连上', data: said.text, file: firmware?.file, line: lineOf(/isconnected\s*\(/) });
+      }
     } else if (c.glow && lit.length) {
       // 没有元件损坏，灯就是不亮：顺着回路找断在哪、或者电流从哪抄了近路
       const led = diagram.parts.find((p) => p.id === c.light)!, m = defs[led.type].model, na = sim.net.netOf(`${led.id}:${m.a}`), nk = sim.net.netOf(`${led.id}:${m.k}`), s = sim.solution();

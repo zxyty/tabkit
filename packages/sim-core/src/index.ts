@@ -7,6 +7,7 @@ import { Uno } from '../../mcu-avr/src/index.ts';
 import { Esp32C3 } from '../../mcu-esp32c3/src/soc.ts';
 import { Repl } from '../../mcu-esp32c3/src/repl.ts';
 import { Ssd1306 } from '../../devices/src/ssd1306.ts';
+import { WifiAp } from '../../devices/src/wifi-ap.ts';
 
 export type SimEvent =
   | { t: number; kind: 'pin'; id: string; mode: 'out' | 'in'; level: 0 | 1; pull?: 'up' | 'down' | null; pwm?: { duty: number; freq: number } }
@@ -18,6 +19,8 @@ export type SimEvent =
   | { t: number; kind: 'serial'; text: string; error?: boolean }
   /** 板子在 I2C 上寻址：ok = 有器件应答；没应答时 why 说明接线上的原因 */
   | { t: number; kind: 'i2c'; addr: number; ok: boolean; part?: string; why?: string }
+  /** 空中的一次对话：板子和热点之间收发了什么（dir 是从热点这边看的：rx = 板子发来，tx = 热点发出） */
+  | { t: number; kind: 'wifi'; id: string; dir: 'rx' | 'tx' | 'note'; what: string; code?: string; ssid?: string }
   /** 屏幕画面变了：ram 是 SSD1306 的 1024 字节显存 */
   | { t: number; kind: 'screen'; id: string; on: boolean; invert: boolean; lit: number; ram: Uint8Array };
 
@@ -40,6 +43,8 @@ export class Sim {
   board: Uno | null = null;
   esp: { soc: Esp32C3; repl: Repl; t0: number; pinOf: Map<number, Pin>; used: Set<number>; bus: Set<number>; inputs: Map<string, { level: 0 | 1; floating: boolean; until: number }>; thresholds: { vih: number; vil: number } } | null = null;
   boardId: string | null = null;
+  /** 空中的热点（接线图里的路由器元件） */
+  aps: Array<{ id: string; ap: WifiAp }> = [];
   events: SimEvent[] = [];
   /** 板子启动花了多少仿真时间（不算在情景时间里） */
   bootSeconds = 0;
@@ -83,6 +88,15 @@ export class Sim {
         for (let k = 0; k < content.length || k === 0; k += 384) { const r = repl.exec(`f = open(${JSON.stringify(name)}, ${k ? '"a"' : '"w"'})\nf.write(${JSON.stringify(content.slice(k, k + 384))})\nf.close()`, 5); if (!r.ok) throw new Error(`往板子上写 ${name} 失败：${r.err}`); }
       }
       this.setupI2c(b.id, soc);
+      // Wi-Fi：板子发的每一帧交给各台热点，热点发的帧放进板子的接收缓冲区
+      for (const p of diagram.parts) {
+        const d = defs[p.type]; if (d?.model?.kind !== 'wifi-ap') continue;
+        const ap = new WifiAp({ ssid: String(p.attrs?.ssid ?? d.attrs?.ssid?.default ?? 'Tabkit-Lab'), channel: +(p.attrs?.channel ?? d.attrs?.channel?.default ?? 6) });
+        ap.send = (f) => { soc.wifiRx(f, { channel: ap.channel }); };
+        ap.onEvent = (e) => { if (this.events.length < 60000) this.events.push({ t: this.t, kind: 'wifi', id: p.id, dir: e.dir, what: e.what, code: e.code, ssid: e.ssid }); };
+        this.aps.push({ id: p.id, ap });
+      }
+      if (this.aps.length) soc.onWifiTx = (f) => { for (const a of this.aps) a.ap.receive(f); };
       repl.start(firmware.code);
       this.esp.t0 = soc.time; this.bootSeconds = soc.time;
     }
@@ -157,7 +171,7 @@ export class Sim {
   private flushSerial() { if (this.serialLine && this.serialLine !== '>') this.events.push({ t: this.t, kind: 'serial', text: this.serialLine, error: this.serialErr || undefined }); this.serialLine = ''; }
 
   step(): DamageEvent[] {
-    if (this.esp) { this.esp.soc.run(this.esp.t0 + this.t + this.dt - this.esp.soc.time); this.drainSerial(); } else this.board?.runUntil(this.t + this.dt);
+    if (this.esp) { this.esp.soc.run(this.esp.t0 + this.t + this.dt - this.esp.soc.time); for (const a of this.aps) a.ap.tick(this.t); this.drainSerial(); } else this.board?.runUntil(this.t + this.dt);
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     const key = Object.values(s.i).map((x) => x.toFixed(5)).join(',');

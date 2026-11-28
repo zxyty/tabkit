@@ -175,7 +175,7 @@ $('play').onclick = () => { if (!run) return; if (cursor >= run.seconds - 0.01) 
 // 光标所在时刻的样子
 const atT = <E extends { t: number }>(list: E[], t: number) => { let v: E | null = null; for (const e of list) { if (e.t > t) break; v = e; } return v; };
 function momentAt(t: number): Moment & { reading: any; damaged: any[] } {
-  const m = { light: {} as Record<string, number>, state: {} as Record<string, string>, amps: {} as Record<string, number>, pins: {} as Record<string, 0 | 1>, pressed: {} as Record<string, boolean>, inputs: {} as Record<string, { level: 0 | 1; floating: boolean; volts: number }>, modes: {} as Record<string, { mode: string; pull?: string | null }>, screens: {} as Record<string, { on: boolean; invert: boolean; lit: number; ram: Uint8Array; t: number }>, reading: null as any, damaged: [] as any[] };
+  const m = { light: {} as Record<string, number>, state: {} as Record<string, string>, amps: {} as Record<string, number>, pins: {} as Record<string, 0 | 1>, pressed: {} as Record<string, boolean>, inputs: {} as Record<string, { level: 0 | 1; floating: boolean; volts: number }>, modes: {} as Record<string, { mode: string; pull?: string | null }>, screens: {} as Record<string, { on: boolean; invert: boolean; lit: number; ram: Uint8Array; t: number }>, air: false, wifi: [] as any[], reading: null as any, damaged: [] as any[] };
   if (!run) return m;
   for (const [id, series] of Object.entries(run.lights)) { let b = 0; for (const [tt, v] of series) { if (tt > t) break; b = v; } m.light[id] = b; }
   for (const e of run.events) {
@@ -185,6 +185,7 @@ function momentAt(t: number): Moment & { reading: any; damaged: any[] } {
     else if (e.kind === 'press') m.pressed[e.id] = e.pressed;
     else if (e.kind === 'input') m.inputs[e.id] = { level: e.level, floating: e.floating, volts: e.volts };
     else if (e.kind === 'screen') m.screens[e.id] = e;
+    else if (e.kind === 'wifi') { m.wifi.push(e); if (e.t > t - 0.3) m.air = true; }
   }
   m.reading = atT(run.events.filter((e) => e.kind === 'reading') as any[], t);
   if (m.reading) Object.assign(m.amps, m.reading.i, wireAmps(m.reading.i));
@@ -272,7 +273,7 @@ function onPick(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?:
 // ── 右栏 ────────────────────────────────────────────────
 function setRight(name: string) { rightTab = name; document.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rt === name))); document.querySelectorAll<HTMLElement>('[data-rp]').forEach((p) => { p.hidden = p.dataset.rp !== name; }); if (name === 'ai') $('aiDot').hidden = true; renderRight(); }
 document.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => { b.onclick = () => setRight(b.dataset.rt!); });
-const LANE: Record<string, [string, string]> = { code: ['程序', '#a993ff'], circuit: ['电路', '#6fd2f5'], board: ['开发板', '#f5b14c'], result: ['结果', '#ff5f72'] };
+const LANE: Record<string, [string, string]> = { air: ['空中', '#59e3a0'], code: ['程序', '#a993ff'], circuit: ['电路', '#6fd2f5'], board: ['开发板', '#f5b14c'], result: ['结果', '#ff5f72'] };
 function chainNow(): Step[] | null { if (!run || run.pass) return null; return [...run.chains].sort((a, b) => b.steps.length - a.steps.length)[0]?.steps ?? null; }
 /** 换程序（MicroPython 的课）：上一次通电的结果作废 */
 function setCode(code: string) { if (code === source) return; source = code; run = null; cursor = 0; playing = false; hotLine = null; render(); }
@@ -282,7 +283,7 @@ function renderWhy() {
     put(box, el('p', { class: 'sub' }, '从程序做了什么，到为什么没做到，一环一环看。点任意一环，工作台回到那一刻。'),
       el('div', { class: 'chain' }, ...steps.map((s, i) => { const [lane, color] = LANE[s.lane] ?? [s.lane, '#aaa'];
         const lines = s.file ? source.split('\n') : null, code = lines && s.line ? el('code', {}, ...[s.line - 1, s.line, s.line + 1].filter((n) => n >= 1 && n <= lines.length).map((n) => el('div', { class: n === s.line ? 'hl' : '' }, el('span', { class: 'ln' }, String(n)), lines[n - 1]))) : null;
-        return el('button', { class: `step${s.broken || s.kind === 'broken' ? ' broken' : ''}${s.end ? ' end' : ''}`, 'data-i': i, style: `--c:${color}`, onclick: () => { cursor = Math.min(run!.seconds, s.t + (s.kind === 'broken' ? 0.02 : 0.05)); playing = false; if (s.part) { const p = diagram.parts.find((x) => x.id === (net.owner[s.part!]?.part ?? s.part)); const at = p?.at && Object.values(p.at)[0]; if (at) scene.focus(at); } render(); } },
+        return el('button', { class: `step${s.broken || s.kind === 'broken' ? ' broken' : ''}${s.end ? ' end' : ''}`, 'data-i': i, style: `--c:${color}`, onclick: () => { cursor = Math.min(run!.seconds, s.t + (s.kind === 'broken' ? 0.02 : 0.05)); playing = false; if (s.part) { const p = diagram.parts.find((x) => x.id === (net.owner[s.part!]?.part ?? s.part)); const at = p?.at && Object.values(p.at)[0]; if (at) scene.focus(at); else if (p) scene.focusPart(p.id); } render(); } },
           el('div', { class: 'tm' }, el('em', {}, lane), `第 ${s.t.toFixed(2)} 秒`, s.kind === 'broken' ? el('b', {}, run!.events.some((e) => e.kind === 'damage') ? '在这里坏的' : '于是出错') : s.broken ? el('b', {}, '问题出在这') : s.end ? el('b', {}, '后果') : null),
           el('div', { class: 'tx' }, s.text), code, s.data ? el('span', { class: 'data' }, s.data) : null); })));
     return;
@@ -322,7 +323,8 @@ function renderPart() {
     def.pins && !def.mcu ? el('div', {}, el('h4', {}, '引脚'), ...def.pins.map((pin: any) => el('div', { class: 'row' }, el('span', { class: 'mono' }, pin.id), el('span', {}, T(pin.name)), el('small', { class: 'mono' }, p.at?.[pin.id]?.replace(/^bb(\d*):/, (_: string, n: string) => (n ? `第 ${n} 块板 ` : '孔 ')) ?? '')))) : null,
     def.ratings || gp ? el('div', {}, el('h4', {}, '能承受多少'), ...Object.entries((def.ratings ?? gp.ratings) as Record<string, any>).map(([, r]) => el('div', { class: 'row' }, el('span', {}, T(r.note)), el('small', { class: 'mono' }, fmt(r.value, r.unit))))) : null,
     def.buy ? el('p', { class: 'dim buy' }, `实物：搜「${T(def.buy.search)}」，约 ¥${def.buy.price_cny}`) : null,
-    def.model && !def.mcu && def.model.kind !== 'battery' ? el('button', { class: 'small danger', onclick: () => { selected = null; edit([{ op: 'remove_part', id: p.id }]); } }, '从面包板上拿掉') : null);
+    def.limits ? el('p', { class: 'dim' }, T(def.limits)) : null,
+    def.model && !def.mcu && def.model.kind !== 'battery' && def.model.kind !== 'wifi-ap' ? el('button', { class: 'small danger', onclick: () => { selected = null; edit([{ op: 'remove_part', id: p.id }]); } }, '从面包板上拿掉') : null);
 }
 function liveReadout(m: ReturnType<typeof momentAt>) {
   const box = document.getElementById('live'); if (!box || rightTab !== 'part') return;
@@ -334,6 +336,16 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
     else if (c?.kind === 'resistor' && def.model?.kind !== 'switch' && def.model?.kind !== 'i2c') { rows.push(['两端电压', fmt(Math.abs(r.v[c.a] - r.v[c.b]), 'V')]); rows.push(['电流', fmt(Math.abs(r.i[p.id]), 'A')]); rows.push(['发热', fmt(r.i[p.id] ** 2 * c.ohms, 'W')]); }
     else if (c?.kind === 'resistor' && def.model?.kind === 'switch') rows.push(['状态', m.pressed[p.id] ? '按下（两侧接通）' : '松开（两侧不通）']);
     else if (def.model?.kind === 'i2c') { const sc = m.screens[p.id]; rows.push(['供电', fmt(Math.abs(r.v[c.a] - r.v[c.b]), 'V'), Math.abs(r.v[c.a] - r.v[c.b]) < def.model.supply.min ? 'bad' : '']); rows.push(['耗电', fmt(Math.abs(r.i[p.id]), 'A')]); rows.push(['画面', !sc ? '没收到过数据（黑的）' : !sc.on ? '收到了数据，显示没打开' : `亮着 ${sc.lit} 个点`, sc?.on ? '' : 'bad']); rows.push(['I2C 地址', '0x' + def.model.addr.toString(16)]); const cv = document.getElementById('screenView') as HTMLCanvasElement | null; if (cv) paintScreen(cv, sc); }
+    else if (def.model?.kind === 'wifi-ap') {
+      // 空中的对话：到光标这一刻为止，板子和这台热点互相说过什么（探测请求太多，同样的只留第一次和次数）
+      const mine = m.wifi.filter((e: any) => e.id === p.id), lines: Array<{ t: number; dir: string; what: string; n: number }> = [];
+      for (const e of mine) { const last = lines.find((l) => l.what === e.what && l.dir === e.dir && /探测/.test(e.what)); if (last) last.n++; else lines.push({ t: e.t, dir: e.dir, what: e.what, n: 1 }); }
+      const joined = mine.some((e: any) => e.code === 'dhcp-ack'), assoc = mine.some((e: any) => e.code === 'assoc-ok');
+      rows.push(['网络名（SSID）', String(p.attrs?.ssid ?? def.attrs.ssid.default)]); rows.push(['信道', String(p.attrs?.channel ?? def.attrs.channel.default)]);
+      rows.push(['板子', joined ? '已连上，地址 192.168.4.2' : assoc ? '已关联，还没拿到地址' : mine.length ? '来问过，没连上' : '还没出现', joined ? '' : 'bad']);
+      box.innerHTML = '<h4>光标这一刻</h4>' + rows.map(([k, v, cls]) => `<div class="row"><span>${esc(k)}</span><small class="mono ${cls ?? ''}">${esc(v)}</small></div>`).join('') + '<h4>空中的对话</h4>' + (lines.length ? lines.slice(-14).map((l) => `<div class="air ${l.dir}"><small class="mono">${l.t.toFixed(2)}s</small><em>${l.dir === 'rx' ? '板子 → 热点' : '热点 → 板子'}</em><span>${esc(l.what)}${l.n > 1 ? `（共 ${l.n} 次）` : ''}</span></div>`).join('') : '<p class="dim">还没有任何帧。通电以后，板子打开 Wi-Fi 才会开始说话。</p>');
+      return;
+    }
     else if (c?.kind === 'vsource') { rows.push(['两端电压', fmt(r.v[c.a] - r.v[c.b], 'V')]); rows.push(['输出电流', fmt(Math.abs(r.i[p.id] ?? 0), 'A')]); }
     else if (def.mcu) {
       // 程序用到的引脚：输出脚看电平和电流，输入脚看读到什么、是不是悬空
@@ -400,8 +412,10 @@ function drawScrub() {
   for (let k = 0; k < presses.length; k++) if (presses[k].pressed) { const off = presses.slice(k + 1).find((p) => p.id === presses[k].id && !p.pressed)?.t ?? end; s += `<rect x="${x(presses[k].t)}" y="${Tp}" width="${Math.max(2, x(off) - x(presses[k].t))}" height="${H - Tp - B}" fill="rgba(10,132,255,.16)"/><text x="${x(presses[k].t) + 3}" y="${H - B - 4}" fill="#6ab0ff" font-size="10">按键按下</text>`; }
   const ins = run.events.filter((e) => e.kind === 'input') as any[];
   if (ins.length) { const y1 = Tp + 22, y0 = Tp + 12; let p = `M${x(0)} ${y0}`, prevL = 0, anyFloat = false; for (const e of ins) { anyFloat ||= e.floating; p += `L${x(e.t).toFixed(1)} ${prevL ? y0 : y1}L${x(e.t).toFixed(1)} ${e.level ? y0 : y1}`; prevL = e.level; } p += `L${x(end)} ${prevL ? y0 : y1}`; s += `<path d="${p}" fill="none" stroke="${anyFloat ? '#ff5f72' : '#a993ff'}" stroke-width="1.3"/><text x="${L - 6}" y="${y0 + 4}" fill="#6b6b74" font-size="10" text-anchor="end">1</text><text x="${L - 6}" y="${y1 + 3}" fill="#6b6b74" font-size="10" text-anchor="end">0</text><text x="${L + 4}" y="${Tp + 6}" fill="${anyFloat ? '#ff5f72' : '#a993ff'}" font-size="10">${anyFloat ? '输入脚读到的：悬空，没人按也在乱跳' : '输入脚读到的：松开是 1，按下是 0'}</text>`; }
+  for (const [code, label] of [['assoc-ok', '连上热点'], ['dhcp-ack', '拿到地址']] as const) { const e = run.events.find((q) => q.kind === 'wifi' && q.code === code); if (e) s += `<line x1="${x(e.t)}" x2="${x(e.t)}" y1="${Tp + (code === 'dhcp-ack' ? 14 : 0)}" y2="${H - B}" stroke="#59e3a0" stroke-width="1.2" stroke-dasharray="3 3"/><text x="${x(e.t) + (code === 'dhcp-ack' ? 5 : -5)}" y="${Tp + (code === 'dhcp-ack' ? 24 : 10)}" fill="#59e3a0" font-size="10" text-anchor="${code === 'dhcp-ack' ? 'start' : 'end'}">${label}</text>`; }
+  { const sc = run.events.filter((q) => q.kind === 'wifi' && q.code === 'probe') as any[]; if (sc.length) { const a = sc[0].t, b2 = sc.filter((q) => !q.ssid).at(-1)?.t ?? a; s += `<rect x="${x(Math.max(0, a - 1.2))}" y="${H - B - 5}" width="${Math.max(3, x(b2 + 1.2) - x(Math.max(0, a - 1.2)))}" height="3" rx="1.5" fill="#59e3a0" opacity=".55"/><text x="${x(Math.max(0, a - 1.2))}" y="${H - B - 9}" fill="#59e3a0" font-size="10">扫描</text>`; } }
   for (const e of run.events) if (e.kind === 'damage') s += `<line x1="${x(e.t)}" x2="${x(e.t)}" y1="${Tp}" y2="${H - B}" stroke="#ff5f72" stroke-width="1.5"/><circle cx="${x(e.t)}" cy="${Tp + 5}" r="5" fill="#ff5f72"/><text x="${x(e.t) + 9}" y="${Tp + 9}" fill="#ff5f72" font-size="11" font-weight="700">LED 烧断</text>`;
-  for (let k = 0; k <= 5; k++) s += `<text x="${x(end * k / 5)}" y="${H - 6}" fill="#6b6b74" font-size="10" text-anchor="${k === 0 ? 'start' : k === 5 ? 'end' : 'middle'}">${(end * k / 5).toFixed(end < 5 ? 1 : 0)}s</text>`;
+  for (let k = 0; k <= 5; k++) s += `<text x="${x(end * k / 5)}" y="${H - 6}" fill="#6b6b74" font-size="10" text-anchor="${k === 0 ? 'start' : k === 5 ? 'end' : 'middle'}">${(end * k / 5).toFixed(end < 10 ? 1 : 0)}s</text>`;
   const cx = x(cursor), lx = Math.max(L + 28, Math.min(W - 28, cx));
   s += `<line x1="${cx}" x2="${cx}" y1="${Tp}" y2="${H - B}" stroke="#fff" stroke-width="1.5"/><rect x="${lx - 28}" y="${H - B + 2}" width="56" height="16" rx="8" fill="#fff"/><text x="${lx}" y="${H - B + 14}" fill="#0c0c0e" font-size="10.5" font-weight="700" text-anchor="middle">${cursor.toFixed(2)}s</text>`;
   svg.innerHTML = s; (svg as any)._x = { L, R, W, end };
@@ -418,7 +432,8 @@ function renderHead() {
   const P = (lesson as any).promises, failed = run?.checks.find((c) => !c.pass), goal = P.map((p: any) => T(p.text)).slice(0, 2).join('；');
   $('hTitle').textContent = busy ? (isEsp ? '正在通电：ESP32 启动 MicroPython，跑你的程序…' : hasBoard ? '正在通电，固件在跑…' : '正在通电…') : !run ? goal : run.pass ? `过关：${P.length} 条都做到了` : dmg ? `${partName(dmg.id)}烧了` : `没做到：${T(P.find((p: any) => p.id === failed?.promise)?.text) ?? ''}`;
   $('hSub').textContent = busy ? (isEsp ? '芯片是一条指令一条指令真跑的，这种一直在忙的程序算起来比真实时间慢，稍等几秒。' : '') : !run ? (espMissing || (pre.length ? '电路已经接好了一部分。先通电看看会发生什么——虚拟的，烧了不心疼。' : isEsp ? '电路和程序都准备好了。先通电，看它是不是真的做到了。' : '接好了就通电。')) : run.pass ? '拖时间轴看看每个时刻电路里的电压和电流。' : dmg ? `通电 ${(dmg.t * 1000).toFixed(0)} 毫秒后烧断。右边「为什么」里是从程序到这颗 LED 的每一环。` : `${failed?.detail ?? ''}。右边「为什么」里是原因。`;
-  const chips: string[] = []; if (run && !Object.keys(run.lights).length) { const fr = run.events.filter((e) => e.kind === 'screen') as any[], okBus = run.events.some((e) => e.kind === 'i2c' && e.ok); chips.push(`I2C <b>${okBus ? '找到屏幕' : '没找到屏幕'}</b>`, `屏幕刷新 <b>${fr.length} 次</b>`, `程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`); } else if (run) { const led = Object.keys(run.lights)[0], rd = run.events.filter((e) => e.kind === 'reading') as any[], peak = Math.max(0, ...rd.map((e) => e.i[led] ?? 0)), presses = run.events.filter((e) => e.kind === 'press' && e.pressed).length; chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, presses ? `按了 <b>${presses} 次</b>` : run.checks.some((c) => c.glow) ? `LED <b>${(run.checks.find((c) => c.glow)!.amps ?? 0) > 1e-4 ? '亮着' : '没亮'}</b>` : `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
+  const chips: string[] = []; if (run && !Object.keys(run.lights).length) { const fr = run.events.filter((e) => e.kind === 'screen') as any[], okBus = run.events.some((e) => e.kind === 'i2c' && e.ok); chips.push(`I2C <b>${okBus ? '找到屏幕' : '没找到屏幕'}</b>`, `屏幕刷新 <b>${fr.length} 次</b>`, `程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`); } else if (run) { const led = Object.keys(run.lights)[0], rd = run.events.filter((e) => e.kind === 'reading') as any[], peak = Math.max(0, ...rd.map((e) => e.i[led] ?? 0)), presses = run.events.filter((e) => e.kind === 'press' && e.pressed).length; if (run.checks.some((c) => c.wifi)) chips.push(`Wi-Fi <b>${run.checks.find((c) => c.wifi)!.pass ? '连上了' : '没连上'}</b>`);
+    chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, presses ? `按了 <b>${presses} 次</b>` : run.checks.some((c) => c.glow) ? `LED <b>${(run.checks.find((c) => c.glow)!.amps ?? 0) > 1e-4 ? '亮着' : '没亮'}</b>` : `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
   $('chips').innerHTML = chips.map((c) => `<span class="chip2">${c}</span>`).join(''); $('play').textContent = playing ? '❚❚' : '▶'; ($('play') as HTMLButtonElement).disabled = !run;
 }
 function render() { renderNav(); renderHead(); renderRight(); $('demobar').hidden = !demo; if (demo) $('demoText').textContent = `AI 老师的演示：${demo.say}`; }
@@ -453,6 +468,8 @@ function showGuide(i: number) {
   if (!G || i < 0 || i >= G.length) { guideAt = -1; box.hidden = true; setXray(false); scene.strip(null); selected = null; setView('desk'); renderPart(); return; }
   guideAt = i; const g = G[i];
   setXray(!!g.xray); if (g.view) setView(g.view); scene.strip(g.strip ?? null); if (g.focus) scene.focus(g.focus);
+  if (g.tab) setRight(g.tab);
+  if (g.part) { const p = diagram.parts.find((x) => x.id === g.part), at = p?.at && Object.values(p.at)[0]; if (p) { selected = { part: p.id }; setRight('part'); if (at) scene.focus(at); else scene.focusPart(p.id); } }
   put(box, el('small', {}, `讲解 ${i + 1} / ${G.length}`), el('b', {}, T(g.title)), el('p', {}, T(g.text)),
     el('div', { class: 'guidebar' }, i > 0 ? el('button', { class: 'small', onclick: () => showGuide(i - 1) }, '上一步') : null, el('button', { class: 'small primary', onclick: () => showGuide(i + 1) }, i === G.length - 1 ? '开始动手' : '下一步'), i < G.length - 1 ? el('button', { class: 'small ghost', onclick: () => showGuide(-1) }, '跳过') : null));
   box.hidden = false;
