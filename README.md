@@ -15,6 +15,8 @@
 
 ![Uno 上同时接舵机、超声波测距和 DHT11：第 2.5 秒把前面的东西从 20 厘米挪到 90 厘米，舵机跟着转过去](docs/images/timed.png)
 
+![第 8 课的「手册」页：电位器引脚图（照手册重画）、手册页码和原文链接](docs/images/lesson8-sheet.png)
+
 ![自由搭建：自己放的按键、LED、电阻和导线，改过的程序，「第 1 秒按一下 btn1」的通电脚本；底下是逐信号的时间轴](docs/images/bench-esp32.png)
 
 ![自由搭建里的 Uno：页面里写的 Arduino 程序现编成固件，analogWrite 逐级调亮，串口打印出来](docs/images/bench-uno.png)
@@ -75,6 +77,7 @@
   - **仿真里能跑，不代表买得到。** 模型不检查这个元件在市面上有没有；它只给一个搜索词，页面上标明「不保证有」。每个自做元件带一条只有人能填的「实物情况」：还没核实（默认）、有现成货（必须写型号，可以附链接）、要自己拼（必须写零件清单）、只能仿真。找不到一模一样的实物时，一般是找功能相同的现成货并按实物改元件，或者用现成零件拼，不需要自己生产。
   - 需要通信协议、精确时序、电容电机之类的它会回答做不了（实测超声波模块就是这样回答的）。
   - **它做的东西可能是错的，格式检查和自检发现不了**。实测里：同一句「土壤湿度传感器模块」做了几次，有一次输出方向和常见实物相反（越湿电压越高）；干簧管那次「要核对」里写的绝缘电阻和说明书里实际填的数对不上。所以元件一直标着「AI 做的 · 未核对」，以实测读数为准，对照数据手册确认。
+- **第 8 课：看懂数据手册**（`lessons/08-read-datasheet`）：一盏接错了三处的小夜灯，每一处都得翻手册才能解开——电位器哪只脚是滑动端、开发板引脚最高能接几伏、光敏电阻该配多大的固定电阻（元件盒里四个阻值只有一个能过关）。这种课右边多一个「手册」页：按问题分卡片，写明手册页码、原文链接和读的时候要注意什么；示意图是照手册里的数重新画的，不嵌厂家原页面。时间轴画出程序在比较的两个电压。测试用真固件跑：开局错在哪、只换电阻时 5V 会把引脚打坏、四个电阻各自的结果、光敏电阻偏到手册范围两头时仍能过关。**还没有让真正的新手试过这一课。**
 - **靠精确时间工作的器件：舵机、超声波测距、DHT11**（只在 Uno 上）：
   - Uno 是一个时钟周期一个时钟周期仿真的，所以引脚上的每次变化都带着精确的时刻，器件也能在指定的那一个周期改输入脚（`packages/devices/src/timed.ts`）。
   - SG90 舵机：量板子发来的脉冲有多宽（0.5–2.4 毫秒对应 0–180 度），摇臂按每 0.1 秒 60 度转过去，转的时候耗电变大。随仓库带了一份精简的 `Servo.h`（用法同官方库，占用定时器 1，最多 4 个）。测试里 `write(0/90/180)` 量到的脉冲是 546 / 1474 / 2401 微秒。
@@ -143,7 +146,7 @@
   - 起始程序只在进循环之前读了一次传感器，之后上报的永远是 24℃。证据链：第 16 行读了一次 → 周围温度变了 → 网关收到的还是 24 → 循环里发的是同一个没被重新赋值的变量。
   - 时间轴上白线是实际温度，圆点是网关收到的温度（对不上的标红），底下的短线是每一次测量。点传感器可以拖滑块改它周围的温湿度。
   - 传感器模型按数据手册做了状态字节、触发测量、80 毫秒忙等待、20 位结果和 CRC-8（驱动库 `aht20.py` 会校验）。没有模拟热惯性和精度误差：真传感器要几秒到几十秒才跟得上。
-- **AI 老师在每一课上都实测过**（`tools/ai-lessons.mjs`，deepseek-chat）：八课各问一个典型问题再让它帮忙改，八课都指到了真正的原因，改完都过关。第一次测时它在第 0 课把「LED 要跨过中间的槽」当成了正确接法（改动能过关，但会把新手教错），原因是提示词里的面包板规则不够细、改动工具里没有「挪动元件」；两处补上以后重测两次都只挪一只脚。回答是模型生成的，换模型要重测。
+- **AI 老师在每一课上都实测过**（`tools/ai-lessons.mjs`，deepseek-chat）：第 0–7 课各问一个典型问题再让它帮忙改（第 8 课还没有用它测过），八课都指到了真正的原因，改完都过关。第一次测时它在第 0 课把「LED 要跨过中间的槽」当成了正确接法（改动能过关，但会把新手教错），原因是提示词里的面包板规则不够细、改动工具里没有「挪动元件」；两处补上以后重测两次都只挪一只脚。回答是模型生成的，换模型要重测。
 - **每一课开头都有几步讲解**（右上角「讲解」随时再看）：这一课桌上有什么、开发板和引脚是什么、线是怎么连的、程序每一行在说什么，讲到哪工作台的镜头就对到哪。面向没学过电路和编程的人。讲到哪个元件，镜头会让开讲解卡片，不挡住它；手机上卡片放在 3D 画面下面（`tools/walk-guides.sh` 逐步截图检查，桌面和 375 宽都走过一遍）。
 - **ESP32-C3：跑真的芯片 ROM 和官方 MicroPython 固件**
   - 启动路径和真芯片一样：复位向量 → 芯片 ROM（打印 `ESP-ROM:esp32c3-api1-20210207`、`rst:0x1 (POWERON),boot:0xc (SPI_FAST_FLASH_BOOT)`）→ ROM 从闪存读出二级引导程序并用硬件 SHA-256 校验 → 引导程序装载应用 → FreeRTOS → MicroPython v1.29.0 的提示符。首次上电它自己格式化文件系统。仿真时间 0.11 秒到提示符。
@@ -183,7 +186,7 @@ pnpm dev          # 打开 http://127.0.0.1:5311/
 node apps/server/agent.mjs
 # Arduino 编译服务（可选，Uno 上改程序要用）：需要 gcc-avr、avr-libc、arduino-core-avr
 node apps/server/compile.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts packages/lessons-sdk/test/parts4.test.ts packages/circuit/test/dynamic.test.ts packages/lessons-sdk/test/timed.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts packages/lessons-sdk/test/parts4.test.ts packages/circuit/test/dynamic.test.ts packages/lessons-sdk/test/timed.test.ts packages/lessons-sdk/test/lesson08.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

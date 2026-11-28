@@ -1,0 +1,51 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3000
+ },
+ {
+  "name": "2-broken",
+  "js": "await tk.start(); tk.setCursor(3.6); tk.setRight('why'); return { pass: tk.run.pass, kept: document.getElementById('kept').textContent, promises: [...document.querySelectorAll('.promise')].map(e => e.className.replace('promise ', '') + ' ' + e.textContent.slice(0, 50)), chain: [...document.querySelectorAll('.step .tx')].map(e => e.textContent) };",
+  "wait": 1500
+ },
+ {
+  "name": "3-sheet-how",
+  "js": "tk.setRight('sheet'); [...document.querySelectorAll('.dstabs button')].find(b => b.textContent.startsWith('手册怎么翻')).click(); await new Promise(r => setTimeout(r, 300)); return { title: document.querySelector('#sheet h3').textContent, link: document.querySelector('.dsdoc a')?.href ?? null, rows: document.querySelectorAll('.dsrow').length };",
+  "wait": 500
+ },
+ {
+  "name": "4-sheet-pot",
+  "js": "tk.setRight('sheet'); [...document.querySelectorAll('.dstabs button')].find(b => b.textContent.startsWith('电位器')).click(); await new Promise(r => setTimeout(r, 300)); return { title: document.querySelector('#sheet h3').textContent, link: document.querySelector('.dsdoc a')?.href ?? null, rows: document.querySelectorAll('.dsrow').length };",
+  "wait": 500
+ },
+ {
+  "name": "5-sheet-ldr",
+  "js": "tk.setRight('sheet'); [...document.querySelectorAll('.dstabs button')].find(b => b.textContent.startsWith('光敏电阻')).click(); await new Promise(r => setTimeout(r, 300)); return { title: document.querySelector('#sheet h3').textContent, link: document.querySelector('.dsdoc a')?.href ?? null, rows: document.querySelectorAll('.dsrow').length };",
+  "wait": 500
+ },
+ {
+  "name": "6-sheet-esp",
+  "js": "tk.setRight('sheet'); [...document.querySelectorAll('.dstabs button')].find(b => b.textContent.startsWith('开发板引脚')).click(); await new Promise(r => setTimeout(r, 300)); return { title: document.querySelector('#sheet h3').textContent, link: document.querySelector('.dsdoc a')?.href ?? null, rows: document.querySelectorAll('.dsrow').length };",
+  "wait": 500
+ },
+ {
+  "name": "7-sheet-switch",
+  "js": "tk.setRight('sheet'); [...document.querySelectorAll('.dstabs button')].find(b => b.textContent.startsWith('手册也有没写')).click(); await new Promise(r => setTimeout(r, 300)); return { title: document.querySelector('#sheet h3').textContent, link: document.querySelector('.dsdoc a')?.href ?? null, rows: document.querySelectorAll('.dsrow').length };",
+  "wait": 500
+ },
+ {
+  "name": "8-fixed",
+  "js": "tk.hint(5); await new Promise(r => setTimeout(r, 300)); for (const k of [2, 3]) { [...document.querySelectorAll('.hint')][k].querySelector('button.primary').click(); await new Promise(r => setTimeout(r, 300)); } tk.pick({ part: 'r2' }); await new Promise(r => setTimeout(r, 300)); [...document.querySelectorAll('#part button')].find(b => b.textContent.includes('拿掉')).click(); await new Promise(r => setTimeout(r, 300)); const item = [...document.querySelectorAll('.boxitem')].find(b => /10k/.test(b.textContent) && !/100k/.test(b.textContent)); item.click(); tk.pick({ hole: 'bb:h21' }); await new Promise(r => setTimeout(r, 300)); await tk.start(); tk.setCursor(3.6); tk.setRight('why'); await new Promise(r => setTimeout(r, 300)); return { box: item.textContent, parts: tk.diagram.parts.filter(p => p.type === 'resistor').map(p => p.id + ' ' + p.attrs.ohms + ' ' + Object.values(p.at).join(',')), pass: tk.run.pass, kept: document.getElementById('kept').textContent, ok: [...document.querySelectorAll('.okline')].map(e => e.textContent.slice(0, 90)) };",
+  "wait": 1500
+ },
+ {
+  "name": "9-again",
+  "js": "await tk.start(); return { secondRunStillPasses: tk.run.pass };",
+  "wait": 800
+ },
+ {
+  "name": "10-drag",
+  "js": "const svg = document.getElementById('scrub'), k = svg._x, r = svg.getBoundingClientRect(), at = t => ({ clientX: r.left + (k.L + t / k.end * (k.W - k.L - k.R)) * r.width / k.W, clientY: r.top + r.height / 2, pointerId: 1, bubbles: true }); svg.setPointerCapture = () => {}; const read = async t => { svg.dispatchEvent(new PointerEvent('pointerdown', at(t))); svg.dispatchEvent(new PointerEvent('pointerup', at(t))); await new Promise(q => setTimeout(q, 250)); return t + 's → ' + [...svg.querySelectorAll('text')].filter(e => /GPIO.*V$/.test(e.textContent)).map(e => e.textContent).join(' / ') + ' | 时钟 ' + document.getElementById('clock').textContent; }; return { a: await read(1), b: await read(3), c: await read(5), chips: document.getElementById('chips').textContent };",
+  "wait": 500
+ }
+]

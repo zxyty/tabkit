@@ -4,6 +4,7 @@ import { createScene, terminalPos, layoutBoards, boardIds, stripOf, type Moment 
 import { setupAI } from './ai.ts';
 import { customDefs, addCustom, removeCustom, setReal } from './mylib.ts';
 import { openPartLab } from './partlab.ts';
+import { renderSheets, type Sheet } from './sheets.ts';
 import { listProjects, loadProject, saveProject, deleteProject, newProject, importProject, exportProject, benchLesson, wantChecks, cleanWants, footprint, placeHint, freshId, espPlacement, DEFAULT_CODE, TEMPLATES, type Project } from './bench.ts';
 import { buildNetlist, ohmsNow, attrsOf, type Diagram, type PartDef } from '../../../packages/board/src/index.ts';
 import { Circuit, fmt } from '../../../packages/circuit/src/index.ts';
@@ -239,12 +240,13 @@ function tick() {
 }
 
 // ── 左栏：承诺、元件盒、提示 ─────────────────────────────
+const checkOf = (id: string) => { const all = run?.checks.filter((x) => x.promise === id) ?? []; return all.find((c) => !c.pass) ?? all.at(-1); };
 function renderNav() {
   const P = (lesson as any).promises;
-  put($('promises'), ...P.map((p: any) => { const c = run?.checks.find((x) => x.promise === p.id), s = busy ? 'run' : !c ? 'none' : c.pass ? 'ok' : 'bad';
+  put($('promises'), ...P.map((p: any) => { const c = checkOf(p.id), s = busy ? 'run' : !c ? 'none' : c.pass ? 'ok' : 'bad';
     return el('div', { class: 'promise ' + s }, el('span', { class: 'cell ' + s }, { ok: '✓', bad: '✕', none: '·', run: '…' }[s]), el('div', {}, el('b', {}, T(p.text)), c ? el('small', {}, c.detail) : null)); }));
   $('goal').textContent = `情景：${T(scenario.name)}。${P.length} 条都守住就过关。`;
-  const kept = run?.checks.filter((c) => c.pass).length ?? 0, n = P.length;
+  const kept = run ? P.filter((p: any) => checkOf(p.id)?.pass).length : 0, n = P.length;
   $('kept').textContent = run ? `${kept} / ${n}` : `— / ${n}`; $('keptSub').textContent = busy ? '正在通电…' : !run ? '还没通电' : run.pass ? '过关了' : `${n - kept} 条没守住`;
   $('score').className = 'score' + (run ? (run.pass ? ' good' : ' bad') : '');
   ($('run') as HTMLButtonElement).disabled = busy; $('run').textContent = busy ? '通电中…' : run ? '再通电一次' : '通电运行';
@@ -316,6 +318,11 @@ function onPick(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?:
 // ── 右栏 ────────────────────────────────────────────────
 function setRight(name: string) { rightTab = name; document.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.rt === name))); document.querySelectorAll<HTMLElement>('[data-rp]').forEach((p) => { p.hidden = p.dataset.rp !== name; }); if (name === 'ai') $('aiDot').hidden = true; renderRight(); }
 document.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => { b.onclick = () => setRight(b.dataset.rt!); });
+// 有的课带「手册」页
+const SHEETS = ((lesson as any).sheets ?? []) as Sheet[]; let sheetAt = SHEETS[0]?.id ?? '';
+function showSheet(id: string) { sheetAt = id; renderSheet(); $('sheet').scrollTop = 0; }
+function renderSheet() { if (SHEETS.length) put($('sheet'), ...renderSheets(el, SHEETS, sheetAt, showSheet)); }
+$('sheetTab').hidden = !SHEETS.length; renderSheet();
 const LANE: Record<string, [string, string]> = { air: ['空中', '#59e3a0'], code: ['程序', '#a993ff'], circuit: ['电路', '#6fd2f5'], board: ['开发板', '#f5b14c'], result: ['结果', '#ff5f72'] };
 function chainNow(): Step[] | null { if (!run || run.pass) return null; return [...run.chains].sort((a, b) => b.steps.length - a.steps.length)[0]?.steps ?? null; }
 /** 换程序（MicroPython 的课）：上一次通电的结果作废 */
@@ -331,7 +338,7 @@ function renderWhy() {
           el('div', { class: 'tx' }, s.text), code, s.data ? el('span', { class: 'data' }, s.data) : null); })));
     return;
   }
-  if (run?.pass) { put(box, el('div', { class: 'okbox' }, el('h3', {}, '过关了'), ...run.checks.map((c) => el('div', { class: 'okline' }, el('b', {}, '✓'), el('span', {}, T((lesson as any).promises.find((p: any) => p.id === c.promise).text)), el('small', {}, c.detail))),
+  if (run?.pass) { put(box, el('div', { class: 'okbox' }, el('h3', {}, '过关了'), ...(lesson as any).promises.map((p: any) => el('div', { class: 'okline' }, el('b', {}, '✓'), el('span', {}, T(p.text)), el('small', {}, [...new Set(run!.checks.filter((c) => c.promise === p.id).map((c) => c.detail))].join('；')))),
     el('p', { class: 'dim' }, T(lesson.explain_pass) ?? ''))); return; }
   // 还没通电：预检
   if (pre.length) put(box, el('p', { class: 'sub' }, '还没通电，但按现在的接法可以先算一遍：'), ...pre.map((p) => { const unit = p.over.startsWith('v') ? 'V' : 'A';
@@ -520,6 +527,7 @@ function drawScrub() {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   if (!run) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2 + 4}" fill="#6b6b74" font-size="13" text-anchor="middle">${W < 520 ? '通电以后这里是这次运行的过程' : '通电以后，这里是这次运行的过程（电流、按键、屏幕刷新），拖动可以回到任意时刻'}</text>`; return; }
   if (BENCH) { drawSignals(svg, W, H); return; }
+  if (scenario.watch) { drawWatch(svg, W, H); return; }
   const end = run.seconds, x = (t: number) => L + (t / end) * (W - L - R), led = Object.keys(run.lights)[0];
   if (!led && run.events.some((e) => e.kind === 'env')) {
     // 白线：传感器周围的实际温度；圆点：网关收到的温度（和实际对不上的是红色）；下面的小竖线：传感器被读了一次
@@ -584,7 +592,7 @@ function renderHead() {
   $('hSub').textContent = where(busy ? (isEsp ? '芯片是一条指令一条指令真跑的，这种一直在忙的程序算起来比真实时间慢，稍等几秒。' : '') : !run ? (espMissing || (pre.length ? '电路已经接好了一部分。先通电看看会发生什么——虚拟的，烧了不心疼。' : isEsp ? '电路和程序都准备好了。先通电，看它是不是真的做到了。' : '接好了就通电。')) : run.pass ? '拖时间轴看看每个时刻电路里的电压和电流。' : dmg ? `通电 ${(dmg.t * 1000).toFixed(0)} 毫秒后烧断。右边「为什么」里是从程序到这颗 LED 的每一环。` : `${failed?.detail ?? ''}。右边「为什么」里是原因。`);
   const chips: string[] = []; if (run && run.events.some((e) => e.kind === 'env')) { const got = (run.events as any[]).filter((e) => e.kind === 'wifi' && e.code === 'http-200' && e.body != null).length; chips.push(`传感器读了 <b>${run.events.filter((e) => e.kind === 'measure').length} 次</b>`, `网关收到 <b>${got} 条</b>`, `程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`); } else if (run && BENCH && !Object.keys(run.lights).length) { chips.push(`损坏 <b>${Object.values(run.state).filter((q) => q !== 'ok').length} 个</b>`, ...(hasCode ? [`程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`] : [])); } else if (run && !Object.keys(run.lights).length) { const fr = run.events.filter((e) => e.kind === 'screen') as any[], okBus = run.events.some((e) => e.kind === 'i2c' && e.ok); chips.push(`I2C <b>${okBus ? '找到屏幕' : '没找到屏幕'}</b>`, `屏幕刷新 <b>${fr.length} 次</b>`, `程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`); } else if (run) { const led = Object.keys(run.lights)[0], rd = run.events.filter((e) => e.kind === 'reading') as any[], peak = Math.max(0, ...rd.map((e) => e.i[led] ?? 0)), presses = run.events.filter((e) => e.kind === 'press' && e.pressed).length; if (run.checks.some((c) => c.http)) { const hs = (run.events as any[]).filter((e) => e.kind === 'wifi' && /^http-\d/.test(e.code ?? '')); chips.push(`网关回答 <b>${hs.length ? [...new Set(hs.map((e) => e.code.slice(5)))].join('、') : '没问过'}</b>`); }
     if (run.checks.some((c) => c.wifi)) chips.push(`Wi-Fi <b>${run.checks.find((c) => c.wifi)!.pass ? '连上了' : '没连上'}</b>`);
-    chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, presses ? `按了 <b>${presses} 次</b>` : run.checks.some((c) => c.glow) ? `LED <b>${(run.checks.find((c) => c.glow)!.amps ?? 0) > 1e-4 ? '亮着' : '没亮'}</b>` : `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
+    chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, scenario.watch ? `灯 <b>${Object.values(run.lights).some((l) => l.some(([, b]) => b > 0.05)) ? '亮过' : '一直没亮'}</b>` : presses ? `按了 <b>${presses} 次</b>` : run.checks.some((c) => c.glow) ? `LED <b>${(run.checks.find((c) => c.glow)!.amps ?? 0) > 1e-4 ? '亮着' : '没亮'}</b>` : `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
   $('chips').innerHTML = chips.map((c) => `<span class="chip2">${c}</span>`).join(''); $('play').textContent = playing ? '❚❚' : '▶'; ($('play') as HTMLButtonElement).disabled = !run;
 }
 function render() { renderNav(); renderHead(); renderRight(); $('demobar').hidden = !demo; if (demo) $('demoText').textContent = `AI 老师的演示：${demo.say}`; }
@@ -750,6 +758,25 @@ function attrEditor(p: Diagram['parts'][number], def: any) {
   return null;
 }
 /** 自由搭建的时间轴：像逻辑分析仪那样，一行一个信号 */
+/** 盯着看的几个点的电压曲线（课程情景里的 watch）。灰色底色是这盏灯亮着的时间段 */
+function drawWatch(svg: SVGSVGElement, W: number, H: number) {
+  const r = run!, L = 30, R = 12, Tp = 20, B = 20, end = r.seconds, x = (t: number) => L + (t / end) * (W - L - R), y = (v: number) => Tp + (1 - Math.max(0, Math.min(5.2, v)) / 5.2) * (H - Tp - B);
+  const readings = r.events.filter((e) => e.kind === 'reading') as any[], colors = ['#6fd2f5', '#ffb340', '#a993ff'];
+  let s = '';
+  const lit = Object.values(r.lights)[0] ?? []; lit.forEach(([t, b], k) => { if (b > 0.05) { const off = lit[k + 1]?.[0] ?? end; s += `<rect x="${x(t)}" y="${Tp}" width="${Math.max(1, x(off) - x(t))}" height="${H - Tp - B}" fill="rgba(255,214,10,.10)"/><text x="${x(t) + 4}" y="${H - B - 4}" fill="#c9a91f" font-size="9.5">灯亮着</text>`; } });
+  for (const v of [0, 3.3]) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.08)"/><text x="${L - 4}" y="${y(v) + 3.5}" fill="#6b6b74" font-size="9.5" text-anchor="end">${v}V</text>`;
+  (scenario.watch as Array<{ at: string; text: string }>).forEach((q, k) => {
+    const node = net.netOf(q.at); let d = '', prev: number | null = null;
+    for (const e of readings) { const v = e.v[node] ?? 0; d += prev == null ? `M${x(e.t).toFixed(1)} ${y(v).toFixed(1)}` : `L${x(e.t).toFixed(1)} ${y(prev).toFixed(1)}L${x(e.t).toFixed(1)} ${y(v).toFixed(1)}`; prev = v; }
+    if (prev != null) d += `L${x(end).toFixed(1)} ${y(prev).toFixed(1)}`;
+    const now = (readings.filter((e) => e.t <= cursor + 1e-9).at(-1)?.v[node] ?? 0) as number, lx = L + k * ((W - L - R) / 2);
+    s += `<path d="${d}" fill="none" stroke="${colors[k % 3]}" stroke-width="1.8"/><text x="${lx}" y="12" fill="${colors[k % 3]}" font-size="${W < 520 ? 9.5 : 11}" font-weight="600">${esc(W < 520 ? q.text.split('（')[0] : q.text)} ${now.toFixed(2)}V</text>`;
+  });
+  for (const e of r.events as any[]) if (e.kind === 'damage') s += `<line x1="${x(e.t)}" x2="${x(e.t)}" y1="${Tp}" y2="${H - B}" stroke="#ff5f72" stroke-width="1.5"/><text x="${x(e.t) + 5}" y="${Tp + 10}" fill="#ff5f72" font-size="10.5" font-weight="700">引脚坏了</text>`;
+  for (let k = 0; k <= 6; k++) s += `<text x="${x(end * k / 6)}" y="${H - 6}" fill="#6b6b74" font-size="10" text-anchor="${k === 0 ? 'start' : k === 6 ? 'end' : 'middle'}">${(end * k / 6).toFixed(0)}s</text>`;
+  s += `<line x1="${x(cursor)}" x2="${x(cursor)}" y1="${Tp - 4}" y2="${H - B}" stroke="#fff" stroke-width="1.5"/><rect x="${Math.min(W - 46, Math.max(0, x(cursor) - 23))}" y="${H - B + 2}" width="46" height="15" rx="7" fill="#fff"/><text x="${Math.min(W - 23, Math.max(23, x(cursor)))}" y="${H - B + 13}" fill="#111" font-size="10" font-weight="700" text-anchor="middle">${cursor.toFixed(2)}s</text>`;
+  svg.innerHTML = s; (svg as any)._x = { L, R, W, end };
+}
 function drawSignals(svg: SVGSVGElement, W: number, H: number) {
   const r = run!, end = r.seconds, L = W < 520 ? 62 : 96, R = 12, Tp = 6, B = 20, x = (t: number) => L + (Math.max(0, Math.min(end, t)) / end) * (W - L - R);
   type Lane = { label: string; color: string; pts: Array<[number, number]>; note?: string };
@@ -806,6 +833,7 @@ function showGuide(i: number) {
   guideAt = i; const g = G[i];
   setXray(!!g.xray); if (g.view) setView(g.view); scene.strip(g.strip ?? null); if (g.focus) scene.focus(g.focus);
   if (g.tab) setRight(g.tab);
+  if (g.sheet) showSheet(g.sheet);
   if (g.part) { const p = diagram.parts.find((x) => x.id === g.part), at = p?.at && Object.values(p.at)[0]; if (p) { selected = { part: p.id }; setRight('part'); if (at) scene.focus(at); else scene.focusPart(p.id); } }
   put(box, el('small', {}, `讲解 ${i + 1} / ${G.length}`), el('b', {}, T(g.title)), el('p', {}, where(T(g.text))),
     el('div', { class: 'guidebar' }, i > 0 ? el('button', { class: 'small', onclick: () => showGuide(i - 1) }, '上一步') : null, el('button', { class: 'small primary', onclick: () => showGuide(i + 1) }, i === G.length - 1 ? '开始动手' : '下一步'), i < G.length - 1 ? el('button', { class: 'small ghost', onclick: () => showGuide(-1) }, '跳过') : null));

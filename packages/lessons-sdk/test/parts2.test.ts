@@ -84,3 +84,10 @@ test('摆放：电位器的中间脚落在隔壁一排（实物是三角形排�
   assert.deepEqual(footprint(defs['pot-10k'], 'bb:e20'), { A: 'bb:e20', W: 'bb:d21', B: 'bb:e22' });
   assert.deepEqual(footprint(defs['pot-10k'], 'bb:j20'), { A: 'bb:j20', W: 'bb:i21', B: 'bb:j22' });
 });
+
+test('情景中途改旋钮、光照，不会改到传进去的接线图：连跑两次结果一样', () => {
+  const diagram = { parts: [bb, bat, { id: 'pot1', type: 'pot-10k', attrs: { pos: 0.5 }, at: { A: 'bb:c10', W: 'bb:c11', B: 'bb:c12' } }], wires: [{ id: 'w1', from: 'bb:bp.5', to: 'bb:a10' }, { id: 'w2', from: 'bb:bn.5', to: 'bb:a12' }] };
+  const before = JSON.stringify(diagram), go = () => runScenario({ lesson: { promises: [{ id: 'safe', text: '不损坏' }] }, scenario: { run: 0.4, steps: [{ at: 0.2, set: 'pot1', attr: 'pos', value: 0.9 }], expect: [{ promise: 'safe', damaged: [] }] }, diagram, defs });
+  const a = go(); assert.equal(JSON.stringify(diagram), before, '接线图被改了'); const b = go();
+  assert.deepEqual(b.events.filter((e) => e.kind === 'reading'), a.events.filter((e) => e.kind === 'reading'));
+});

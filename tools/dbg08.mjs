@@ -1,0 +1,11 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { runScenario, applyOps } from '../packages/lessons-sdk/src/index.ts';
+const read = (p) => readFileSync(p, 'utf8');
+const defs = Object.fromEntries(readdirSync('parts').map((d) => [d, JSON.parse(read(`parts/${d}/part.json`))]));
+const lesson = JSON.parse(read('lessons/08-read-datasheet/lesson.json')); let d = JSON.parse(read('lessons/08-read-datasheet/start.json'));
+for (const n of [3, 4, 5]) d = applyOps(d, lesson.hints.find((h) => h.level === n).fix.ops);
+const code = read('lessons/08-read-datasheet/main.py');
+const r = runScenario({ lesson, scenario: lesson.scenarios[0], diagram: d, defs, firmware: { rom: new Uint8Array(readFileSync('out/esp32c3/esp32c3_rev3_rom.elf')), flash: new Uint8Array(readFileSync('out/esp32c3/micropython.bin')), code, source: code, file: 'main.py' } });
+console.log('lights', JSON.stringify(r.lights));
+console.log('pins', JSON.stringify(r.events.filter((e) => e.kind === 'pin').slice(0, 20).map((e) => [e.t, e.id, e.mode, e.level, e.pwm?.duty])));
+console.log('kinds', JSON.stringify(r.events.reduce((a, e) => (a[e.kind] = (a[e.kind] || 0) + 1, a), {})));

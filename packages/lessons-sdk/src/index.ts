@@ -1,3 +1,4 @@
+import { ohmsNow, attrsOf } from '../../board/src/index.ts';
 // 任务：跑情景、检查承诺、整理证据链、应用改动。
 // 承诺 = 这个电路 / 系统该做到的事；情景 = 拿什么去考验它；证据链 = 没做到时从源头到后果的每一环。
 import { Sim, type SimEvent, type Firmware } from '../../sim-core/src/index.ts';
@@ -35,7 +36,9 @@ export function applyOps(diagram: Diagram, ops: Op[]): Diagram {
   return d;
 }
 
-export function runScenario({ lesson, scenario, diagram, defs, firmware }: { lesson: any; scenario: any; diagram: Diagram; defs: Record<string, PartDef>; firmware?: Firmware }): Run {
+export function runScenario({ lesson, scenario, diagram: given, defs, firmware }: { lesson: any; scenario: any; diagram: Diagram; defs: Record<string, PartDef>; firmware?: Firmware }): Run {
+  // 通电中途会改元件的属性（旋钮、光照……），改的是这一次通电自己的副本：传进来的接线图不动，下一次通电还从同样的起点开始
+  const diagram: Diagram = JSON.parse(JSON.stringify(given));
   const sim = new Sim({ diagram, defs, firmware });
   const preflight = sim.circuit.preflight();
   // 会发光的东西：普通 LED 一颗一个；RGB 灯三个通道各算一个（id 是「元件#通道」）
@@ -134,6 +137,24 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
 
   // 证据链：每个损坏事件，从「哪个引脚输出了什么」到「后果」
   const chains: Chain[] = [];
+  // 情景写了要盯着看哪几个点（watch）时：「某一刻灯该亮没亮」这类失败，把那一刻传感器的阻值、这几个点的电压和程序的比较摆出来
+  if (scenario.watch && !sim.events.some((e) => e.kind === 'damage')) {
+    const done = new Set<string>();
+    for (const c of checks) {
+      if (c.pass || c.active == null || done.has(c.promise)) continue; done.add(c.promise);
+      const at = +c.at, r = sim.events.filter((e) => e.kind === 'reading' && e.t <= at + 1e-9).at(-1) as any, steps: Step[] = [], lines = String(firmware && 'source' in firmware ? (firmware as any).source : '').split('\n');
+      const part = diagram.parts.find((p) => p.id === scenario.sensor), def = part && defs[part.type];
+      if (part && def?.model?.ohms_by) { const key = def.model.ohms_by.attr, changed = sim.events.filter((e) => e.kind === 'attr' && e.id === part.id && e.attr === key && e.t <= at).at(-1) as any, value = changed ? changed.value : (scenario.start?.[part.id] ?? part.attrs?.[key]);
+        const ctl = (def.controls ?? []).find((q: any) => q.attr === key), ohms = ohmsNow(part.id, def, { ...attrsOf(def, part), [key]: value })[part.id];
+        steps.push({ t: Math.max(0, at - 0.3), lane: 'circuit', kind: 'trigger', text: `这时${ctl?.label ?? key}是 ${value}${ctl?.unit ?? ''}，${text(def.name)}的阻值约 ${fmt(ohms, 'Ω')}`, part: part.id }); }
+      const volts = (scenario.watch as any[]).map((q) => ({ text: q.text, v: r?.v[sim.net.netOf(q.at)] ?? 0 }));
+      steps.push({ t: Math.max(0, at - 0.15), lane: 'board', kind: 'reading', broken: true, text: '板子引脚上这一刻的电压', data: volts.map((q) => `${q.text} ${q.v.toFixed(2)}V`).join('；') });
+      const cmp = lines.findIndex((l) => /led\.value\(/.test(l));
+      if (cmp >= 0) steps.push({ t: at - 0.05, lane: 'code', kind: 'path', text: '程序只做一件事：比较这两个电压，前者比后者低才开灯', file: 'main.py', line: cmp + 1 });
+      steps.push({ t: at, lane: 'result', kind: 'broken', text: c.detail + (c.is === false ? '，这一刻应该是灭的' : '，这一刻应该是亮的'), part: c.active, end: true } as any);
+      chains.push({ promise: c.promise, steps });
+    }
+  }
   const damages = sim.events.filter((e): e is Extract<SimEvent, { kind: 'damage' }> => e.kind === 'damage');
   for (const c of checks.filter((x) => !x.pass)) {
     const stepsOut: Step[] = [], d = damages[0];

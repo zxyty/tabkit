@@ -1,0 +1,501 @@
+{
+  "id": "08-read-datasheet",
+  "title": {
+    "zh-CN": "看懂数据手册：修好一盏小夜灯"
+  },
+  "learn": [
+    "带着问题查数据手册",
+    "看引脚图、数值范围、最大值",
+    "用查到的数选电阻"
+  ],
+  "board": "esp32-c3-devkitm-1",
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 2
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 100000
+      },
+      "count": 1
+    },
+    {
+      "part": "ldr-gl5528",
+      "count": 1
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 12
+    }
+  ],
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "promises": [
+    {
+      "id": "night",
+      "text": {
+        "zh-CN": "天亮时灯灭，天黑了自动亮"
+      }
+    },
+    {
+      "id": "knob",
+      "text": {
+        "zh-CN": "旋钮能改「多暗才开灯」"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "dusk",
+      "name": {
+        "zh-CN": "6 秒：开头天亮（300 Lux），第 2 秒天黑（5 Lux），第 4 秒把旋钮拧到最低"
+      },
+      "run": 6,
+      "watch": [
+        {
+          "at": "esp:J3.11",
+          "text": "GPIO4（光）"
+        },
+        {
+          "at": "esp:J1.5",
+          "text": "GPIO3（旋钮定的门限）"
+        }
+      ],
+      "sensor": "ldr1",
+      "steps": [
+        {
+          "at": 2,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 5
+        },
+        {
+          "at": 4,
+          "set": "pot1",
+          "attr": "pos",
+          "value": 0.05
+        }
+      ],
+      "expect": [
+        {
+          "promise": "night",
+          "active": "led1",
+          "at": 1.6,
+          "is": false
+        },
+        {
+          "promise": "night",
+          "active": "led1",
+          "at": 3.6,
+          "is": true
+        },
+        {
+          "promise": "knob",
+          "active": "led1",
+          "at": 3.6,
+          "is": true
+        },
+        {
+          "promise": "knob",
+          "active": "led1",
+          "at": 5.6,
+          "is": false
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "别急着改。通电以后点时间轴，看第 3.6 秒时 GPIO4（光）和 GPIO3（旋钮门限）各是多少伏：程序在比较这两个数。哪一个明显不对劲？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "先看旋钮：GPIO3 一直是 0V，拧旋钮也不变。翻开「手册」里电位器那一页：2 号脚是什么？现在它接到了哪里？"
+      },
+      "part": "pot1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "2 号脚（中间那只，插在隔壁一排）是滑动端，应该接 GPIO3；1、3 两头一头接 3.3V、一头接地。"
+      },
+      "part": "pot1",
+      "fix": {
+        "ops": [
+          {
+            "op": "move_wire",
+            "wire": "w7",
+            "end": "from",
+            "to": "bb:b29"
+          },
+          {
+            "op": "move_wire",
+            "wire": "w8",
+            "end": "from",
+            "to": "bb:e28"
+          }
+        ]
+      }
+    },
+    {
+      "level": 4,
+      "text": {
+        "zh-CN": "光敏电阻这一路接的是几伏？打开「手册」里开发板引脚那一页，算一算 GPIO4 最高能承受多少。"
+      },
+      "point": "bb:j20",
+      "fix": {
+        "ops": [
+          {
+            "op": "move_wire",
+            "wire": "w3",
+            "end": "from",
+            "to": "bb:j15"
+          }
+        ]
+      }
+    },
+    {
+      "level": 5,
+      "text": {
+        "zh-CN": "天黑时 GPIO4 几乎没有变化，是因为分压电阻太小。打开光敏电阻那一页：10 Lux 时它是多少欧？固定电阻要和它在一个量级。把 220Ω 换成元件盒里合适的那个。"
+      },
+      "part": "r2",
+      "fix": {
+        "ops": [
+          {
+            "op": "remove_part",
+            "id": "r2"
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "r2",
+              "type": "resistor",
+              "attrs": {
+                "ohms": 10000
+              },
+              "at": {
+                "1": "bb:h21",
+                "2": "bb:h25"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "天亮时光敏电阻只有约 2kΩ，10kΩ 分到的电压高过旋钮定的门限，灯灭；天黑时它升到两万多欧，电压掉到门限以下，灯亮。三个数都是从手册里来的：哪只脚是滑动端、阻值的量级、引脚能承受几伏。买到的光敏电阻在 10–20kΩ 之间随便偏到哪头，拧一下旋钮就能调回来。"
+  },
+  "cards": [
+    "voltage-divider",
+    "absolute-maximum"
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一课学一样本事"
+      },
+      "text": {
+        "zh-CN": "前面几课里，接哪只脚、用多大电阻都是现成的。自己做东西时没人告诉你，答案在数据手册里。这一课给你一盏接错了的小夜灯，你照着手册把它修好。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "小夜灯是怎么工作的"
+      },
+      "text": {
+        "zh-CN": "光敏电阻和一个固定电阻串起来分压，中间点接到 GPIO4：光越强，这一点电压越高。电位器的中间脚接到 GPIO3，它的电压就是「门限」。程序很短：光的电压比门限低，就开灯。"
+      },
+      "tab": "code",
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "手册长什么样"
+      },
+      "text": {
+        "zh-CN": "右边多了一个「手册」页。第一张卡讲怎么翻一份手册：不用通读，按问题找。每张卡上有手册的页码和原文链接，建议点开原件对照着看一遍。卡片上的示意图是照手册里的数重新画的。"
+      },
+      "tab": "sheet",
+      "sheet": "how"
+    },
+    {
+      "title": {
+        "zh-CN": "第一个问题：脚怎么排"
+      },
+      "text": {
+        "zh-CN": "蓝色的电位器三只脚不是一字排开：中间那只插在隔壁一排。哪只脚是什么，看它的手册图纸。现在这盏灯的接线，是照着「从左到右：电源、地、信号」猜的。"
+      },
+      "tab": "sheet",
+      "sheet": "pot"
+    },
+    {
+      "title": {
+        "zh-CN": "第二个问题：能接几伏"
+      },
+      "text": {
+        "zh-CN": "开发板上同时有 5V 和 3.3V 两种电源脚。接传感器之前，先查清楚引脚最高能承受多少。"
+      },
+      "tab": "sheet",
+      "sheet": "esp"
+    },
+    {
+      "title": {
+        "zh-CN": "第三个问题：用多大电阻"
+      },
+      "text": {
+        "zh-CN": "光敏电阻的手册不会直接告诉你配多大电阻，但给了它在 10 Lux 时是多少欧。元件盒里有 220Ω、1kΩ、10kΩ、100kΩ，选哪个要自己算。要换电阻：点板上的电阻，在「元件」页里拿掉，再从元件盒里放新的。"
+      },
+      "tab": "sheet",
+      "sheet": "ldr"
+    },
+    {
+      "title": {
+        "zh-CN": "开始修"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」：情景会先给 300 Lux（天亮），第 2 秒变成 5 Lux（天黑），第 4 秒把旋钮拧到最低。先看现在错成什么样。卡住了就点左下的「给我一点提示」。修好顺序不限，但小心：有些错要等别的修好了才会露出来。"
+      },
+      "view": "desk"
+    }
+  ],
+  "sheets": [
+    {
+      "id": "how",
+      "title": "手册怎么翻",
+      "doc": "任何一份数据手册",
+      "figure": "anatomy",
+      "intro": "数据手册（datasheet）是厂家写给用的人看的说明书。几十页很正常，没有人从头读到尾。带着一个问题进去，找到那一页就出来。",
+      "rows": [
+        [
+          "这是什么、能干什么",
+          "第一页：名字、特点、照片"
+        ],
+        [
+          "哪只脚是什么",
+          "找 Pin、Pinout、Pin Configuration，或者尺寸图"
+        ],
+        [
+          "接多大电压会坏",
+          "Absolute Maximum Ratings（绝对最大值）"
+        ],
+        [
+          "平时该怎么用",
+          "Recommended Operating Conditions（建议工作条件）"
+        ],
+        [
+          "实际表现是多少",
+          "Electrical Characteristics（电气特性）表：最小 Min、典型 Typ、最大 Max"
+        ],
+        [
+          "尺寸和孔距",
+          "Dimensions、Mechanical、Outline"
+        ]
+      ],
+      "tips": [
+        "看表一定连着单位和测试条件一起看：同一个数，换个条件就不成立。",
+        "先认准型号和后缀：同一个系列里不同型号，脚位可能不一样。"
+      ]
+    },
+    {
+      "id": "pot",
+      "title": "电位器：哪只脚是滑动端",
+      "doc": "Bourns 3362 系列手册",
+      "page": "第 1 页",
+      "url": "https://www.bourns.com/docs/Product-Datasheets/3362.pdf",
+      "figure": "pot",
+      "intro": "要回答的问题：三只脚里哪一只是中间的滑动端？它们在板子上怎么排？",
+      "rows": [
+        [
+          "电路符号旁",
+          "1 = CCW 端，2 = WIPER（滑动端），3 = CW 端"
+        ],
+        [
+          "3362P 引脚图",
+          "1、3 脚在一排，2 脚偏出 2.54mm"
+        ],
+        [
+          "Adjustment Angle",
+          "240° nom.（能调的角度，标称）"
+        ],
+        [
+          "Power Rating",
+          "0.50 W（70℃ 时）"
+        ],
+        [
+          "Resistance Tolerance",
+          "±10 % std."
+        ]
+      ],
+      "tips": [
+        "引脚图是从底面（有脚的那面）看的。翻到正面看，左右是反过来的：认脚要认编号，别认左右。",
+        "脚的编号印在壳体上。2 号永远是滑动端：两头接电源和地，2 号接信号。",
+        "型号后缀 P、H、F、U……决定脚怎么排，买错后缀就插不进原来的位置。"
+      ]
+    },
+    {
+      "id": "ldr",
+      "title": "光敏电阻：多亮是多少欧",
+      "doc": "森霸 GL55 系列手册（经销商网站上的副本）",
+      "page": "第 1–3 页",
+      "url": "https://cdn.shopify.com/s/files/1/0699/1344/4452/files/GL55_Series_Photoresistor.pdf",
+      "figure": "ldr",
+      "intro": "要回答的问题：和它串一个多大的固定电阻，天黑和天亮时分压点的电压才差得开？",
+      "rows": [
+        [
+          "型号 GL5528",
+          ""
+        ],
+        [
+          "Light resistance（10 Lux 亮电阻）",
+          "10–20 kΩ"
+        ],
+        [
+          "Dark resistance（暗电阻）",
+          "1 MΩ"
+        ],
+        [
+          "γ 值",
+          "0.6"
+        ],
+        [
+          "Max. voltage / power",
+          "150 V / 100 mW"
+        ],
+        [
+          "测试条件",
+          "先用 400–600 Lux 照两小时，再用 10 Lux 测；暗电阻是关灯 10 秒后的值"
+        ]
+      ],
+      "tips": [
+        "亮电阻给的是一个范围：同一批里能差一倍。设计要让 10k 和 20k 两头都能用，剩下的差别靠旋钮调。",
+        "γ 说的是亮度变 10 倍时阻值怎么变：R100 = R10 ÷ 10^γ。γ = 0.6、R10 取 15kΩ，100 Lux 时约 3.8kΩ。",
+        "固定电阻选在「要分辨的两种亮度下的阻值」中间。这盏灯：天黑（约 5 Lux）两万多欧，天亮（300 Lux）两千欧左右。"
+      ]
+    },
+    {
+      "id": "esp",
+      "title": "开发板引脚：最多能接几伏",
+      "doc": "ESP32-C3 芯片数据手册",
+      "page": "第 55、56 页",
+      "url": "https://documentation.espressif.com/esp32-c3_datasheet_en.pdf",
+      "figure": "esp",
+      "intro": "要回答的问题：分压点要接到 GPIO4 上，这只脚最高能承受多少伏？",
+      "rows": [
+        [
+          "第 55 页 · 绝对最大值：供电脚",
+          "−0.3 ～ 3.6 V"
+        ],
+        [
+          "第 55 页 · 建议供电",
+          "3.0 ～ 3.6 V，典型 3.3 V"
+        ],
+        [
+          "第 56 页 · VIH 输入高电平",
+          "0.75 × VDD ～ VDD + 0.3 V"
+        ],
+        [
+          "第 56 页 · VIL 输入低电平",
+          "−0.3 ～ 0.25 × VDD V"
+        ],
+        [
+          "第 55 页 · 所有 IO 输出电流之和",
+          "最大 1000 mA"
+        ]
+      ],
+      "tips": [
+        "「绝对最大值」是超过就可能坏的线，不是可以长期用的值。手册原文也说：它只是应力额定值，不代表在这里能正常工作。",
+        "绝对最大值表里没有单独列 GPIO。引脚的上限要从直流特性表读：VIH 最大是 VDD + 0.3，供电 3.3V 时就是 3.6V。",
+        "所以 3.3V 的板子，任何接到引脚上的信号都不能由 5V 分压出超过 3.6V 的电压。最省心的做法：传感器也用 3.3V 供电。"
+      ]
+    },
+    {
+      "id": "switch",
+      "title": "手册也有没写的",
+      "doc": "硕方 SS-12D00 拨动开关规格书",
+      "page": "共 1 页",
+      "url": "https://atta.szlcsc.com/upload/public/pdf/source/20240529/1037A069FE9BBCECE56007AB916D4384.pdf",
+      "figure": "switch",
+      "intro": "这个开关不在小夜灯里，但值得看一眼：很多便宜元件的规格书只有一页。",
+      "rows": [
+        [
+          "Contact Rating",
+          "0.5 A，24 V DC"
+        ],
+        [
+          "Initial Contact Resistance",
+          "50 mΩ max."
+        ],
+        [
+          "电路图",
+          "只画了「中间脚接两边之一」"
+        ],
+        [
+          "拨柄往左时接哪只脚",
+          "没有写"
+        ]
+      ],
+      "tips": [
+        "手册没写的，不要猜：用万用表的通断档量一下。",
+        "找不到手册、或者卖家给的图和手上的实物对不上时，以量出来的为准。"
+      ]
+    }
+  ]
+}
