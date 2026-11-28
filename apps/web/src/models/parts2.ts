@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { V, mat, std, box, cyl, bar, rod, bentWire, roundRect, slab, canvasTexture, decal } from './common.ts';
 
-export type Live = { attrs: Record<string, any>; on?: boolean; /** 电路通着电没有（不传当作通着） */ powered?: boolean; phase: number };
+export type Live = { attrs: Record<string, any>; on?: boolean; /** 电路通着电没有（不传当作通着） */ powered?: boolean; phase: number; /** RGB 灯三个通道的亮度 0–1，和已经烧坏的通道 */ glow?: { r: number; g: number; b: number }; dead?: string[] };
 export type Built = { group: THREE.Group; pickable: THREE.Object3D[]; update?: (live: Live) => void };
 const center = (pins: THREE.Vector3[]) => pins.reduce((a, b) => a.add(b.clone()), V(0, 0, 0)).multiplyScalar(1 / pins.length);
 const flatPin = (group: THREE.Group, q: THREE.Vector3, fromY: number, w = 0.6, t = 0.3) => group.add(bar(V(q.x, fromY, q.z), V(q.x, q.y - 3, q.z), w, t));
@@ -148,4 +148,22 @@ export function buildPir(pins: THREE.Vector3[], def: any): Built {
   return { group, pickable: [board, ...lens.children] };
 }
 
-export const SHAPES: Record<string, (pins: THREE.Vector3[], def: any) => Built> = { trimpot: buildTrimpot, ldr: buildLdr, ntc: buildNtc, buzzer: buildBuzzer, slide: buildSlide, pir: buildPir };
+/** 共阴 RGB 灯：5mm 的雾面透镜里并排三颗芯片（红、绿、蓝），四只脚，最长的那只是公共负极。三个通道的光在雾面透镜里混成一种颜色 */
+export function buildRgb(pins: THREE.Vector3[], def: any): Built {
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, y0 = top + 4.0;
+  const lensM = new THREE.MeshPhysicalMaterial({ color: '#e9ecef', roughness: 0.62, clearcoat: 0.25, clearcoatRoughness: 0.5, transparent: true, opacity: 0.97, emissive: '#000000', emissiveIntensity: 0 });
+  const prof = [[0.001, 0], [2.95, 0], [2.95, 1.0], [2.5, 1.0], [2.5, 6.1], [2.3, 7.2], [1.7, 8.1], [0.9, 8.55], [0.001, 8.7]].map(([x, y]) => new THREE.Vector2(x, y));
+  const lens = new THREE.Mesh(new THREE.LatheGeometry(prof, 40), lensM); lens.position.set(c.x, y0, c.z); group.add(lens);
+  const flat = box(0.5, 1.02, 2.2, lensM, c.x + (pins[0].x < pins[pins.length - 1].x ? -1 : 1) * 2.75, y0 + 0.5, c.z); group.add(flat);        // 凸缘上削平的那一边：靠着红色那只脚
+  const kIndex = def.pins.findIndex((p: any) => p.id === def.model.k), order = pins.map((q, k) => ({ q, k })).sort((a, b) => a.q.x - b.q.x), n = order.length;
+  order.forEach(({ q, k }, i) => { const x = c.x + (i - (n - 1) / 2) * 1.27;                                                                     // 透镜底下四只脚间距 1.27，往下张开插进相邻的四个孔
+    group.add(bentWire([V(x, y0 + 0.2, c.z), V(x, y0 - 1.2, c.z), V(q.x, top + 1.4, q.z), V(q.x, top - 3, q.z)], 0.25, 0.8), box(0.5, k === kIndex ? 2.6 : 1.8, 0.5, mat.tin, x, y0 + (k === kIndex ? 1.5 : 1.1), c.z)); });
+  const light = new THREE.PointLight('#ffffff', 0, 60, 2); light.position.set(c.x, y0 + 5, c.z); group.add(light);
+  const mix = new THREE.Color();
+  return { group, pickable: [lens], update: ({ glow, dead }) => {
+    const g = glow ?? { r: 0, g: 0, b: 0 }, level = Math.max(g.r, g.g, g.b); mix.setRGB(Math.min(1, g.r), Math.min(1, g.g * 0.95), Math.min(1, g.b));
+    lensM.emissive.copy(mix); lensM.emissiveIntensity = level > 0.02 ? 0.9 + level * 0.9 : 0; lensM.color.set(dead?.length === 3 ? '#4a3a32' : '#e9ecef').lerp(mix, Math.min(0.75, level)); light.color.copy(level > 0.02 ? mix : new THREE.Color('#ffffff')); light.intensity = level * 700;
+  } };
+}
+
+export const SHAPES: Record<string, (pins: THREE.Vector3[], def: any) => Built> = { rgb: buildRgb, trimpot: buildTrimpot, ldr: buildLdr, ntc: buildNtc, buzzer: buildBuzzer, slide: buildSlide, pir: buildPir };

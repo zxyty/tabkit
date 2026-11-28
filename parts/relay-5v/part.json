@@ -1,0 +1,202 @@
+{
+  "$schema": "../../packages/parts-sdk/schema/part.schema.json",
+  "id": "relay-5v",
+  "name": {
+    "zh-CN": "5V 继电器模块（1 路）"
+  },
+  "short": {
+    "zh-CN": "继电器"
+  },
+  "category": "output",
+  "shape": "template",
+  "pins": [
+    {
+      "id": "VCC",
+      "name": {
+        "zh-CN": "模块电源（5V）"
+      },
+      "col": 0
+    },
+    {
+      "id": "GND",
+      "name": {
+        "zh-CN": "地"
+      },
+      "col": 1
+    },
+    {
+      "id": "IN",
+      "name": {
+        "zh-CN": "控制脚：接开发板的输出脚"
+      },
+      "col": 2
+    },
+    {
+      "id": "NC",
+      "name": {
+        "zh-CN": "常闭：平时和公共端相通"
+      },
+      "col": 4
+    },
+    {
+      "id": "COM",
+      "name": {
+        "zh-CN": "公共端"
+      },
+      "col": 5
+    },
+    {
+      "id": "NO",
+      "name": {
+        "zh-CN": "常开：吸合后才和公共端相通"
+      },
+      "col": 6
+    }
+  ],
+  "attrs": {
+    "trigger": {
+      "default": "high"
+    }
+  },
+  "controls": [
+    {
+      "attr": "trigger",
+      "label": "触发方式（板上的跳线）",
+      "kind": "choice",
+      "options": [
+        [
+          "high",
+          "高电平触发"
+        ],
+        [
+          "low",
+          "低电平触发"
+        ]
+      ]
+    }
+  ],
+  "model": {
+    "kind": "relay",
+    "vcc": "VCC",
+    "gnd": "GND",
+    "in": "IN",
+    "com": "COM",
+    "nc": "NC",
+    "no": "NO",
+    "params": {
+      "coil_ohms": 70,
+      "idle_ohms": 2000,
+      "in_ohms": 10000,
+      "pickup_volts": 3.75,
+      "release_volts": 0.5,
+      "in_high_volts": 2,
+      "in_low_volts": 1.5
+    },
+    "active": {
+      "says": {
+        "zh-CN": "吸合"
+      }
+    }
+  },
+  "ratings": {
+    "i_contact": {
+      "value": 10,
+      "unit": "A",
+      "note": {
+        "zh-CN": "触点能通过的电流（壳上印的）"
+      }
+    }
+  },
+  "docs": {
+    "zh-CN": "用小电流控制大电流的开关。左边三只脚是控制这一侧：VCC 接 5V、GND 接地、IN 接开发板的一只输出脚。右边三只脚是被控制的那一侧，和左边在电气上完全隔开：平时公共端（COM）和常闭（NC）相通；IN 到了触发电平，线圈通电把触点吸过去，「嗒」的一声，公共端改成和常开（NO）相通。想让它控制一盏灯，就把灯串在 COM 和 NO 之间那条路上。吸合的时候线圈要 70mA 左右，这个电流走 VCC，不走 IN，所以开发板的引脚带得动。"
+  },
+  "limits": {
+    "zh-CN": "这里的参数是凭常见的 SRD-05VDC 继电器模块写的，没有对照规格书核对：线圈按 70Ω（5V 时约 71mA）、电源到 3.75V 以上才吸得动、输入脚 2V 以上算高。真的模块上控制侧和触点侧之间有光耦或三极管，这里只按「到了门限就吸合」算；吸合和释放各要几毫秒，这里是下一毫秒就换；触点的抖动、断开感性负载时的火花都没有模拟。触点侧只适合在仿真里接低压电路：**真的继电器能接 220V，零基础不要碰市电。**"
+  },
+  "mechanical": {
+    "note": {
+      "zh-CN": "实物的触点是一排螺丝接线端子，插不进面包板；这里为了能在面包板上接线，把三个触点也引到了同一排排针上（中间空一格），板子比实物短。外形是示意。"
+    }
+  },
+  "visual": {
+    "shapes": [],
+    "template": {
+      "type": "board",
+      "size": [
+        19,
+        44
+      ],
+      "color": "#1a1a1d",
+      "label": "RELAY 5V",
+      "holes": true,
+      "on": [
+        {
+          "kind": "block",
+          "at": [
+            0,
+            20
+          ],
+          "size": [
+            15.5,
+            15,
+            19
+          ],
+          "color": "#2460c8",
+          "label": "SRD-05VDC"
+        },
+        {
+          "kind": "terminal",
+          "at": [
+            0,
+            37
+          ],
+          "ways": 3,
+          "color": "#2a62c4"
+        },
+        {
+          "kind": "led",
+          "at": [
+            -7,
+            6.5
+          ],
+          "color": "#ff3b30",
+          "lights": "on"
+        },
+        {
+          "kind": "led",
+          "at": [
+            7,
+            6.5
+          ],
+          "color": "#34c759",
+          "lights": "power"
+        },
+        {
+          "kind": "r",
+          "at": [
+            -3.5,
+            6.5
+          ],
+          "mark": "102",
+          "along": "x"
+        },
+        {
+          "kind": "r",
+          "at": [
+            3.5,
+            6.5
+          ],
+          "mark": "102",
+          "along": "x"
+        }
+      ]
+    }
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "1路 5V 继电器模块 高低电平触发"
+    },
+    "price_cny": 4
+  },
+  "license": "Apache-2.0"
+}

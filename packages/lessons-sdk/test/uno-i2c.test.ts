@@ -58,3 +58,11 @@ test('串口能收字：发一行过去，程序原样回一行', { skip }, asyn
   const sim = run(fw, diagram(), 1.0, (s) => s.sendSerial('hello 42\n')), serial = sim.events.filter((e: any) => e.kind === 'serial').map((e: any) => e.text);
   assert.deepEqual(serial.filter((s: string) => s.startsWith('got')), ['got hello 42']);
 });
+
+test('自己定的检查：串口里出现过某段字、屏上有画面', { skip }, async () => {
+  const { runScenario } = await import('../src/index.ts');
+  const lesson = { promises: [{ id: 'a', text: 'a' }, { id: 'b', text: 'b' }, { id: 'c', text: 'c' }] };
+  const r = runScenario({ lesson, scenario: { run: 1.2, steps: [], expect: [{ promise: 'a', says: 'T=26.5' }, { promise: 'b', says: 'T=99' }, { promise: 'c', screen: 'o1', lit: [1, 8192] }] }, diagram: diagram(), defs, firmware: await build(SKETCH) });
+  assert.deepEqual(r.checks.map((c) => c.pass), [true, false, true], r.checks.map((c) => c.detail).join(' | '));
+  assert.match(r.checks[1].detail, /没有出现过「T=99」/);
+});

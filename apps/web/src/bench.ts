@@ -11,6 +11,8 @@ export type Project = {
   code: string | null;
   /** 通电脚本：通电几秒，中途做哪些动作 */
   seconds: number; steps: ScriptStep[];
+  /** 自己定的「应该发生什么」 */
+  wants?: Want[];
 };
 
 const KEY = 'tabkit.projects.v1';
@@ -70,26 +72,43 @@ export function newProject(template: string, defs: Record<string, PartDef>, name
 export function importProject(text: string): Project {
   const j = JSON.parse(text);
   if (!j || !Array.isArray(j.diagram?.parts) || !Array.isArray(j.diagram?.wires)) throw new Error('这不是 Tabkit 的工程文件');
-  const p: Project = { id: newId(), name: String(j.name ?? '导入的工程').slice(0, 60), updated: Date.now(), diagram: { parts: j.diagram.parts, wires: j.diagram.wires }, code: typeof j.code === 'string' ? j.code : null, seconds: Math.max(1, Math.min(60, +j.seconds || 5)), steps: Array.isArray(j.steps) ? j.steps : [] };
+  const p: Project = { id: newId(), name: String(j.name ?? '导入的工程').slice(0, 60), updated: Date.now(), diagram: { parts: j.diagram.parts, wires: j.diagram.wires }, code: typeof j.code === 'string' ? j.code : null, seconds: Math.max(1, Math.min(60, +j.seconds || 5)), steps: Array.isArray(j.steps) ? j.steps : [], wants: cleanWants(j.wants) };
   const parts = adopt(j.parts); if (parts.refused) console.warn(`工程里有 ${parts.refused} 个自做元件没通过检查，没有收下`);
   const known = new Set([...Object.keys(customDefs())]);
   const missing = p.diagram.parts.filter((x) => String(x.type).startsWith('u-') && !known.has(x.type)); if (missing.length) throw new Error('工程里用到的自做元件没通过检查：' + missing.map((x) => x.id).join('、'));
   saveProject(p); return p;
 }
 /** 导出的文件里带上工程用到的自做元件，换台设备导入也能打开 */
-export const exportProject = (p: Project) => { const mine = customDefs(), used = [...new Set(p.diagram.parts.map((x) => x.type))].filter((t) => mine[t]); return JSON.stringify({ tabkit: 1, name: p.name, diagram: p.diagram, code: p.code, seconds: p.seconds, steps: p.steps, ...(used.length ? { parts: used.map((t) => storedOf(mine[t])) } : {}) }, null, 2); };
+export const exportProject = (p: Project) => { const mine = customDefs(), used = [...new Set(p.diagram.parts.map((x) => x.type))].filter((t) => mine[t]); return JSON.stringify({ tabkit: 1, name: p.name, diagram: p.diagram, code: p.code, seconds: p.seconds, steps: p.steps, ...(p.wants?.length ? { wants: p.wants } : {}), ...(used.length ? { parts: used.map((t) => storedOf(mine[t])) } : {}) }, null, 2); };
 
 export const boardOf = (d: Diagram): 'esp32-c3-devkitm-1' | 'arduino-uno' | null => (d.parts.some((p) => p.type.startsWith('esp32')) ? 'esp32-c3-devkitm-1' : d.parts.some((p) => p.type === 'arduino-uno') ? 'arduino-uno' : null);
 
 /** 把工程包装成和一节课一样的结构，页面其余部分就不用分两套写 */
+/** 自己定的「应该发生什么」。says：串口里出现过这段字；active：第 at 秒时这个元件在亮 / 在响（is = false 是没动）；screen：这块屏上有画面 */
+export type Want = { kind: 'says'; text: string } | { kind: 'active'; part: string; at: number; is: boolean } | { kind: 'screen'; part: string };
+export function cleanWants(list: unknown): Want[] {
+  const out: Want[] = [], id = (v: unknown) => (typeof v === 'string' && /^[\w-]{1,24}$/.test(v) ? v : null);
+  for (const w of Array.isArray(list) ? list.slice(0, 12) : []) {
+    if (w?.kind === 'says' && typeof w.text === 'string' && w.text.trim()) out.push({ kind: 'says', text: w.text.slice(0, 60) });
+    else if (w?.kind === 'active' && id(w.part)) out.push({ kind: 'active', part: w.part, at: Math.max(0, Math.min(60, +w.at || 0)), is: w.is !== false });
+    else if (w?.kind === 'screen' && id(w.part)) out.push({ kind: 'screen', part: w.part });
+  }
+  return out;
+}
+/** 自己定的检查 → 课程格式里的「承诺」和「每次通电要查的」 */
+export function wantChecks(wants: Want[] = []) {
+  const text = (w: Want) => (w.kind === 'says' ? `串口打印出「${w.text}」` : w.kind === 'screen' ? `${w.part} 屏上有画面` : `第 ${w.at} 秒时 ${w.part} ${w.is ? '在亮（在响）' : '没有动'}`);
+  return { promises: wants.map((w, k) => ({ id: 'want' + k, text: { 'zh-CN': text(w) }, mine: k })), expect: wants.map((w, k) => ({ promise: 'want' + k, ...(w.kind === 'says' ? { says: w.text } : w.kind === 'screen' ? { screen: w.part, lit: [1, 8192] } : { active: w.part, at: w.at, is: w.is }) })) };
+}
 export function benchLesson(p: Project, mine: string[] = []) {
+  const mineChecks = wantChecks(p.wants);
   const board = boardOf(p.diagram), esp = board?.startsWith('esp32');
   return {
     id: 'bench', bench: true, title: { 'zh-CN': p.name }, board, hints: [],
-    box: [{ part: 'resistor', count: 99 }, { part: 'led-5mm', count: 99 }, { part: 'button-6mm', count: 99 }, { part: 'oled-ssd1306', count: 9 }, { part: 'aht20', count: 9 }, { part: 'pot-10k', count: 99 }, { part: 'ldr-gl5528', count: 99 }, { part: 'ntc-10k', count: 99 }, { part: 'buzzer-active', count: 99 }, { part: 'switch-slide', count: 99 }, { part: 'pir-am312', count: 99 }, ...mine.map((part) => ({ part, count: 99 })), { part: 'battery-3aa', count: 1 }, { part: 'wifi-router', count: 1 }],
+    box: [{ part: 'resistor', count: 99 }, { part: 'led-5mm', count: 99 }, { part: 'button-6mm', count: 99 }, { part: 'oled-ssd1306', count: 9 }, { part: 'aht20', count: 9 }, { part: 'pot-10k', count: 99 }, { part: 'ldr-gl5528', count: 99 }, { part: 'ntc-10k', count: 99 }, { part: 'buzzer-active', count: 99 }, { part: 'switch-slide', count: 99 }, { part: 'pir-am312', count: 99 }, { part: 'led-rgb', count: 99 }, { part: 'relay-5v', count: 9 }, ...mine.map((part) => ({ part, count: 99 })), { part: 'battery-3aa', count: 1 }, { part: 'wifi-router', count: 1 }],
     start: board ? { code: esp ? { micropython: './main.py' } : { arduino: './sketch.ino' } } : {},
-    promises: [{ id: 'safe', text: { 'zh-CN': '什么都不损坏' } }, ...(esp ? [{ id: 'alive', text: { 'zh-CN': '程序没有出错停下' } }] : [])],
-    scenarios: [{ id: 'script', name: { 'zh-CN': `通电 ${p.seconds} 秒` }, run: p.seconds, steps: p.steps, expect: [{ promise: 'safe', damaged: [] }, ...(esp ? [{ promise: 'alive', damaged: [], running: true }] : [])] }],
+    promises: [{ id: 'safe', text: { 'zh-CN': '什么都不损坏' } }, ...(esp ? [{ id: 'alive', text: { 'zh-CN': '程序没有出错停下' } }] : []), ...mineChecks.promises],
+    scenarios: [{ id: 'script', name: { 'zh-CN': `通电 ${p.seconds} 秒` }, run: p.seconds, steps: p.steps, expect: [{ promise: 'safe', damaged: [] }, ...(esp ? [{ promise: 'alive', damaged: [], running: true }] : []), ...mineChecks.expect] }],
   };
 }
 
@@ -116,7 +135,7 @@ export function placeHint(def: PartDef): string {
 }
 /** 给新元件起一个没用过的名字：r1、led2、btn1… */
 export function freshId(d: Diagram, type: string): string {
-  const base = ({ resistor: 'r', 'led-5mm': 'led', 'button-6mm': 'btn', 'oled-ssd1306': 'oled', aht20: 'sensor', 'battery-3aa': 'bat', 'wifi-router': 'router', wire: 'w', 'pot-10k': 'pot', 'ldr-gl5528': 'ldr', 'ntc-10k': 'ntc', 'buzzer-active': 'bz', 'switch-slide': 'sw', 'pir-am312': 'pir' } as Record<string, string>)[type] ?? type.replace(/[^a-z]/g, '').slice(0, 4);
+  const base = ({ resistor: 'r', 'led-5mm': 'led', 'button-6mm': 'btn', 'oled-ssd1306': 'oled', aht20: 'sensor', 'battery-3aa': 'bat', 'wifi-router': 'router', wire: 'w', 'pot-10k': 'pot', 'ldr-gl5528': 'ldr', 'ntc-10k': 'ntc', 'buzzer-active': 'bz', 'switch-slide': 'sw', 'pir-am312': 'pir', 'led-rgb': 'rgb', 'relay-5v': 'relay' } as Record<string, string>)[type] ?? type.replace(/[^a-z]/g, '').slice(0, 4);
   const used = new Set([...d.parts.map((p) => p.id), ...d.wires.map((w) => w.id)]);
   if ((type === 'battery-3aa' || type === 'wifi-router') && !used.has(base)) return base;
   for (let n = 1; ; n++) if (!used.has(base + n)) return base + n;

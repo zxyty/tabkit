@@ -4,7 +4,7 @@ import { createScene, terminalPos, layoutBoards, boardIds, stripOf, type Moment 
 import { setupAI } from './ai.ts';
 import { customDefs, addCustom, removeCustom, setReal } from './mylib.ts';
 import { openPartLab } from './partlab.ts';
-import { listProjects, loadProject, saveProject, deleteProject, newProject, importProject, exportProject, benchLesson, footprint, placeHint, freshId, espPlacement, DEFAULT_CODE, TEMPLATES, type Project } from './bench.ts';
+import { listProjects, loadProject, saveProject, deleteProject, newProject, importProject, exportProject, benchLesson, wantChecks, cleanWants, footprint, placeHint, freshId, espPlacement, DEFAULT_CODE, TEMPLATES, type Project } from './bench.ts';
 import { buildNetlist, ohmsNow, attrsOf, type Diagram, type PartDef } from '../../../packages/board/src/index.ts';
 import { Circuit, fmt } from '../../../packages/circuit/src/index.ts';
 import { applyOps, type Op, type Run, type Step, type Firmware } from '../../../packages/lessons-sdk/src/index.ts';
@@ -383,6 +383,17 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
   else if (selected?.part) {
     const p = diagram.parts.find((x) => x.id === selected!.part)!, def = defs[p.type], c: any = net.comps.find((x) => x.id === p.id);
     if (c?.kind === 'diode') { const st = m.state[p.id]; rows.push(['状态', st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : (m.light[p.id] ?? 0) > 0.05 ? '亮着' : '灭着', st ? 'bad' : '']); rows.push(['两端电压', fmt(r.v[c.a] - r.v[c.k], 'V')]); rows.push(['电流', fmt(r.i[p.id], 'A'), r.i[p.id] > def.ratings.if_max.value ? 'bad' : '']); }
+    else if (def.model?.kind === 'rgb') {
+      const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0;
+      for (const ch of def.model.channels) { const id = `${p.id}#${ch.id}`, st = m.state[id], i = r.i[id] ?? 0; rows.push([ch.label.replace('芯片', ''), st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : (m.light[id] ?? 0) > 0.05 ? `亮着，${fmt(i, 'A')}` : '灭着', st || i > def.ratings.if_max.value ? 'bad' : '']); }
+      rows.push(['公共负极的电压', fmt(vAt(def.model.k), 'V'), vAt(def.model.k) > 0.3 ? 'bad' : '']);
+    }
+    else if (def.model?.kind === 'relay') {
+      const mm = def.model, vAt = (k: string) => r.v[net.netOf(`${p.id}:${mm[k]}`)] ?? 0, supply = vAt('vcc') - vAt('gnd'), on = !!m.states[p.id];
+      rows.push(['状态', on ? '吸合：公共端接常开' : '释放：公共端接常闭']); rows.push(['模块电源', fmt(supply, 'V'), supply < mm.params.pickup_volts ? 'bad' : '']);
+      rows.push(['控制脚 IN 的电压', fmt(vAt('in') - vAt('gnd'), 'V')]); rows.push(['线圈这一侧耗电', fmt(Math.abs(r.i[p.id] ?? 0), 'A')]); rows.push(['流过触点的电流', fmt(Math.abs(r.i[p.id + (on ? '#no' : '#nc')] ?? 0), 'A')]);
+      if (supply < mm.params.pickup_volts && supply > 0.5) rows.push(['提醒', `电源只有 ${fmt(supply, 'V')}，要 ${mm.params.pickup_volts}V 以上才吸得动`, 'bad']);
+    }
     else if (def.shape) {
       // 第二批元件：按它是哪种电气行为显示
       const now = { ...attrsOf(def, p), ...(m.attrs[p.id] ?? {}) }, k = def.model.kind, vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0;
@@ -654,10 +665,24 @@ function renderBenchNav() {
       diagram.parts.some((q) => defs[q.type]?.mcu) ? el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1), type: 'hello' }]) }, '＋ 往串口发一行') : null,
       ...diagram.parts.flatMap((q) => (defs[q.type]?.controls ?? []).map((c: any) => el('button', { class: 'small', onclick: () => { const cur = attrsOf(defs[q.type], q)[c.attr], value = c.kind === 'choice' ? c.options.find((o: any) => String(o[0]) !== String(cur))[0] : c.percent ? (cur > 0.5 ? 0.1 : 0.9) : cur > (c.min + c.max) / 2 ? c.min : c.max; script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1 + steps.length), set: q.id, attr: c.attr, value }]); } }, `＋ 改 ${q.id} 的${c.label}`)))),
     !buttons.length && !sensors.length && !diagram.parts.some((q) => defs[q.type]?.controls || defs[q.type]?.mcu) ? el('p', { class: 'dim' }, '板上有按键、旋钮、开关或者传感器时，这里可以安排「第几秒按一下」「第几秒拧到多少」「第几秒有人经过」，每次通电照着做一遍。') : null);
+  const choose = (value: any, options: Array<[any, string]>, on: (v: string) => void, label: string) => { const sel = el('select', { class: 'field', 'aria-label': label }, ...options.map(([v, t]) => el('option', { value: v, selected: String(v) === String(value) }, t))) as HTMLSelectElement; sel.onchange = () => on(sel.value); return sel; };
+  // 自己定的检查：每次通电以后和「不损坏」一起判
+  const wants = cleanWants(project!.wants), setWants = (list: any[]) => { project = { ...project!, wants: cleanWants(list) }; saveProject(project); const c = wantChecks(project.wants); lesson.promises = [...lesson.promises.filter((q: any) => q.mine == null), ...c.promises]; scenario.expect = [...scenario.expect.filter((q: any) => !String(q.promise).startsWith('want')), ...c.expect]; run = null; cursor = 0; render(); };
+  const lightsOrLoads = diagram.parts.filter((q) => defs[q.type]?.model?.light || defs[q.type]?.model?.active || defs[q.type]?.model?.kind === 'load'), screens = diagram.parts.filter((q) => defs[q.type]?.model?.screen);
+  $('scriptBox').append(el('div', { class: 'wants' }, el('small', {}, '还要检查（自己定）'),
+    ...wants.map((w, k) => el('div', { class: 'srow' },
+      ...(w.kind === 'says' ? (() => { const i = el('input', { class: 'field grow', value: w.text, maxlength: 60, 'aria-label': '串口里要出现的字' }) as HTMLInputElement; i.onchange = () => setWants(wants.map((q, n) => (n === k ? { ...q, text: i.value } : q))); return [el('span', {}, '串口打印出'), i]; })()
+        : w.kind === 'screen' ? [el('span', {}, `${w.part} 屏上有画面`)]
+        : [el('span', {}, '第'), num(w.at, (v) => setWants(wants.map((q, n) => (n === k ? { ...q, at: v } : q))), { 'aria-label': '第几秒' }), el('span', {}, `秒 ${w.part}`), choose(w.is ? 1 : 0, [[1, '在亮（在响）'], [0, '没有动']], (v) => setWants(wants.map((q, n) => (n === k ? { ...q, is: v === '1' } : q))), '应该怎样')]),
+      el('button', { class: 'x', 'aria-label': '删掉这条检查', onclick: () => setWants(wants.filter((_, n) => n !== k)) }, '×'))),
+    el('div', { class: 'btnrow' },
+      board ? el('button', { class: 'small', onclick: () => setWants([...wants, { kind: 'says', text: 'ok' }]) }, '＋ 串口要打印出…') : null,
+      ...lightsOrLoads.slice(0, 6).map((q) => el('button', { class: 'small', onclick: () => setWants([...wants, { kind: 'active', part: q.id, at: Math.min(scenario.run, 1), is: true }]) }, `＋ 某一刻 ${q.id} 要亮（响）`)),
+      ...screens.map((q) => el('button', { class: 'small', onclick: () => setWants([...wants, { kind: 'screen', part: q.id }]) }, `＋ ${q.id} 屏上要有画面`))),
+    !board && !lightsOrLoads.length ? el('p', { class: 'dim' }, '板上有灯、蜂鸣器、屏幕或者开发板以后，可以在这里定「应该发生什么」，每次通电自动核对。') : null));
   // 元件盒：想放多少放多少
   const armed = (type: string) => arming?.kind === 'part' && arming.type === type;
   const item = (ico: string, label: string, sub: string, on: boolean, onclick: () => void, disabled = false) => el('button', { class: 'boxitem' + (on ? ' on' : ''), disabled: busy || disabled, onclick }, el('i', { class: 'ico ' + ico }), el('span', {}, label), el('small', {}, sub));
-  const choose = (value: any, options: Array<[any, string]>, on: (v: string) => void, label: string) => { const sel = el('select', { class: 'field', 'aria-label': label }, ...options.map(([v, t]) => el('option', { value: v, selected: String(v) === String(value) }, t))) as HTMLSelectElement; sel.onchange = () => on(sel.value); return sel; };
   const has = (kind: string) => diagram.parts.some((p) => defs[p.type]?.model?.kind === kind), extra = diagram.parts.filter((p) => defs[p.type]?.breadboard).slice(1), lastBb = extra.at(-1), inUse = (id: string) => [...occupied()].some((h) => h.startsWith(id + ':'));
   const colors = Object.keys(defs['led-5mm'].variants.color), CN: Record<string, string> = { red: '红', green: '绿', yellow: '黄', blue: '蓝', white: '白' };
   put($('box'),

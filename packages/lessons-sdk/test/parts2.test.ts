@@ -68,3 +68,12 @@ test('人体感应模块：有人时输出接近电源电压，没人时接近 0
   sim.setAttr('pir1', 'motion', 1); assert.ok(volts(sim, 'bb:a11') > 4.4, `有人：${volts(sim, 'bb:a11')}`);
   assert.ok(sim.solution().i.bat < 0.0001, `待机电流 ${sim.solution().i.bat}`);
 });
+
+test('自己定的检查：某一刻某个元件在不在工作；板上没有这个元件、时间超出通电时长都说得清', () => {
+  const diagram = { parts: [bb, bat, { id: 'sw1', type: 'switch-slide', attrs: { pos: 1 }, at: { 1: 'bb:c10', C: 'bb:c11', 2: 'bb:c12' } }, { id: 'bz1', type: 'buzzer-active', at: { POS: 'bb:c20', NEG: 'bb:c23' } }], wires: [{ id: 'w1', from: 'bb:bp.5', to: 'bb:a11' }, { id: 'w2', from: 'bb:a12', to: 'bb:a20' }, { id: 'w3', from: 'bb:a23', to: 'bb:bn.20' }] };
+  const lesson = { promises: [{ id: 'a', text: 'a' }, { id: 'b', text: 'b' }, { id: 'c', text: 'c' }, { id: 'd', text: 'd' }, { id: 'e', text: 'e' }] };
+  const r = runScenario({ lesson, scenario: { run: 1, steps: [{ at: 0.5, set: 'sw1', attr: 'pos', value: 2 }], expect: [{ promise: 'a', active: 'bz1', at: 0.3, is: false }, { promise: 'b', active: 'bz1', at: 0.8, is: true }, { promise: 'c', active: 'bz1', at: 0.3, is: true }, { promise: 'd', active: 'nope', at: 0.3 }, { promise: 'e', active: 'bz1', at: 9 }] }, diagram, defs });
+  assert.deepEqual(r.checks.map((c) => c.pass), [true, true, false, false, false], r.checks.map((c) => c.detail).join(' | '));
+  assert.match(r.checks[2].detail, /第 0.3 秒时.*没有动/); assert.match(r.checks[3].detail, /没有 nope/); assert.match(r.checks[4].detail, /到不了第 9 秒/);
+  console.log('   ' + r.checks.map((c) => c.detail).join('；'));
+});

@@ -38,7 +38,8 @@ export function applyOps(diagram: Diagram, ops: Op[]): Diagram {
 export function runScenario({ lesson, scenario, diagram, defs, firmware }: { lesson: any; scenario: any; diagram: Diagram; defs: Record<string, PartDef>; firmware?: Firmware }): Run {
   const sim = new Sim({ diagram, defs, firmware });
   const preflight = sim.circuit.preflight();
-  const lit = diagram.parts.filter((p) => defs[p.type]?.model?.light).map((p) => p.id);
+  // 会发光的东西：普通 LED 一颗一个；RGB 灯三个通道各算一个（id 是「元件#通道」）
+  const lit = diagram.parts.filter((p) => defs[p.type]?.model?.light).flatMap((p) => (defs[p.type].model.kind === 'rgb' ? defs[p.type].model.channels.map((c: any) => `${p.id}#${c.id}`) : [p.id]));
   const lights: Run['lights'] = Object.fromEntries(lit.map((id) => [id, []])), last: Record<string, number> = {};
   // 情景里安排的动作：{ at, press, for } = 第 at 秒按下某个按键，按住 for 秒
   const todo: Array<{ t: number; id: string; pressed: boolean }> = [];
@@ -113,6 +114,19 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
     if (x.light) {
       const ons = lights[x.light]?.filter(([, b], i, a) => b > 0.05 && (i === 0 || a[i - 1][1] <= 0.05)).length ?? 0;
       return { ...x, pass: ons >= x.toggles[0] && ons <= x.toggles[1], count: ons, detail: `亮了 ${ons} 次（要求 ${x.toggles[0]}–${x.toggles[1]} 次）` };
+    }
+    if (x.says != null) {                                                 // 串口里出现过这段字
+      const hit = sim.events.find((e) => e.kind === 'serial' && !e.error && e.text.includes(String(x.says))) as any;
+      return { ...x, pass: !!hit, detail: hit ? `第 ${hit.t.toFixed(1)} 秒串口打印了「${hit.text.slice(0, 40)}」` : !sim.events.some((e) => e.kind === 'serial') ? '串口一个字都没打印' : `串口里没有出现过「${x.says}」` };
+    }
+    if (x.active != null) {                                               // 第 at 秒时这个元件在工作（灯亮着、蜂鸣器响着……），或者（is = false）没动
+      const part = diagram.parts.find((p) => p.id === x.active), want = x.is !== false, label = part ? nameOf(part.id) : x.active;
+      if (!part) return { ...x, pass: false, detail: `板上没有 ${x.active} 这个元件` };
+      if (x.at > scenario.run) return { ...x, pass: false, detail: `通电只有 ${scenario.run} 秒，到不了第 ${x.at} 秒` };
+      const chans = Object.keys(lights).filter((k) => k === x.active || k.startsWith(x.active + '#'));
+      const on = chans.length ? chans.some((k) => (lights[k].filter(([t]) => t <= x.at + 1e-9).at(-1)?.[1] ?? 0) > 0.05) : !!(sim.events.filter((e) => e.kind === 'state' && e.id === x.active && e.t <= x.at + 1e-9).at(-1) as any)?.on;
+      const dead = Object.entries(state).some(([k, v]) => (k === x.active || k.startsWith(x.active + '#')) && v !== 'ok');
+      return { ...x, pass: on === want, on, detail: dead ? `${label}已经坏了` : `第 ${x.at} 秒时${label}${on ? (chans.length ? '亮着' : '在工作') : (chans.length ? '没亮' : '没有动')}` };
     }
     if (x.damaged) { const bad = Object.entries(state).filter(([, s]) => s !== 'ok').map(([id]) => id), dead = x.running && crashed; return { ...x, pass: bad.length === 0 && !dead, bad, detail: bad.length ? `损坏：${bad.map(nameOf).join('、')}` : dead ? '程序出错停下了' : x.running ? '程序一直在跑，没有元件损坏' : '没有元件损坏' }; }
     return { ...x, pass: false, detail: '不认识的检查' };

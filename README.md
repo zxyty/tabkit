@@ -9,6 +9,8 @@
 
 ![Uno 用 I2C 读温湿度传感器、往 OLED 屏上写字，第 1 秒往串口发了一行字](docs/images/uno-i2c.png)
 
+![Uno 的 D7 控制继电器带一盏灯，D9–D11 用 PWM 给 RGB 灯配色；右边是继电器这一刻的读数](docs/images/relay-rgb.png)
+
 ![自由搭建：自己放的按键、LED、电阻和导线，改过的程序，「第 1 秒按一下 btn1」的通电脚本；底下是逐信号的时间轴](docs/images/bench-esp32.png)
 
 ![自由搭建里的 Uno：页面里写的 Arduino 程序现编成固件，analogWrite 逐级调亮，串口打印出来](docs/images/bench-uno.png)
@@ -69,6 +71,10 @@
   - **仿真里能跑，不代表买得到。** 模型不检查这个元件在市面上有没有；它只给一个搜索词，页面上标明「不保证有」。每个自做元件带一条只有人能填的「实物情况」：还没核实（默认）、有现成货（必须写型号，可以附链接）、要自己拼（必须写零件清单）、只能仿真。找不到一模一样的实物时，一般是找功能相同的现成货并按实物改元件，或者用现成零件拼，不需要自己生产。
   - 需要通信协议、精确时序、电容电机之类的它会回答做不了（实测超声波模块就是这样回答的）。
   - **它做的东西可能是错的，格式检查和自检发现不了**。实测里：同一句「土壤湿度传感器模块」做了几次，有一次输出方向和常见实物相反（越湿电压越高）；干簧管那次「要核对」里写的绝缘电阻和说明书里实际填的数对不上。所以元件一直标着「AI 做的 · 未核对」，以实测读数为准，对照数据手册确认。
+- **自己定「应该发生什么」**（自由搭建的通电脚本下面）：除了「什么都不损坏」，可以加自己的检查，每次通电自动核对：串口打印出某段字；第几秒时某个灯亮着 / 蜂鸣器响着 / 继电器吸合（或者没动）；某块屏上有画面。检查跟工程一起保存、导出。现在只有这三种，电压电流范围、先后顺序这类检查还没有。
+- **继电器模块和 RGB 灯**：
+  - 5V 继电器模块：控制脚到了触发电平（高电平触发 / 低电平触发可选）且电源够（3.75V 以上）才吸合，公共端从常闭换到常开；吸合时线圈的 70mA 走模块电源，不走控制脚。参数是凭常见的 SRD-05VDC 模块写的，**没有对照规格书**；实物的触点是螺丝端子，这里为了能插面包板把触点也引到了排针上。
+  - 共阴 RGB 灯：一个壳里三颗芯片共用负极，三路各自算电流、各自会烧；时间轴上三路亮度分开画，3D 里按三路亮度混色。通用规格，不对应某一个型号。
 - **Uno 上的 I2C、常用库和串口输入**：
   - Uno 的 I2C 硬件接到了仿真里的器件上：SDA 是 A4、SCL 是 A5，线接反、没供电、没接地时器件不应答，并说出原因（和 ESP32 那边是同一套判断）。
   - 草图里能 `#include` Arduino 核心自带的 `Wire.h`、`SPI.h`、`EEPROM.h`、`SoftwareSerial.h`，以及两个随仓库带的小驱动（`apps/server/arduino-libs/`，只有头文件，真的 Uno 上也能用）：`Tabkit_OLED.h`（SSD1306 屏：写字、画点线框）和 `Tabkit_AHT20.h`（温湿度）。**其中只有 Wire 在仿真里真的有器件可接**：SPI 和 SoftwareSerial 能编过，但仿真里没有接在它们上面的器件；EEPROM 写进去的内容断电（重新通电）就没了。第三方库（Adafruit、Servo 等）现在用不了。
@@ -162,7 +168,7 @@ pnpm dev          # 打开 http://127.0.0.1:5311/
 node apps/server/agent.mjs
 # Arduino 编译服务（可选，Uno 上改程序要用）：需要 gcc-avr、avr-libc、arduino-core-avr
 node apps/server/compile.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

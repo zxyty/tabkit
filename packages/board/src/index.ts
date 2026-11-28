@@ -102,6 +102,17 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
       comps.push({ id: p.id, kind: 'resistor', a: n('a'), b: n('w'), ohms: o[p.id], label: text(def.name) }, { id: p.id + '#b', kind: 'resistor', a: n('w'), b: n('b'), ohms: o[p.id + '#b'], label: text(def.name) }); owner[p.id] = owner[p.id + '#b'] = { part: p.id }; }
     else if (m?.kind === 'spdt') { const o = ohmsNow(p.id, def, attrs), n = (k: string) => netOf(`${p.id}:${m[k]}`);
       comps.push({ id: p.id, kind: 'resistor', a: n('c'), b: n('t1'), ohms: o[p.id], label: text(def.name) }, { id: p.id + '#2', kind: 'resistor', a: n('c'), b: n('t2'), ohms: o[p.id + '#2'], label: text(def.name) }); owner[p.id] = owner[p.id + '#2'] = { part: p.id }; }
+    else if (m?.kind === 'rgb') {                                         // 一个壳里三颗发光芯片，共用负极：三只二极管，id 是「元件#通道」
+      for (const ch of m.channels as Array<{ id: string; a: string; vf: number; n: number }>) { const id = `${p.id}#${ch.id}`; comps.push({ id, kind: 'diode', a: netOf(`${p.id}:${ch.a}`), k: netOf(`${p.id}:${m.k}`), vf: ch.vf, n: ch.n, ifRef: m.params.ifRef, rs: m.params.rs, ratings, damage: localize(def.damage), label: `${text(def.name)}的${ch.label ?? ch.id}` }); owner[id] = { part: p.id }; }
+    }
+    else if (m?.kind === 'relay') {                                       // 继电器模块：线圈（吸合时才耗电）、输入脚的负担、一组转换触点（平时公共端接常闭，吸合后接常开）
+      const n = (k: string) => netOf(`${p.id}:${m[k]}`), low = String(attrs.trigger ?? 'high') === 'low';
+      comps.push({ id: p.id, kind: 'resistor', a: n('vcc'), b: n('gnd'), ohms: m.params.idle_ohms, label: text(def.name) },
+        { id: p.id + '#in', kind: 'resistor', a: n('in'), b: low ? n('vcc') : n('gnd'), ohms: m.params.in_ohms, label: `${text(def.name)}的输入脚` },
+        { id: p.id + '#nc', kind: 'resistor', a: n('com'), b: n('nc'), ohms: SWITCH_ON, ratings, label: `${text(def.name)}的常闭触点` },
+        { id: p.id + '#no', kind: 'resistor', a: n('com'), b: n('no'), ohms: SWITCH_OFF, ratings, label: `${text(def.name)}的常开触点` });
+      for (const k of ['', '#in', '#nc', '#no']) owner[p.id + k] = { part: p.id };
+    }
     else if (m?.kind === 'battery') { comps.push({ id: p.id, kind: 'vsource', a: netOf(`${p.id}:${m.pos}`), b: netOf(`${p.id}:${m.neg}`), volts: m.volts, rs: m.rs, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'switch') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: attrs.pressed ? SWITCH_ON : SWITCH_OFF, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     if (def.mcu) {

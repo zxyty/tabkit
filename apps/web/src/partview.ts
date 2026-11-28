@@ -64,6 +64,8 @@ export const PART_VIEWS: Record<string, View> = {
   tplfan: { note: '自做元件的外形模板 · 小风扇（通电时扇叶会转）', target: [0, 18, 0], dist: 84, board: true, add: (s) => {
     const def = { pins: [{ id: 'P', col: 0 }, { id: 'N', col: 1 }], model: {}, attrs: {}, visual: { shapes: [], template: { type: 'fan', size: 30, color: '#17171a', label: '5V 0.15A' } } }, m = buildCustom([hole(15, 'c'), hole(16, 'c')], def); m.update?.({ attrs: {}, on: true, phase: 0.02 }); s.add(m.group);
   } },
+  rgb: { note: '共阴 RGB 灯：左边没亮，中间红 + 绿 = 黄，右边三色全亮 = 白', target: [0, 12, 6], dist: 62, board: true, add: (s) => { [[9, 0, 0, 0], [15, 1, 1, 0], [21, 1, 1, 1]].forEach(([c, r, g, b]) => { const m = SHAPES.rgb([0, 1, 2, 3].map((k) => hole(c + k, 'c')), defOf('led-rgb')); m.update!({ attrs: {}, phase: 0, glow: { r, g, b } }); s.add(m.group); }); } },
+  relay: { note: '5V 继电器模块（触点引到了排针上，方便插面包板）', target: [4, 10, 24], dist: 150, board: true, add: (s) => { const def = defOf('relay-5v'), m = buildCustom(def.pins.map((p: any) => hole(10 + p.col, 'a')), def); m.update?.({ attrs: {}, on: true, phase: 0 }); s.add(m.group); } },
   router: { note: '迷你路由器（示意外形，不对应具体型号）', target: [0, 34, -6], dist: 215, board: false, add: (s) => { const m = buildRouter(defOf('wifi-router'), 'Tabkit-Home', true); m.group.rotation.y = -0.4; m.lights[0].emissiveIntensity = 2; m.lights[1].emissiveIntensity = 1.4; s.add(m.group); } },
 };
 

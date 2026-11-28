@@ -173,7 +173,7 @@ export class Sim {
   solution(): Solution { return this.circuit.solve(); }
   /** 发光元件现在的亮度 0–1（由电流算，坏了就是 0） */
   light(id: string): number {
-    const part = this.diagram.parts.find((p) => p.id === id), full = part && this.defs[part.type]?.model?.light?.full;
+    const part = this.diagram.parts.find((p) => p.id === id.split('#')[0]), full = part && this.defs[part.type]?.model?.light?.full;
     if (!full || this.circuit.state[id] === 'open' || this.circuit.state[id] === 'short') return 0;
     return Math.max(0, Math.min(1, this.solution().i[id] / full));
   }
@@ -190,6 +190,20 @@ export class Sim {
   private watchLoads(s: Solution) {
     this.loads ??= this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'load' && this.defs[p.type].model.active).map((p) => { const def = this.defs[p.type], m = def.model, at = attrsOf(def, p), v = m.active.volts, volts = typeof v === 'string' && v[0] === '$' ? +def.variants[v.slice(1).split('.')[0]][at[v.slice(1).split('.')[0]]][v.split('.')[1]] : +v; return { id: p.id, a: this.net.netOf(`${p.id}:${m.a}`), b: this.net.netOf(`${p.id}:${m.b}`), volts, on: false }; });
     for (const l of this.loads) { const on = this.circuit.state[l.id] !== 'open' && (s.v[l.a] ?? 0) - (s.v[l.b] ?? 0) >= l.volts; if (on !== l.on) { l.on = on; this.events.push({ t: this.t, kind: 'state', id: l.id, on }); } }
+  }
+  /** 继电器：供电够、输入脚到了触发电平就吸合（线圈开始耗电，公共端从常闭换到常开）。用的是上一毫秒的电压，相当于吸合要一点时间 */
+  private relays: Array<{ id: string; m: any; low: boolean; on: boolean; net: (k: string) => string }> | null = null;
+  private watchRelays(s: Solution) {
+    this.relays ??= this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'relay').map((p) => { const def = this.defs[p.type], m = def.model; return { id: p.id, m, low: String(attrsOf(def, p).trigger ?? 'high') === 'low', on: false, net: (k: string) => this.net.netOf(`${p.id}:${m[k]}`) }; });
+    for (const r of this.relays) {
+      const v = (k: string) => s.v[r.net(k)] ?? 0, supply = v('vcc') - v('gnd'), vin = v('in') - v('gnd'), p = r.m.params;
+      // 吸合和释放的门限不一样（已经吸合的，电压掉到释放电压以下才松开）
+      const powered = supply >= (r.on ? p.release_volts : p.pickup_volts), asked = r.low ? vin <= p.in_low_volts && supply - vin >= 1 : vin >= p.in_high_volts, on = powered && asked;
+      if (on === r.on) continue; r.on = on;
+      const set = (id: string, ohms: number) => { const c = this.circuit.comps.find((x) => x.id === id) as Resistor | undefined; if (c) c.ohms = ohms; };
+      set(r.id, on ? p.coil_ohms : p.idle_ohms); set(r.id + '#nc', on ? SWITCH_OFF : SWITCH_ON); set(r.id + '#no', on ? SWITCH_ON : SWITCH_OFF);
+      this.touch(); this.events.push({ t: this.t, kind: 'state', id: r.id, on });
+    }
   }
   /** 改传感器周围的环境（情景里安排的，或者学生自己拨的） */
   setEnv(id: string, env: { temp?: number; humidity?: number }) {
@@ -255,7 +269,7 @@ export class Sim {
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
-    this.watchLoads(s);
+    this.watchLoads(s); this.watchRelays(s);
     // 电流或者节点电压变了都记一条：电位器、传感器分压这类，调节时总电流不变，只有电压在变。悬空节点的电压没有意义，不算
     this.floating ??= this.circuit.floatingNodes();
     const key = Object.values(s.i).map((x) => x.toFixed(5)).join(',') + '|' + Object.entries(s.v).map(([n, x]) => (this.floating!.has(n) ? '' : x.toFixed(2))).join(',');

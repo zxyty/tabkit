@@ -1,0 +1,148 @@
+{
+  "$schema": "../../packages/parts-sdk/schema/part.schema.json",
+  "id": "led-rgb",
+  "name": {
+    "zh-CN": "RGB 灯（共阴，5mm 直插）"
+  },
+  "short": {
+    "zh-CN": "RGB 灯"
+  },
+  "category": "output",
+  "shape": "rgb",
+  "pins": [
+    {
+      "id": "R",
+      "name": {
+        "zh-CN": "红色的正极"
+      },
+      "col": 0
+    },
+    {
+      "id": "K",
+      "name": {
+        "zh-CN": "公共负极（最长的那只脚）"
+      },
+      "col": 1
+    },
+    {
+      "id": "G",
+      "name": {
+        "zh-CN": "绿色的正极"
+      },
+      "col": 2
+    },
+    {
+      "id": "B",
+      "name": {
+        "zh-CN": "蓝色的正极"
+      },
+      "col": 3
+    }
+  ],
+  "model": {
+    "kind": "rgb",
+    "k": "K",
+    "channels": [
+      {
+        "id": "r",
+        "a": "R",
+        "vf": 2,
+        "n": 1.9,
+        "label": "红色芯片"
+      },
+      {
+        "id": "g",
+        "a": "G",
+        "vf": 3.1,
+        "n": 2.6,
+        "label": "绿色芯片"
+      },
+      {
+        "id": "b",
+        "a": "B",
+        "vf": 3.1,
+        "n": 2.6,
+        "label": "蓝色芯片"
+      }
+    ],
+    "params": {
+      "ifRef": 0.02,
+      "rs": 10
+    },
+    "light": {
+      "from": "current",
+      "full": 0.02
+    }
+  },
+  "ratings": {
+    "if_max": {
+      "value": 0.02,
+      "unit": "A",
+      "note": {
+        "zh-CN": "每个颜色的连续正向电流"
+      }
+    },
+    "if_peak": {
+      "value": 0.1,
+      "unit": "A",
+      "note": {
+        "zh-CN": "瞬间峰值，超过立刻损坏"
+      }
+    },
+    "vr_max": {
+      "value": 5,
+      "unit": "V",
+      "note": {
+        "zh-CN": "反向电压，超过会击穿"
+      }
+    }
+  },
+  "damage": [
+    {
+      "over": "if_peak",
+      "after": 0.02,
+      "becomes": "open",
+      "explain": {
+        "zh-CN": "电流 {i} 超过瞬间峰值 {if_peak}，这颗芯片立刻烧断"
+      }
+    },
+    {
+      "over": "if_max",
+      "times": 3,
+      "after": 0.3,
+      "becomes": "open",
+      "explain": {
+        "zh-CN": "电流 {i} 是额定 {if_max} 的好几倍，这颗芯片过热烧断"
+      }
+    },
+    {
+      "over": "vr_max",
+      "after": 0.01,
+      "becomes": "short",
+      "explain": {
+        "zh-CN": "反接电压 {v} 超过 {vr_max}，被击穿"
+      }
+    }
+  ],
+  "docs": {
+    "zh-CN": "一个壳里装了红、绿、蓝三颗小灯，共用一只负极脚（最长的那只）。四只脚从左到右：红、负极、绿、蓝。每个颜色都要各串一个电阻（220Ω 左右），负极接地。三个颜色亮多少可以分别控制：红加绿是黄，三个全亮接近白，用 PWM 调每一路的亮度就能配出各种颜色。"
+  },
+  "limits": {
+    "zh-CN": "这是通用规格，不对应某一个型号：红色按正向电压约 2.0V、绿和蓝按约 3.1V（20mA 时）算，额定电流按每路 20mA 算，都是常见的典型值，没有对照某一份数据手册；买到的灯以它自己的规格为准。也有「共阳」的 RGB 灯（公共脚接电源正极），接法相反，这里没有做。颜色是把三路亮度直接相加显示的，和眼睛实际看到的颜色有出入。"
+  },
+  "mechanical": {
+    "note": {
+      "zh-CN": "5mm 雾面透镜，四只脚间距 2.54mm 一排，最长的是公共负极。外形按普通 5mm LED 的尺寸画（透镜直径 5mm、凸缘 5.9mm、高 8.6mm，Kingbright WP7113 系列的图纸），四脚的排布是照常见实物画的。"
+    }
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/parts2.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "RGB LED 共阴 5mm 四脚 雾状"
+    },
+    "price_cny": 0.3
+  },
+  "license": "Apache-2.0"
+}

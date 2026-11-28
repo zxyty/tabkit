@@ -1,0 +1,16 @@
+[
+ {
+  "name": "1-build",
+  "js": "tk.arm({kind:'part', type:'resistor', attrs:{ohms:220}}); tk.pick({hole:'bb:c20'}); tk.arm({kind:'part', type:'led-5mm', attrs:{color:'green'}}); tk.pick({hole:'bb:d24'}); tk.arm({kind:'newwire', color:'#ff453a'}); for (const h of ['bb:a8','bb:a20','bb:a25','bb:a6']) tk.pick({hole:h}); document.getElementById('armCancel').click(); tk.setCode(['from machine import Pin','import time','led = Pin(5, Pin.OUT)','print(\"ready\")','time.sleep(1)','led.value(1)','print(\"on\")','while True:','    time.sleep(1)',''].join(String.fromCharCode(10))); const add = t => [...document.querySelectorAll('.wants button')].find(b => b.textContent.includes(t)).click(); add('串口要打印出'); let i = document.querySelector('.wants input.grow'); i.value = 'on'; i.onchange(); add('要亮'); let n = document.querySelector('.wants input.num'); n.value = '0.5'; n.onchange(); let s = document.querySelector('.wants select'); s.value = '0'; s.onchange(); add('要亮'); n = [...document.querySelectorAll('.wants input.num')].at(-1); n.value = '2'; n.onchange(); add('串口要打印出'); i = [...document.querySelectorAll('.wants input.grow')].at(-1); i.value = 'never'; i.onchange(); await tk.start(); return { wants: tk.project.wants, checks: tk.run.checks.map(c => [c.pass, c.detail]), nav: document.getElementById('goal')?.textContent };"
+ },
+ {
+  "name": "2-reload",
+  "js": "location.reload(); return 1;",
+  "shot": false,
+  "wait": 5000
+ },
+ {
+  "name": "3-after",
+  "js": "for (let i = 0; i < 30 && !window.tk; i++) await new Promise(r => setTimeout(r, 300)); await tk.start(); return { wants: (tk.project.wants||[]).length, checks: tk.run.checks.map(c => c.pass) };"
+ }
+]

@@ -167,8 +167,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       const g = new THREE.Group(); g.userData.part = p.id;
       const pins = () => def.pins.map((q: any) => terminalPos(p.at![q.id])!).filter(Boolean) as THREE.Vector3[];
       const tag = (list: THREE.Object3D[]) => { for (const o of list) o.userData.part = p.id; };
-      if (def.shape && (SHAPES[def.shape] || def.shape === 'custom')) {
-        const m = def.shape === 'custom' ? buildCustom(pins(), def) : SHAPES[def.shape](pins(), def); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, powered: false, phase: 0 }); }
+      if (def.shape && (SHAPES[def.shape] || def.shape === 'custom' || def.shape === 'template')) {
+        const m = !SHAPES[def.shape] ? buildCustom(pins(), def) : SHAPES[def.shape](pins(), def); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, powered: false, phase: 0 }); }
       } else if (def.model.kind === 'battery') {
         // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
         const pos = terminalPos(p.at[def.model.pos])!, neg = terminalPos(p.at[def.model.neg])!, b0 = BBS.get(p.at[def.model.pos].split(':')[0])!;
@@ -221,7 +221,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       r.leds.forEach((m, k) => { m.emissiveIntensity = !powered ? 0 : k === 0 ? 2.2 : k === 1 ? (moment.air ? (Math.sin(phase * 40) > 0 ? 2.6 : 0.2) : 1.2) : 0; });
       r.rings.forEach((ring, k) => { const u = (phase * 0.9 + k / 3) % 1; ring.visible = !!moment.air; ring.scale.setScalar(0.4 + u * 4.2); (ring.material as THREE.MeshBasicMaterial).opacity = moment.air ? 0.75 * (1 - u) : 0; });
     }
-    for (const [id, l] of Object.entries(live)) l.update({ attrs: { ...l.base, ...(moment.attrs?.[id] ?? {}) }, on: !!moment.states?.[id], powered, phase });
+    for (const [id, l] of Object.entries(live)) l.update({ attrs: { ...l.base, ...(moment.attrs?.[id] ?? {}) }, on: !!moment.states?.[id], powered, phase, glow: { r: moment.light[id + '#r'] ?? 0, g: moment.light[id + '#g'] ?? 0, b: moment.light[id + '#b'] ?? 0 }, dead: ['r', 'g', 'b'].filter((k) => moment.state[id + '#' + k] === 'open' || moment.state[id + '#' + k] === 'short') });
     for (const [id, b] of Object.entries(buttons)) b.cap.position.y = b.y - (moment.pressed?.[id] ? 0.7 : 0);
     for (const [id, sc] of Object.entries(screens)) {
       const fr = moment.screens?.[id] ?? null; if (fr === sc.shown) continue; sc.shown = fr;
