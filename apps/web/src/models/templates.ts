@@ -141,7 +141,9 @@ function axial(t: any, c: Ctx): Built {
   const prof = [[0.001, -half], [r * 0.55, -half + 0.05], [r, -half + r * 0.7], [r, half - r * 0.7], [r * 0.55, half - 0.05], [0.001, half]].map(([x, yy]) => new THREE.Vector2(x, yy));
   const m = t.body === 'glass' ? new THREE.MeshPhysicalMaterial({ color: t.color, roughness: 0.04, transmission: 0.92, thickness: 0.6, ior: 1.5, transparent: true, opacity: 0.38, depthWrite: false }) : t.body === 'ceramic' ? std(t.color, 0.75) : new THREE.MeshPhysicalMaterial({ color: t.color, roughness: 0.35, clearcoat: 0.4 });
   const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 32), m); body.rotation.z = Math.PI / 2; body.position.set(c.cx, y, c.cz); group.add(body);
-  if (t.band) { const band = cyl(r + 0.02, Math.max(0.6, t.len * 0.1), std(t.band, 0.4), c.cx - half + r * 0.7 + t.len * 0.12, y, c.cz, 32); band.rotation.z = Math.PI / 2; group.add(band); }
+  const bandSide = t.polar ? Math.sign(c.pins[1].x - c.pins[0].x) || 1 : -1;      // 有极性的：色环画在第二只脚（负极）那头
+  if (t.mark) { const m2 = textTex(t.mark, '#d7d9de'), h = r * 0.72, lab = new THREE.Mesh(new THREE.PlaneGeometry(h * m2.ratio, h), new THREE.MeshBasicMaterial({ map: m2.tex, transparent: true, depthWrite: false })); lab.rotation.x = -Math.PI / 2; lab.position.set(c.cx - bandSide * t.len * 0.15, y + r + 0.02, c.cz); lab.userData.noShadow = true; group.add(lab); }
+  if (t.band) { const band = cyl(r + 0.03, Math.max(0.6, t.len * 0.12), std(t.band, 0.4), c.cx + bandSide * (half - r * 0.7 - t.len * 0.08), y, c.cz, 32); band.rotation.z = Math.PI / 2; group.add(band); }
   if (t.reeds || t.body === 'glass') { const steel = new THREE.MeshStandardMaterial({ color: '#aab0b9', metalness: 0.9, roughness: 0.3 }); group.add(box(half + 0.5, 0.12, r * 0.7, steel, c.cx - half / 2 + 0.25, y - 0.1, c.cz), box(half + 0.5, 0.12, r * 0.7, steel, c.cx + half / 2 - 0.25, y + 0.1, c.cz)); }
   for (const [q, s] of [[a, -1], [b, 1]] as const) group.add(bentWire([V(c.cx + s * (half - 0.2), y, c.cz), V(q.x, y, q.z), V(q.x, c.top - 3, q.z)], 0.28, 1.0));
   return { group, pickable: [body] };

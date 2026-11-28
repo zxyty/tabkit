@@ -1,0 +1,100 @@
+{
+  "$schema": "../../packages/parts-sdk/schema/part.schema.json",
+  "id": "diode-1n4007",
+  "name": {
+    "zh-CN": "二极管 1N4007"
+  },
+  "short": {
+    "zh-CN": "二极管"
+  },
+  "category": "passive",
+  "shape": "template",
+  "pins": [
+    {
+      "id": "A",
+      "name": {
+        "zh-CN": "正极（没有色环的那头）"
+      },
+      "col": 0
+    },
+    {
+      "id": "K",
+      "name": {
+        "zh-CN": "负极（有色环的那头）"
+      },
+      "col": 4
+    }
+  ],
+  "model": {
+    "kind": "diode",
+    "a": "A",
+    "k": "K",
+    "params": {
+      "vf": 0.87,
+      "n": 1.9,
+      "ifRef": 1,
+      "rs": 0.05
+    }
+  },
+  "ratings": {
+    "if_max": {
+      "value": 1,
+      "unit": "A",
+      "note": {
+        "zh-CN": "长时间平均能通过的电流"
+      }
+    },
+    "vr_max": {
+      "value": 1000,
+      "unit": "V",
+      "note": {
+        "zh-CN": "反着能扛的电压"
+      }
+    }
+  },
+  "damage": [
+    {
+      "over": "if_max",
+      "times": 2,
+      "after": 1,
+      "becomes": "open",
+      "explain": {
+        "zh-CN": "电流 {i} 远超上限 {if_max}，烧断了"
+      }
+    }
+  ],
+  "docs": {
+    "zh-CN": "只让电流往一个方向走：从正极流向负极（有色环的那头）。反过来几乎不通。最常见的一个用处是续流：并在马达、继电器线圈这类有线圈的东西两头，色环那头接电源正极。平时它是反着的，不通电流；开关断开的那一瞬间，线圈里停不下来的电流从它这里绕回去慢慢耗掉，电压就不会冲高。装反了就变成把电源直接短路。"
+  },
+  "limits": {
+    "zh-CN": "按 Vishay 的 1N4001–1N4007 手册：反向能扛 1000V，平均正向电流 1A（环境 75℃、引脚长 9.5mm 时），1A 时正向压降最大 1.1V。仿真里的正向曲线对照手册图 4 的典型值（10mA 约 0.65V、100mA 约 0.76V、1A 约 0.92V）。「超过 2A 一秒钟烧断」是为了能看到后果定的：手册给的是短时浪涌能到 30A，没有给持续过流多久会坏。没有模拟：反向漏电、结电容、反向恢复时间（它是慢速整流管，PWM 频率很高时实物要换快恢复或肖特基二极管）。"
+  },
+  "mechanical": {
+    "note": {
+      "zh-CN": "手册的 DO-41 外形图：黑色管身长 4.1–5.2mm、直径 2.0–2.7mm，引脚直径 0.71–0.86mm，色环在负极一端。"
+    }
+  },
+  "visual": {
+    "shapes": [],
+    "template": {
+      "type": "axial",
+      "len": 5,
+      "r": 1.3,
+      "body": "plastic",
+      "color": "#17171a",
+      "band": "#c9ccd2",
+      "polar": true,
+      "mark": "1N4007"
+    }
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "1N4007 二极管 直插"
+    },
+    "price_cny": 0.05
+  },
+  "license": "Apache-2.0",
+  "sources": [
+    "https://www.vishay.com/docs/88503/1n4001.pdf"
+  ]
+}

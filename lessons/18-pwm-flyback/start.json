@@ -1,0 +1,86 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "m1",
+      "type": "motor-130",
+      "at": {
+        "POS": "bb:c20",
+        "NEG": "bb:c21"
+      }
+    },
+    {
+      "id": "bat",
+      "type": "battery-2aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "q1",
+      "type": "npn-s8050",
+      "at": {
+        "E": "bb:c10",
+        "B": "bb:c11",
+        "C": "bb:c12"
+      }
+    },
+    {
+      "id": "rb",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "at": {
+        "1": "bb:d3",
+        "2": "bb:d7"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "t1",
+      "from": "bb:bp.20",
+      "to": "bb:a20",
+      "color": "#ff453a"
+    },
+    {
+      "id": "t2",
+      "from": "bb:a21",
+      "to": "bb:a12",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "t3",
+      "from": "bb:a10",
+      "to": "bb:bn.10",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "t4",
+      "from": "uno:D9",
+      "to": "bb:a3",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "t5",
+      "from": "bb:a7",
+      "to": "bb:a11",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "gnd",
+      "from": "uno:GND",
+      "to": "bb:bn.2",
+      "color": "#1c1c1e"
+    }
+  ]
+}

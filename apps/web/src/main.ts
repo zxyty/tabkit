@@ -405,7 +405,8 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
   if (!run || !r) rows.push(['状态', '没通电']);
   else if (selected?.part) {
     const p = diagram.parts.find((x) => x.id === selected!.part)!, def = defs[p.type], c: any = net.comps.find((x) => x.id === p.id);
-    if (c?.kind === 'diode') { const st = m.state[p.id]; rows.push(['状态', st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : (m.light[p.id] ?? 0) > 0.05 ? '亮着' : '灭着', st ? 'bad' : '']); rows.push(['两端电压', fmt(r.v[c.a] - r.v[c.k], 'V')]); rows.push(['电流', fmt(r.i[p.id], 'A'), r.i[p.id] > def.ratings.if_max.value ? 'bad' : '']); }
+    if (c?.kind === 'diode') { const st = m.state[p.id]; const averaged = !def.model.light && r.i[p.id] > 0.001 && r.v[c.a] - r.v[c.k] < 0.3;      // 平均电压是反的、平均电流却是正的：一个周期里它轮流导通和截止
+      rows.push(['状态', st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : averaged ? '轮流工作：三极管一关断它就导通续流，三极管导通时它反着不通（下面是一个周期的平均值）' : !def.model.light ? (r.i[p.id] > 0.001 ? '正向导通' : '不通（反着或电压不够）') : (m.light[p.id] ?? 0) > 0.05 ? '亮着' : '灭着', st ? 'bad' : '']); rows.push(['两端电压', fmt(r.v[c.a] - r.v[c.k], 'V')]); rows.push(['电流', fmt(r.i[p.id], 'A'), r.i[p.id] > def.ratings.if_max.value ? 'bad' : '']); }
     else if (def.id === 'soil-sensor' || def.id === 'water-pump') {
       const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0, g = (m as any).garden;
       if (def.id === 'soil-sensor') { rows.push(['花盆里（探头那一层）', g ? `${Math.round(g.moisture)}%${g.probe ? '' : '（探头已经拔出来了）'}` : `${attrsOf(def, p).moisture}%`, g && !g.probe ? 'bad' : '']); rows.push(['AO 脚的电压', fmt(vAt('AO') - vAt('GND'), 'V')]); rows.push(['VCC 到 GND 的电压', fmt(vAt('VCC') - vAt('GND'), 'V')]); if (g && g.surface > 3) rows.push(['表面还有水没渗下去', '读数还会接着涨']); }
@@ -430,6 +431,8 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
       const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0, mm = def.model, ic = r.i[p.id] ?? 0, ib = r.i[p.id + '#b'] ?? 0, vce = vAt(mm.c) - vAt(mm.e), vbe = vAt(mm.b) - vAt(mm.e), st = m.state[p.id];
       rows.push(['状态', st ? '烧坏了' : ib < 1e-6 ? '截止：基极没有电流，集电极不通' : vce < 0.3 ? '饱和：完全导通，像一个合上的开关' : '放大：集电极电流是基极电流的 ' + Math.round(ic / ib) + ' 倍', st ? 'bad' : '']);
       rows.push(['基极电流', fmt(ib, 'A')]); rows.push(['集电极电流', fmt(ic, 'A'), ic > def.ratings.i_max.value ? 'bad' : '']); rows.push(['基极到发射极的电压', fmt(vbe, 'V')]); rows.push(['集电极到发射极的电压', fmt(vce, 'V')]); rows.push(['它自己发热', fmt(Math.abs(ic * vce), 'W'), Math.abs(ic * vce) > def.ratings.p_max.value ? 'bad' : '']);
+      const peak = Math.max(0, ...(run.events.filter((e: any) => e.kind === 'peak' && e.id === p.id) as any[]).map((e) => e.volts)), top = def.ratings.vce_max?.value;
+      if (peak > 0) rows.push(['整次通电 C–E 最高冲到过', `${peak.toFixed(1)}V（含开关那几微秒${top ? `；上限 ${top}V` : ''}）`, top && peak > top ? 'bad' : '']);
     }
     else if (def.model?.kind === 'motor') {
       const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0, v = vAt(def.model.a) - vAt(def.model.b), i = r.i[p.id] ?? 0, w = (m as any).speed?.[p.id] ?? 0, rpm = w * 60 / (2 * Math.PI);
@@ -852,7 +855,7 @@ function drawSignals(svg: SVGSVGElement, W: number, H: number) {
   shown.forEach((lane, k) => {
     const top = Tp + k * h + 3, bot = Tp + (k + 1) * h - 3, y = (v: number) => bot - Math.max(0, Math.min(1, v)) * (bot - top);
     let d = `M${x(0)} ${y(0)}`, prev = 0; for (const [t, v] of lane.pts) { d += `L${x(t).toFixed(1)} ${y(prev).toFixed(1)}L${x(t).toFixed(1)} ${y(v).toFixed(1)}`; prev = v; } d += `L${x(end)} ${y(prev)}`;
-    s += `<text x="${L - 6}" y="${(top + bot) / 2 + 3.5}" fill="#9a9aa4" font-size="10" text-anchor="end">${esc(lane.label)}</text><line x1="${L}" x2="${W - R}" y1="${bot + 3}" y2="${bot + 3}" stroke="rgba(255,255,255,.05)"/><path d="${d}L${x(end)} ${y(0)}L${x(0)} ${y(0)}Z" fill="${lane.color}" opacity=".13"/><path d="${d}" fill="none" stroke="${lane.color}" stroke-width="1.6"/>${lane.note ? `<text x="${W - R - 3}" y="${top + 9}" fill="${lane.color}" font-size="9.5" text-anchor="end">${esc(lane.note)}</text>` : ''}`;
+    s += `<text x="${L - 6}" y="${(top + bot) / 2 + 3.5}" fill="#9a9aa4" font-size="10" text-anchor="end">${esc(lane.label)}</text><line x1="${L}" x2="${W - R}" y1="${bot + 3}" y2="${bot + 3}" stroke="rgba(255,255,255,.05)"/><path d="${d}L${x(end)} ${y(0)}L${x(0)} ${y(0)}Z" fill="${lane.color}" opacity=".13"/><path d="${d}" fill="none" stroke="${lane.color}" stroke-width="1.6"/>${lane.note ? `<text x="${W - R - 3}" y="${top + 9}" fill="${lane.color}" paint-order="stroke" stroke="#141418" stroke-width="3.5" stroke-linejoin="round" font-size="9.5" text-anchor="end">${esc(lane.note)}</text>` : ''}`;
   });
   if (!shown.length) s += `<text x="${W / 2}" y="${H / 2}" fill="#6b6b74" font-size="12" text-anchor="middle">这次通电没有哪只引脚或哪颗灯动过</text>`;
   if (lanes.length > shown.length) s += `<text x="${W - R}" y="${H - B - 3}" fill="#6b6b74" font-size="9.5" text-anchor="end">还有 ${lanes.length - shown.length} 个信号没显示</text>`;

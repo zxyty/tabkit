@@ -55,7 +55,7 @@ export function checkTemplate(raw: unknown, pins: Array<{ id: string; col: numbe
   if (raw.type === 'axial') {
     two(); const len = num(raw.len, 3, 30, `${W}.len`);
     if (span < len + 2.4) bad(`${W}.type = axial 是横着架在两只脚之间的：管身长 ${len}mm，两只脚至少要隔 ${Math.ceil((len + 2.5) / P)} 列（现在隔 ${Math.round(span / P)} 列）`);
-    return { type: 'axial', len, r: num(raw.r, 0.6, 5, `${W}.r`), body: pick(raw.body, ['glass', 'plastic', 'ceramic'] as const, `${W}.body`, 'plastic'), color: color(raw.color, `${W}.color`, '#1b1b1f'), band: raw.band === undefined ? '' : color(raw.band, `${W}.band`, '#c9ccd2'), reeds: raw.reeds === true };
+    return { type: 'axial', len, r: num(raw.r, 0.6, 5, `${W}.r`), body: pick(raw.body, ['glass', 'plastic', 'ceramic'] as const, `${W}.body`, 'plastic'), color: color(raw.color, `${W}.color`, '#1b1b1f'), band: raw.band === undefined ? '' : color(raw.band, `${W}.band`, '#c9ccd2'), reeds: raw.reeds === true, ...(raw.polar === true ? { polar: true } : {}), ...(raw.mark ? { mark: clean(raw.mark, 8) } : {}) };
   }
   two(); return { type: 'fan', size: num(raw.size, 20, 40, `${W}.size（边长）`), color: color(raw.color, `${W}.color`, '#17171a'), label: clean(raw.label, 12) };
 }

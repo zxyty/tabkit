@@ -65,6 +65,44 @@ test('PWM 开关三极管带马达：每一步都解得出数（原来结电压�
   const all = (what: string) => { const s = c.solve(); for (const [k, v] of [...Object.entries(s.v), ...Object.entries(s.i)]) assert.ok(Number.isFinite(v), `${what}：${k} = ${v}`); assert.ok(s.converged, what + ' 没收敛'); return s; };
   for (let k = 0; k < 1500; k++) { all('第 ' + k + ' 毫秒'); c.step(0.001); }
   all('转稳以后'); assert.ok(c.omega.M1 > 600, '转速 ' + c.omega.M1);
-  // 注意：没有电感和续流二极管，这套模型里空载马达的转速几乎不随占空比降低，实物的 PWM 调速在这里不能如实表现
+  // 这个马达没给电感：按纯电阻 + 反电动势算（给了电感的情况见下面几项）
   for (const duty of [0, 1, 0.05, 0.95, 0]) { (pin as any).duty = duty; c.touch(); for (let k = 0; k < 200; k++) { all('占空比 ' + duty); c.step(0.001); } }
+});
+
+/** 马达接在电池和三极管之间，D9 经 330Ω 开关它；diode：'none' 不接、'ok' 接对、'reversed' 装反 */
+const drive = (l: number, duty: number, diode: 'none' | 'ok' | 'reversed' = 'none') => {
+  const pin: any = { id: 'D9', kind: 'pin', node: 'g', mode: 'out', level: duty > 0 ? 1 : 0, vhigh: 5, rout: 25, freq: 490, ...(duty > 0 && duty < 1 ? { duty } : {}) };
+  const comps: Comp[] = [{ id: 'V1', kind: 'vsource', a: 'p', b: '0', volts: 3, rs: 0.3 }, pin, { id: 'RB', kind: 'resistor', a: 'g', b: 'b', ohms: 330 }, { id: 'M1', kind: 'motor', a: 'p', b: 'c', ohms: 1.43, kv: 0.00216, j: 1.5e-7, drag: 1.35e-7, friction: 0.00015, l }, { id: 'Q1', kind: 'npn', c: 'c', b: 'b', e: '0', beta: 200, bv: 25 }];
+  if (diode !== 'none') comps.push({ id: 'D1', kind: 'diode', a: diode === 'ok' ? 'c' : 'p', k: diode === 'ok' ? 'p' : 'c', vf: 0.87, n: 1.9, ifRef: 1, rs: 0.05 });
+  return { c: new Circuit(comps), pin };
+};
+const spin = (c: Circuit, seconds: number) => { let peak = 0; for (let k = 0; k < seconds * 1000; k++) { const s = c.solve(); assert.ok(s.converged, '第 ' + k + ' 毫秒没收敛'); for (const x of Object.values(s.v)) assert.ok(Number.isFinite(x)); peak = Math.max(peak, s.vpeak?.Q1 ?? 0); c.step(0.001); } return peak; };
+
+test('线圈电流不能突变：通电后电流按 L/R 爬上去', () => {
+  const sw: Comp = { id: 'S1', kind: 'resistor', a: 'p', b: 'm', ohms: 0.001 };
+  const c = new Circuit([{ id: 'V1', kind: 'vsource', a: 'p', b: '0', volts: 3, rs: 0.001 }, sw, { id: 'M1', kind: 'motor', a: 'm', b: '0', ohms: 1.5, kv: 0.002, j: 1, drag: 0, l: 0.015 }]);      // 转子重到几乎不动；L/R = 10 毫秒
+  for (let k = 0; k < 10; k++) c.step(0.001);
+  between(c.il.M1, 2 * 0.60, 2 * 0.66, '过了一个时间常数时的电流（稳态 2A 的 63% 左右）');
+  for (let k = 0; k < 90; k++) c.step(0.001);
+  between(c.il.M1, 1.98, 2.01, '稳态电流');
+});
+
+test('关断线圈：不接续流二极管，三极管两端被顶到击穿电压以上；接上以后只比电源高不到 1.5V。电感大小换几个值结论都一样', () => {
+  for (const l of [0.3e-3, 0.5e-3, 1.5e-3, 3e-3]) {
+    const bare = drive(l, 1); spin(bare.c, 1); bare.pin.level = 0; bare.c.touch(); between(spin(bare.c, 0.02), 25, 30, `L=${l} 单次关断，不接二极管的尖峰`);
+    const safe = drive(l, 1, 'ok'); spin(safe.c, 1); safe.pin.level = 0; safe.c.touch(); between(spin(safe.c, 0.02), 3, 4.5, `L=${l} 单次关断，接了二极管`);
+    between(spin(drive(l, 0.5).c, 1), 25, 30, `L=${l} PWM 不接二极管`);
+    between(spin(drive(l, 0.5, 'ok').c, 1), 3, 4.5, `L=${l} PWM 接了二极管`);
+  }
+});
+
+test('有电感时 PWM 能调速：占空比越大转得越快；一半的占空比转速远超一半', () => {
+  const w = [0.15, 0.3, 0.5, 1].map((d) => { const x = drive(0.5e-3, d, 'ok'); spin(x.c, 2); return x.c.omega.M1; });
+  assert.ok(w[0] > 200 && w[0] < w[1] && w[1] < w[2] && w[2] < w[3], w.join(' '));
+  assert.ok(w[2] / w[3] > 0.75, '一半占空比时是全速的 ' + w[2] / w[3]);
+});
+
+test('续流二极管装反：三极管一导通就是短路，电流远超三极管上限', () => {
+  const x = drive(0.5e-3, 1, 'reversed'), s = x.c.solve(); for (let k = 0; k < 20; k++) x.c.step(0.001);
+  assert.ok(x.c.solve().i.Q1 > 1.5, '集电极电流 ' + x.c.solve().i.Q1); assert.ok(s.converged);
 });

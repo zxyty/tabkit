@@ -155,6 +155,17 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const got = reportsAt(router, path).map((r) => ({ t: r.t, v: +(/soil=(-?[\d.]+)/.exec(r.body)?.[1] ?? NaN), body: r.body })), good = got.filter((r) => !Number.isNaN(r.v)), wrong = good.filter((r) => Math.abs(r.v - truth(r.t)) > tolerance);
       return { ...x, pass: good.length >= at_least && !wrong.length, count: good.length, detail: !got.length ? '网关一条上报都没收到' : !good.length ? `网关收到了数据，但里面没有「soil=数字」：${got[0].body}` : wrong.length ? `有 ${wrong.length} 条上报跟花盆里对不上：第 ${wrong[0].t.toFixed(1)} 秒报 ${wrong[0].v}%，那时约 ${Math.round(truth(wrong[0].t))}%` : good.length < at_least ? `网关只收到 ${good.length} 条（至少 ${at_least} 条）` : `网关收到 ${good.length} 条上报，数字和花盆里一致` };
     }
+    if (x.spike_max) {                                                    // 开关瞬间三极管两端的电压从头到尾没超过上限（线圈的反冲）
+      const { id, volts, what } = x.spike_max, peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'peak' && e.id === id) as any[]).map((e) => e.volts), ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => { const c = sim.circuit.comps.find((q) => q.id === id) as any; return c ? (e.v[c.c] ?? 0) - (e.v[c.e] ?? 0) : 0; }));
+      return { ...x, pass: peak <= volts, peak, detail: peak <= volts ? `${what}最高 ${peak.toFixed(1)}V` : `${what}冲到过 ${peak.toFixed(1)}V，超过了 ${volts}V` };
+    }
+    if (x.speeds) {                                                       // 电机在两段时间里的平均转速：快的那段要转得快，慢的那段要明显慢、但没停
+      const { motor, fast, slow, ratio, min } = x.speeds, rs = sim.events.filter((e) => e.kind === 'reading') as any[];
+      const avg = ([a, b]: [number, number]) => { let sum = 0; const n = 100; for (let k = 0; k < n; k++) { const t = a + ((k + 0.5) / n) * (b - a); sum += Math.abs([...rs].reverse().find((e) => e.t <= t)?.w?.[motor] ?? 0); } return sum / n; };
+      const f = avg(fast), sl = avg(slow), r = f > 0 ? sl / f : 0, rpm = (w: number) => Math.round((w * 60) / (2 * Math.PI) / 100) * 100;
+      const pass = f >= min && sl >= min && r >= ratio[0] && r <= ratio[1];
+      return { ...x, pass, fast_speed: f, slow_speed: sl, detail: f < min ? `快速那一段马达几乎没转（每分钟 ${rpm(f)} 转）` : sl < min ? `慢速那一段马达停了（每分钟 ${rpm(sl)} 转）` : `快速每分钟约 ${rpm(f)} 转，慢速约 ${rpm(sl)} 转，是快速的 ${Math.round(r * 100)}%${r > ratio[1] ? `（要降到 ${Math.round(ratio[1] * 100)}% 以下才算明显变慢）` : r < ratio[0] ? '（太慢了）' : ''}` };
+    }
     if (x.volts_max) {                                                    // 两只脚之间的电压从头到尾没超过上限（PWM 时看的是平均电压）
       const { a, b, max, what } = x.volts_max, na = sim.net.netOf(a), nb = sim.net.netOf(b), peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs((e.v[na] ?? 0) - (e.v[nb] ?? 0))));
       return { ...x, pass: peak <= max, peak, detail: peak <= max ? `${what}最高 ${peak.toFixed(2)}V` : `${what}到过 ${peak.toFixed(2)}V，超过了 ${max}V` };

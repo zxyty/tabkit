@@ -1,4 +1,4 @@
-// 四节基础课（三极管、小马达、继电器、超声波）：开局错在该错的地方，照提示改完过关，几种常见的改法结果也对。
+// 基础单课（三极管、小马达、继电器、超声波、马达调速）：开局错在该错的地方，照提示改完过关，几种常见的改法结果也对。
 // 用编译出来的真固件在 Uno 上跑；需要 Arduino 工具链，没有就跳过。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,4 +47,17 @@ test('超声波：接反时量不到；接对以后读数是两倍；换算改�
   const shown = (b.checks.find((c: any) => c.promise === 'dist') as any).rows; assert.ok(shown.every((q: any) => Math.abs(q.said - q.truth * 2) <= 3), '应该差不多是两倍：' + JSON.stringify(shown));
   const f = after(L, 3), c = await run(L, f.diagram, f.code); assert.equal(c.pass, true, why(c));
   console.log(`   接反：${bad(a)}\n   换算错：${bad(b)}\n   改对：${c.checks[0].detail}`);
+});
+
+test('马达调速：开局尖峰超过 25V、慢速不够慢；接上续流二极管并调小慢速值过关；二极管装反会烧三极管', { skip }, async () => {
+  const L = load('18-pwm-flyback'), a = await run(L);
+  assert.equal(passed(a, 'spike'), false, why(a)); assert.equal(passed(a, 'speed'), false, why(a)); assert.equal(passed(a, 'pin'), true); assert.equal(passed(a, 'alive'), true, why(a));
+  const wired = after(L, 3), b = await run(L, wired.diagram, wired.code); assert.equal(passed(b, 'spike'), true, why(b)); assert.equal(passed(b, 'speed'), false, why(b));
+  const f = after(L, 4), c = await run(L, f.diagram, f.code); assert.equal(c.pass, true, why(c));
+  const only = await run(L, L.start, f.code); assert.equal(passed(only, 'spike'), false, '只改程序不接二极管，尖峰还在：' + why(only));
+  const speeds: string[] = [];
+  for (const v of [30, 40, 50, 77, 128]) { const r = await run(L, f.diagram, L.code.replace('SLOW = 128', 'SLOW = ' + v)); speeds.push(`${v} → ${r.checks.find((x: any) => x.promise === 'speed')!.detail}（${passed(r, 'speed') ? '过' : '没过'}）`); }
+  const back = { ...f.diagram, parts: f.diagram.parts.map((p: any) => (p.id === 'd1' ? { ...p, at: { A: p.at.K, K: p.at.A } } : p)) }, r = await run(L, back, f.code);
+  assert.equal(r.pass, false); assert.ok(Object.values(r.state).some((s) => s !== 'ok'), '装反应该烧东西：' + why(r));
+  console.log(`   开局：${bad(a)}\n   只接二极管：${bad(b)}\n   改好：${c.checks.map((x: any) => x.detail).join('；')}\n   ${speeds.join('\n   ')}\n   装反：${bad(r)}`);
 });

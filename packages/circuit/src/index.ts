@@ -1,6 +1,7 @@
 // 实时电路求解器（逐步推进，每一步解一次工作点）。
 // 节点分析：每个电压源都带串联内阻，所以只有节点电压是未知数；二极管 / LED / 三极管用牛顿迭代线性化。
-// 随时间变的元件：电容（后向欧拉：这一步里等效成一个电导并联一个电流源，记着上一步的电压）、直流电机（记着转速，转速决定反电动势）。
+// 随时间变的元件：电容（后向欧拉：这一步里等效成一个电导并联一个电流源，记着上一步的电压）、直流电机（记着转速，转速决定反电动势；
+// 有电感时还记着线圈里的电流）。有电感时，开关瞬间和 PWM 周期里的变化比 1 毫秒快得多，那一步会切成从 1 微秒起、越来越长的小段来算。
 // 元件按额定值累积损伤，坏了以后按真实失效方式改变电气行为（开路 / 短路 / 变暗）。
 // 所有量用国际单位：伏、安、欧、秒。节点 '0' 是地。
 
@@ -19,22 +20,30 @@ export type Diode = Base & { kind: 'diode'; a: string; k: string; vf: number; if
 /** 单片机引脚：输出时是带内阻的电压源，输入 / 高阻时只有极小的漏电 */
 export type Pin = Base & { kind: 'pin'; node: string; gnd?: string; mode: 'out' | 'in'; level: 0 | 1; vhigh: number; rout: number; pull?: 'up' | 'down' | null; pullOhms?: number;
   /** PWM 输出的占空比 0–1（没有就是普通的高 / 低电平） */
-  duty?: number };
+  duty?: number;
+  /** PWM 频率（赫兹）。只有电路里有电感时才用得到：要知道关断那一段到底有多长 */
+  freq?: number };
 /** 电容：两端电压不能突变，充放电要时间。vmax / vr 额定值在 ratings 里 */
 export type Capacitor = Base & { kind: 'capacitor'; a: string; b: string; farads: number };
-/** 有刷直流电机：电枢电阻串一个和转速成正比的反电动势。kv 是「每弧度每秒多少伏」（也等于每安多少牛·米），j 是转动惯量，drag 是和转速成正比的阻力，friction 是静摩擦力矩。没有模拟电感 */
-export type Motor = Base & { kind: 'motor'; a: string; b: string; ohms: number; kv: number; j: number; drag: number; friction?: number };
+/** 有刷直流电机：电枢电阻串一个和转速成正比的反电动势。kv 是「每弧度每秒多少伏」（也等于每安多少牛·米），j 是转动惯量，drag 是和转速成正比的阻力，friction 是静摩擦力矩。l 是电枢电感（亨利，不给就是 0）：线圈里的电流不能突变 */
+export type Motor = Base & { kind: 'motor'; a: string; b: string; ohms: number; kv: number; j: number; drag: number; friction?: number; l?: number };
 /** NPN 三极管（Ebers–Moll 传输模型）：基极流进一点电流，集电极到发射极就能流过 beta 倍；集电极电压掉到底就饱和 */
-export type Npn = Base & { kind: 'npn'; c: string; b: string; e: string; beta: number; is?: number };
+export type Npn = Base & { kind: 'npn'; c: string; b: string; e: string; beta: number; is?: number;
+  /** 集电极到发射极扛得住的电压：超过它就被击穿导通（线圈断电时的反冲电压会把它顶到这里） */
+  bv?: number };
 export type Comp = Resistor | VSource | Diode | Pin | Capacitor | Motor | Npn;
 
 export type State = 'ok' | 'open' | 'short' | 'dim' | 'stuck';
 export type DamageEvent = { t: number; id: string; becomes: State; rule: DamageRule; value: number; limit: number; text: string };
 export type Solution = { v: Record<string, number>; i: Record<string, number>; converged: boolean; iterations: number;
   /** 有 PWM 时：v 和 i 是一个周期里的平均值，ipeak 是周期里的最大电流（没有 PWM 时不给） */
-  ipeak?: Record<string, number> };
+  ipeak?: Record<string, number>;
+  /** 这一步里各三极管集电极对发射极出现过的最高电压（只在电路里有电感时给） */
+  vpeak?: Record<string, number> };
 
 const VT = 0.025852, GMIN = 1e-12, R_SHORT = 0.05, R_LEAK = 1e9;
+/** 三极管击穿：超过 bv 以后电流指数上升（超过约 1V 就能流过 1A） */
+const BV_SCALE = 0.15, BV_IS = 1e-3;
 
 /** 牛顿迭代里给 PN 结电压限幅（SPICE 的 pnjlim）：指数曲线太陡，一步走太远会爆掉。v 是这一步算出来的，v0 是上一步用的 */
 function limitJunction(v: number, v0: number, nvt: number, vcrit: number): number {
@@ -74,7 +83,10 @@ export class Circuit {
   dt = 0.001;
   /** 电容两端现在的电压（a 相对 b）、电机现在的转速（弧度每秒，电流从 a 流向 b 时为正转） */
   vc: Record<string, number> = {}; omega: Record<string, number> = {};
-  private nextVc: Record<string, number> | null = null;
+  /** 带电感的电机线圈里现在的电流 */
+  il: Record<string, number> = {};
+  private wSolved: Record<string, number> = {};   // 上一次真正求解时用的转速
+  private nextVc: Record<string, number> | null = null; private nextIl: Record<string, number> | null = null;
   private steady = false;                          // 预检时把电容当成充满了（不通直流）
 
   constructor(comps: Comp[]) { this.comps = comps; for (const c of comps) this.state[c.id] = 'ok'; }
@@ -88,9 +100,12 @@ export class Circuit {
   private isat(d: Diode) { const n = d.n ?? 2; return (d.ifRef ?? 0.02) / Math.exp(d.vf / (n * VT)); }
 
   /** 求解。有引脚在输出 PWM 时，按占空比把一个周期切成几段（LEDC 的各通道都在周期开头变高，占空比小的先变低），
-   *  每段各解一次直流工作点，再按时间加权平均。电路里没有电容电感，所以这样算出来的平均电流是准确的。 */
+   *  每段各解一次直流工作点，再按时间加权平均。电路里没有电容电感时，这样算出来的平均电流是准确的。 */
   solve(): Solution {
     if (this.last) return this.last;
+    this.wSolved = { ...this.omega };
+    if (this.comps.some((c) => c.kind === 'motor' && (c.l ?? 0) > 0 && this.state[c.id] !== 'open') && !this.steady) return (this.last = this.solveInductive());
+    this.nextIl = null;
     const pwm = this.comps.filter((c): c is Pin => c.kind === 'pin' && c.mode === 'out' && c.duty != null);
     const caps = this.comps.some((c) => c.kind === 'capacitor');
     if (!pwm.length) { const vc = { ...this.vc }, s = this.solveDC(this.dt, vc); this.nextVc = caps ? vc : null; return (this.last = s); }
@@ -107,8 +122,62 @@ export class Circuit {
     pwm.forEach((p, k) => { p.level = saved[k]; }); this.nextVc = caps ? vc : null;
     return (this.last = { v, i, converged, iterations, ipeak });
   }
-  /** 解一次。h 是这一段的时长，vc 是这一段开始时各电容的电压（解完改成这一段结束时的） */
-  private solveDC(h: number, vc: Record<string, number>): Solution {
+  /** 有电感时的求解。没有 PWM 而且线圈电流这一步变化很小（稳定运行）：整步算一次就够。
+   *  刚开关过：把这一步切成 1、2、4……微秒的小段，才看得到断电瞬间的反冲电压。
+   *  有 PWM：按真实频率一个周期一个周期地算，直到周期末尾的线圈电流和开头差不多，取最后一个周期的平均。 */
+  private solveInductive(): Solution {
+    const pwm = this.comps.filter((c): c is Pin => c.kind === 'pin' && c.mode === 'out' && c.duty != null);
+    const motors = this.comps.filter((c): c is Motor => c.kind === 'motor' && (c.l ?? 0) > 0);
+    const hasCap = this.comps.some((c) => c.kind === 'capacitor');
+    const il: Record<string, number> = {}; for (const m of motors) il[m.id] = this.il[m.id] ?? 0;
+    const vc = { ...this.vc };
+    if (!pwm.length) {
+      const il1 = { ...il }, vc1 = { ...vc }, s = this.solveDC(this.dt, vc1, il1);
+      if (s.converged && motors.every((m) => Math.abs(il1[m.id] - il[m.id]) <= Math.max(0.003, 0.02 * Math.abs(il[m.id])))) {
+        this.nextIl = il1; this.nextVc = hasCap ? vc1 : null; s.vpeak = this.peaks(s, {}); return s;
+      }
+    }
+    const v: Record<string, number> = {}, i: Record<string, number> = {}, ipeak: Record<string, number> = {}, vpeak: Record<string, number> = {};
+    let converged = true, iterations = 0, total = 0;
+    /** 从一个开关沿开始算 span 秒：小段从 1 微秒起翻倍，最长 longest */
+    const segment = (span: number, longest: number, il1: Record<string, number>, vc1: Record<string, number>, record: boolean) => {
+      for (let done = 0, h = 1e-6; done < span - 1e-12; h = Math.min(h * 2, longest)) {
+        const step = Math.min(h, span - done), s = this.solveDC(step, vc1, il1); done += step; converged &&= s.converged; iterations += s.iterations;
+        this.peaks(s, vpeak);
+        if (!record) continue;
+        total += step;
+        for (const [n, x] of Object.entries(s.v)) v[n] = (v[n] ?? 0) + x * step;
+        for (const [n, x] of Object.entries(s.i)) { i[n] = (i[n] ?? 0) + x * step; if (Math.abs(x) > Math.abs(ipeak[n] ?? 0)) ipeak[n] = x; }
+      }
+    };
+    if (!pwm.length) segment(this.dt, this.dt / 4, il, vc, true);
+    else {
+      const T = 1 / Math.max(50, pwm[0].freq ?? 490), saved = pwm.map((p) => p.level), cuts = [...new Set([0, 1, ...pwm.map((p) => Math.max(0, Math.min(1, p.duty!)))])].sort((a, b) => a - b);
+      const period = (record: boolean) => {
+        for (let k = 0; k + 1 < cuts.length; k++) {
+          const w = cuts[k + 1] - cuts[k]; if (w <= 0) continue;
+          for (const p of pwm) p.level = p.duty! > cuts[k] ? 1 : 0;
+          segment(w * T, T / 16, il, vc, record);
+        }
+      };
+      for (let n = 0; n < 8; n++) {                                  // 一个周期一个周期地算，直到线圈电流进入周期稳态（通常从上一步接着算，第一个周期就够了）
+        for (const k of Object.keys(v)) delete v[k]; for (const k of Object.keys(i)) delete i[k]; for (const k of Object.keys(ipeak)) delete ipeak[k]; total = 0;
+        const before = motors.map((m) => il[m.id]); period(true);
+        if (motors.every((m, k) => Math.abs(il[m.id] - before[k]) < 0.005)) break;
+      }
+      pwm.forEach((p, k) => { p.level = saved[k]; });
+    }
+    for (const k of Object.keys(v)) v[k] /= total;
+    for (const k of Object.keys(i)) i[k] /= total;
+    this.nextIl = il; this.nextVc = hasCap ? vc : null;
+    return { v, i, converged, iterations, ipeak: pwm.length ? ipeak : undefined, vpeak };
+  }
+  private peaks(s: Solution, into: Record<string, number>) {
+    for (const c of this.comps) if (c.kind === 'npn' && this.state[c.id] === 'ok') into[c.id] = Math.max(into[c.id] ?? -Infinity, (s.v[c.c] ?? 0) - (s.v[c.e] ?? 0));
+    return into;
+  }
+  /** 解一次。h 是这一段的时长，vc 是这一段开始时各电容的电压，il 是线圈电流（解完都改成这一段结束时的） */
+  private solveDC(h: number, vc: Record<string, number>, il: Record<string, number> = {}): Solution {
     // 节点编号；二极管有串联电阻时加一个内部节点
     const idx = new Map<string, number>();
     const node = (name: string) => { if (name === '0') return -1; if (!idx.has(name)) idx.set(name, idx.size); return idx.get(name)!; };
@@ -142,7 +211,7 @@ export class Circuit {
           else if (st !== 'open' && !this.steady) { const g = c.farads / h; stamp(A, node(c.a), node(c.b), g); inject(z, node(c.a), node(c.b), g * (vc[c.id] ?? 0)); }
         } else if (c.kind === 'motor') {
           if (st === 'open') stamp(A, node(c.a), node(c.b), 1 / R_LEAK);
-          else { const g = 1 / Math.max(c.ohms, 1e-3); stamp(A, node(c.a), node(c.b), g); inject(z, node(c.a), node(c.b), g * c.kv * (this.omega[c.id] ?? 0)); }
+          else { const lh = this.steady ? 0 : (c.l ?? 0) / h, g = 1 / (Math.max(c.ohms, 1e-3) + lh); stamp(A, node(c.a), node(c.b), g); inject(z, node(c.a), node(c.b), g * (c.kv * (this.omega[c.id] ?? 0) - lh * (il[c.id] ?? 0))); }
         } else if (c.kind === 'npn') {
           if (st === 'open') continue;
           const C = node(c.c), B = node(c.b), E = node(c.e), is = c.is ?? 1e-14, bf = c.beta, br = 1;
@@ -150,6 +219,10 @@ export class Circuit {
           const vbe = vd[c.id + '#be'] ?? 0, vbc = vd[c.id + '#bc'] ?? 0, ef = Math.exp(Math.min(vbe / VT, 80)), er = Math.exp(Math.min(vbc / VT, 80));
           const gbe = Math.max(is / (bf * VT) * ef, GMIN), ibe = is / bf * (ef - 1), gbc = Math.max(is / (br * VT) * er, GMIN), ibc = is / br * (er - 1);
           stamp(A, B, E, gbe); inject(z, E, B, ibe - gbe * vbe); stamp(A, B, C, gbc); inject(z, C, B, ibc - gbc * vbc);
+          if (c.bv) {                                                                                                 // 击穿：C 到 E 之间超过 bv 就导通
+            const u = vd[c.id + '#bv'] ?? -c.bv, eb = BV_IS * Math.exp(Math.min(u / BV_SCALE, 60)), g = Math.max(eb / BV_SCALE, GMIN);
+            stamp(A, C, E, g); inject(z, E, C, eb - g * (u + c.bv));
+          }
           // 集电极到发射极的受控电流 it = Is(e^{vbe/Vt} − e^{vbc/Vt})，在上一次的解附近线性化
           const gmf = is / VT * ef, gmr = is / VT * er, i0 = is * (ef - er) - gmf * vbe + gmr * vbc;
           if (C >= 0) { if (B >= 0) A[C][B] += gmf - gmr; if (E >= 0) A[C][E] -= gmf; A[C][C] += gmr; z[C] -= i0; }
@@ -184,6 +257,11 @@ export class Circuit {
           v = limitJunction(v, v0, VT, vcrit);
           moved = Math.max(moved, Math.abs(v - v0)); vd[c.id + key] = v;
         }
+        if (c.bv) {
+          const v0 = vd[c.id + '#bv'] ?? -c.bv, u = limitJunction(at(node(c.c)) - at(node(c.e)) - c.bv, v0, BV_SCALE, BV_SCALE * Math.log(BV_SCALE / (Math.SQRT2 * BV_IS)));
+          if (u > -2 || v0 > -2) moved = Math.max(moved, Math.abs(u - v0));            // 离击穿还远的时候它不起作用，不用等它不动
+          vd[c.id + '#bv'] = u;
+        }
       }
       let dx = 0; for (let k = 0; k < n; k++) dx = Math.max(dx, Math.abs(nx[k] - x[k]));
       x = nx;
@@ -200,10 +278,10 @@ export class Circuit {
       else if (c.kind === 'vsource') i[c.id] = (c.volts - (V(c.a) - V(c.b))) / Math.max(c.rs ?? 0.01, 1e-3);                 // 从 a 端流出
       else if (c.kind === 'pin') i[c.id] = c.mode === 'out' && st !== 'open' ? ((st === 'stuck' ? 0 : c.level ? c.vhigh : 0) - (V(c.node) - V(c.gnd ?? '0'))) / c.rout : c.pull && st !== 'stuck' ? ((c.pull === 'up' ? c.vhigh : 0) - (V(c.node) - V(c.gnd ?? '0'))) / (c.pullOhms ?? 45000) : -(V(c.node) - V(c.gnd ?? '0')) / R_LEAK;   // 从引脚流出为正
       else if (c.kind === 'capacitor') { const now = V(c.a) - V(c.b); i[c.id] = st === 'short' ? now / R_SHORT : st === 'open' || this.steady ? 0 : (c.farads / h) * (now - (vc[c.id] ?? 0)); if (st !== 'short' && st !== 'open' && !this.steady) vc[c.id] = now; else if (st === 'short') vc[c.id] = 0; }   // 充电为正
-      else if (c.kind === 'motor') i[c.id] = st === 'open' ? 0 : (V(c.a) - V(c.b) - c.kv * (this.omega[c.id] ?? 0)) / Math.max(c.ohms, 1e-3);
+      else if (c.kind === 'motor') { const lh = this.steady ? 0 : (c.l ?? 0) / h; i[c.id] = st === 'open' ? 0 : (V(c.a) - V(c.b) - c.kv * (this.omega[c.id] ?? 0) + lh * (il[c.id] ?? 0)) / (Math.max(c.ohms, 1e-3) + lh); if (c.l && !this.steady) il[c.id] = i[c.id]; }
       else if (c.kind === 'npn') {                                                                                                // 集电极电流；基极电流记在「id#b」
         if (st === 'open') { i[c.id] = 0; i[c.id + '#b'] = 0; } else if (st === 'short') { i[c.id] = (V(c.c) - V(c.e)) / R_SHORT; i[c.id + '#b'] = 0; }
-        else { const is = c.is ?? 1e-14, ef = Math.exp(Math.min((V(c.b) - V(c.e)) / VT, 80)), er = Math.exp(Math.min((V(c.b) - V(c.c)) / VT, 80)); i[c.id] = is * (ef - er) - is * (er - 1); i[c.id + '#b'] = is / c.beta * (ef - 1) + is * (er - 1); }
+        else { const is = c.is ?? 1e-14, ef = Math.exp(Math.min((V(c.b) - V(c.e)) / VT, 80)), er = Math.exp(Math.min((V(c.b) - V(c.c)) / VT, 80)); i[c.id] = is * (ef - er) - is * (er - 1) + (c.bv ? BV_IS * Math.exp(Math.min((V(c.c) - V(c.e) - c.bv) / BV_SCALE, 60)) : 0); i[c.id + '#b'] = is / c.beta * (ef - 1) + is * (er - 1); }
       }
       else i[c.id] = (V(c.a) - V(`${c.id}#j`)) / Math.max(c.rs ?? 0, 1e-3);                                                    // 正向为正
     }
@@ -242,6 +320,7 @@ export class Circuit {
     if (r.over.startsWith('v_') && c.kind === 'pin') return [s.v[c.node] - (s.v[c.gnd ?? '0'] ?? 0), limit];      // 引脚上的电压（比如 5V 信号进了 3.3V 的脚）
     if (r.over === 'i_total') return null;
     if (r.over.startsWith('i_')) return [Math.abs(s.i[c.id]), limit];
+    if (r.over.startsWith('v_') && c.kind === 'npn') return [s.vpeak?.[c.id] ?? s.v[c.c] - s.v[c.e], limit];
     if (r.over.startsWith('p_') && c.kind === 'npn') return [Math.abs(s.i[c.id] * (s.v[c.c] - s.v[c.e])), limit];
     if (r.over.startsWith('p_') && c.kind === 'resistor') return [s.i[c.id] ** 2 * c.ohms, limit];
     return null;
@@ -253,13 +332,15 @@ export class Circuit {
     const s = this.solve(), out: DamageEvent[] = [];
     // 随时间变的状态往前走一步：电容记下这一步结束时的电压；电机按力矩加速或减速
     let moved = false;
+    if (this.nextIl) { for (const [id, x] of Object.entries(this.nextIl)) { if (Math.abs(x - (this.il[id] ?? 0)) > 1e-3) moved = true; this.il[id] = x; } }
     if (this.nextVc) { for (const [id, v] of Object.entries(this.nextVc)) { if (Math.abs(v - (this.vc[id] ?? 0)) > 1e-7) moved = true; this.vc[id] = v; } }
     for (const c of this.comps) if (c.kind === 'motor') {
       const w0 = this.omega[c.id] ?? 0, torque = this.state[c.id] === 'open' ? 0 : c.kv * (s.i[c.id] ?? 0), fr = c.friction ?? 0;
       let w = w0;
       if (Math.abs(w0) < 1e-6 && Math.abs(torque) <= fr) w = 0;                                       // 力矩不够克服静摩擦：转不起来
       else { const net = torque - c.drag * w0 - Math.sign(w0 || torque) * fr; w = w0 + dt * net / c.j; if (w0 !== 0 && Math.sign(w) !== Math.sign(w0) && Math.abs(torque) <= fr) w = 0; }
-      if (Math.abs(w - w0) > 1e-6) moved = true; this.omega[c.id] = w;
+      this.omega[c.id] = w;
+      if (Math.abs(w - (this.wSolved[c.id] ?? 0)) > (c.l ? 2 : 1e-6) || (w === 0 && w0 !== 0)) moved = true;
     }
     for (const c of this.comps) {
       if (this.state[c.id] !== 'ok' && this.state[c.id] !== 'dim') continue;
@@ -296,7 +377,7 @@ export class Circuit {
       }
       pins.forEach((q, k) => { q.mode = saved[k][0]; q.level = saved[k][1]; });
     }
-    this.state = savedState; this.guess = savedGuess; this.last = null; this.steady = false; this.nextVc = null;
+    this.state = savedState; this.guess = savedGuess; this.last = null; this.steady = false; this.nextVc = null; this.nextIl = null;
     return found;
   }
 }

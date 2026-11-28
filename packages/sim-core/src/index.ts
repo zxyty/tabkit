@@ -20,6 +20,8 @@ export type SimEvent =
   | { t: number; kind: 'input'; id: string; level: 0 | 1; floating: boolean; volts: number }
   | { t: number; kind: 'floating'; id: string; floating: boolean }
   | { t: number; kind: 'serial'; text: string; error?: boolean }
+  /** 三极管集电极对发射极出现过的新高（包括开关那几微秒里的反冲电压；只在电路里有电感时记） */
+  | { t: number; kind: 'peak'; id: string; volts: number }
   /** 舵机的摇臂转到了多少度（us 是它收到的脉冲宽度，微秒） */
   | { t: number; kind: 'servo'; id: string; angle: number; us: number }
   /** 超声波模块测了一次：前面的东西有多远，回波脉冲多宽 */
@@ -73,7 +75,7 @@ export class Sim {
   events: SimEvent[] = [];
   /** 板子启动花了多少仿真时间（不算在情景时间里） */
   bootSeconds = 0;
-  private lastReading = ''; private spinning: Record<string, boolean> = {};
+  private lastReading = ''; private spinning: Record<string, boolean> = {}; private peakSeen: Record<string, number> = {};
   private floating: Set<string> | null = null;
   private serialLine = ''; private serialErr = false;
   private seed = 0x9e3779b9;
@@ -112,7 +114,7 @@ export class Sim {
         if (p.i2c) this.esp!.bus.add(p.gpio); else this.esp!.bus.delete(p.gpio);
         const duty = p.output && p.pwm && p.pwm.freq > 0 ? p.pwm.duty : undefined;      // PWM 的频率远高于仿真步长：电路按占空比算平均值
         if (c.mode === mode && c.level === p.level && (c.pull ?? null) === pull && c.rout === rout && c.duty === duty) return;
-        c.mode = mode; c.level = p.level; c.pull = pull; c.rout = rout; c.duty = duty; this.touch();
+        c.mode = mode; c.level = p.level; c.pull = pull; c.rout = rout; c.duty = duty; c.freq = duty != null ? p.pwm!.freq : undefined; this.touch();
         this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level: p.level, pull, pwm: duty != null ? p.pwm : undefined });
       };
       // 驱动库这类文件：像 mpremote cp 那样经串口写进板子的文件系统
@@ -314,7 +316,7 @@ export class Sim {
       if (c.mode === 'out') {
         const pw = uno.pwm(pin), seen = pw ? Math.round(pw.duty * 100) / 100 : undefined, was = this.unoDuty.get(pin), count = was && was.v === seen ? was.n + 1 : 1, steady = count >= 3; this.unoDuty.set(pin, { v: seen, n: count });
         const duty = steady ? seen : c.duty;                                  // 连着三毫秒量到同一个占空比才算数（换占空比的那一下，新旧波形混在一起）
-        if (duty !== c.duty) { c.duty = duty; if (duty != null) c.level = 1; else c.level = uno.pins[pin].level; this.touch(); this.events.push({ t: this.t, kind: 'pin', id: c.id, mode: 'out', level: c.level, pwm: pw ? { duty: duty!, freq: Math.round(pw.freq) } : undefined }); }
+        if (duty !== c.duty) { c.duty = duty; c.freq = duty != null ? Math.round(pw?.freq ?? c.freq ?? 490) : undefined; if (duty != null) c.level = 1; else c.level = uno.pins[pin].level; this.touch(); this.events.push({ t: this.t, kind: 'pin', id: c.id, mode: 'out', level: c.level, pwm: pw ? { duty: duty!, freq: Math.round(pw.freq) } : undefined }); }
         this.unoIn.delete(pin); continue;
       }
       if (this.devicePins.has(pin)) continue;                                 // 这只脚由超声波 / DHT11 这类器件直接驱动（微秒级），不按电路里的电压读
@@ -342,6 +344,7 @@ export class Sim {
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
     this.watchLoads(s); this.watchRelays(s); if (this.timed.length) this.tickTimed(); if (this.garden) this.tickGarden();
+    for (const [id, v] of Object.entries(s.vpeak ?? {})) if (v > (this.peakSeen[id] ?? 0) + 0.3) { this.peakSeen[id] = v; this.events.push({ t: this.t, kind: 'peak', id, volts: +v.toFixed(2) }); }
     // 电机转没转（转速超过每秒 20 弧度，约每分钟 190 转，才算转起来）
     const w = this.circuit.omega; for (const [id, v] of Object.entries(w)) { const on = Math.abs(v) > 20; if (on !== !!this.spinning[id]) { this.spinning[id] = on; this.events.push({ t: this.t, kind: 'state', id, on }); } }
     // 电流或者节点电压变了都记一条：电位器、传感器分压这类，调节时总电流不变，只有电压在变。悬空节点的电压没有意义，不算
