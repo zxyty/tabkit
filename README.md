@@ -13,6 +13,8 @@
 
 ![Uno 的 D7 经三极管带小马达，D8 经 10kΩ 给电容充放电；时间轴上是电容电压和马达转速的曲线](docs/images/motor-cap.png)
 
+![Uno 上同时接舵机、超声波测距和 DHT11：第 2.5 秒把前面的东西从 20 厘米挪到 90 厘米，舵机跟着转过去](docs/images/timed.png)
+
 ![自由搭建：自己放的按键、LED、电阻和导线，改过的程序，「第 1 秒按一下 btn1」的通电脚本；底下是逐信号的时间轴](docs/images/bench-esp32.png)
 
 ![自由搭建里的 Uno：页面里写的 Arduino 程序现编成固件，analogWrite 逐级调亮，串口打印出来](docs/images/bench-uno.png)
@@ -73,6 +75,12 @@
   - **仿真里能跑，不代表买得到。** 模型不检查这个元件在市面上有没有；它只给一个搜索词，页面上标明「不保证有」。每个自做元件带一条只有人能填的「实物情况」：还没核实（默认）、有现成货（必须写型号，可以附链接）、要自己拼（必须写零件清单）、只能仿真。找不到一模一样的实物时，一般是找功能相同的现成货并按实物改元件，或者用现成零件拼，不需要自己生产。
   - 需要通信协议、精确时序、电容电机之类的它会回答做不了（实测超声波模块就是这样回答的）。
   - **它做的东西可能是错的，格式检查和自检发现不了**。实测里：同一句「土壤湿度传感器模块」做了几次，有一次输出方向和常见实物相反（越湿电压越高）；干簧管那次「要核对」里写的绝缘电阻和说明书里实际填的数对不上。所以元件一直标着「AI 做的 · 未核对」，以实测读数为准，对照数据手册确认。
+- **靠精确时间工作的器件：舵机、超声波测距、DHT11**（只在 Uno 上）：
+  - Uno 是一个时钟周期一个时钟周期仿真的，所以引脚上的每次变化都带着精确的时刻，器件也能在指定的那一个周期改输入脚（`packages/devices/src/timed.ts`）。
+  - SG90 舵机：量板子发来的脉冲有多宽（0.5–2.4 毫秒对应 0–180 度），摇臂按每 0.1 秒 60 度转过去，转的时候耗电变大。随仓库带了一份精简的 `Servo.h`（用法同官方库，占用定时器 1，最多 4 个）。测试里 `write(0/90/180)` 量到的脉冲是 546 / 1474 / 2401 微秒。
+  - HC-SR04：TRIG 来一个 10 微秒以上的脉冲，它把 ECHO 拉高「距离 × 58 微秒」；程序用核心自带的 `pulseIn` 量。量程外等到 38 毫秒超时。
+  - DHT11：按它的单总线时序回 40 位数据（0 是 27 微秒高、1 是 70 微秒高），带校验和；一秒内重复问给的是旧数。驱动是 `Tabkit_DHT11.h`。
+  - **限制**：这三个接在 ESP32 上没有反应（ESP32 那边的仿真没有做到这个时间精度，页面上会提醒）。三个器件的时序和参数都是凭常见资料写的，**没有对照数据手册**；外形尺寸同样未核对。WS2812 灯带、DS18B20、红外遥控这类还没有做。
 - **随时间变的电路：电容、三极管、小马达**（求解器在 `packages/circuit`）：
   - 电容：每一步（1 毫秒）用后向欧拉法推进，充放电曲线和「电阻 × 电容」对得上（测试里 10kΩ 配 100µF，1 秒到 63.2%）；PWM 经过电阻电容以后变成平稳的电压；电解电容接反会坏成短路。时间轴上画出电容电压的曲线。
   - NPN 三极管（S8050）：Ebers–Moll 模型，截止、放大（集电极电流约是基极的 200 倍）、饱和都算得出来；自己发热超了会烧。
@@ -84,7 +92,7 @@
   - 共阴 RGB 灯：一个壳里三颗芯片共用负极，三路各自算电流、各自会烧；时间轴上三路亮度分开画，3D 里按三路亮度混色。通用规格，不对应某一个型号。
 - **Uno 上的 I2C、常用库和串口输入**：
   - Uno 的 I2C 硬件接到了仿真里的器件上：SDA 是 A4、SCL 是 A5，线接反、没供电、没接地时器件不应答，并说出原因（和 ESP32 那边是同一套判断）。
-  - 草图里能 `#include` Arduino 核心自带的 `Wire.h`、`SPI.h`、`EEPROM.h`、`SoftwareSerial.h`，以及两个随仓库带的小驱动（`apps/server/arduino-libs/`，只有头文件，真的 Uno 上也能用）：`Tabkit_OLED.h`（SSD1306 屏：写字、画点线框）和 `Tabkit_AHT20.h`（温湿度）。**其中只有 Wire 在仿真里真的有器件可接**：SPI 和 SoftwareSerial 能编过，但仿真里没有接在它们上面的器件；EEPROM 写进去的内容断电（重新通电）就没了。第三方库（Adafruit、Servo 等）现在用不了。
+  - 草图里能 `#include` Arduino 核心自带的 `Wire.h`、`SPI.h`、`EEPROM.h`、`SoftwareSerial.h`，以及随仓库带的几个小驱动（`apps/server/arduino-libs/`，只有头文件，真的 Uno 上也能用）：`Tabkit_OLED.h`（SSD1306 屏：写字、画点线框）、`Tabkit_AHT20.h`（温湿度）、`Tabkit_DHT11.h` 和一份精简的 `Servo.h`。**其中只有 Wire 在仿真里真的有器件可接**：SPI 和 SoftwareSerial 能编过，但仿真里没有接在它们上面的器件；EEPROM 写进去的内容断电（重新通电）就没了。别的第三方库（Adafruit 那些）现在用不了。
   - 通电脚本里可以安排「第几秒往串口发一行字」，`Serial.read` 和 MicroPython 的 `input()` 那一侧都收得到；串口记录里发出去的字用箭头标出来。ESP32 那一侧这次只接了线，没有单独测。
 - **Arduino 编译服务**（`apps/server/compile.mjs`）：页面把草图发过去，服务器用 avr-gcc 和 Arduino 核心库编成 Uno 的固件发回来（核心库预先编成静态库，一份草图几十毫秒）。和 Arduino IDE 一样会自动补函数声明。只编译不运行；草图不能引用服务器上的文件（`#include` 只许 `<库名>`，拒绝 `.incbin` 之类），限制大小、时间和并发。现在只有核心库，Wire、SPI、Servo 这些库还没带上。对外开放之前建议再放进容器里。
 - **Uno 上自己写的程序**：数字输出、数字输入（含内部上拉，悬空会读到噪声）、`analogRead`（A0–A5，按 5V 参考）、`Serial` 输出、`analogWrite`（按量到的占空比算平均电流）都接到了电路上。没有的：I2C、SPI、`Serial` 输入、外部中断以外的定时细节没有专门验证。
@@ -175,7 +183,7 @@ pnpm dev          # 打开 http://127.0.0.1:5311/
 node apps/server/agent.mjs
 # Arduino 编译服务（可选，Uno 上改程序要用）：需要 gcc-avr、avr-libc、arduino-core-avr
 node apps/server/compile.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts packages/lessons-sdk/test/parts4.test.ts packages/circuit/test/dynamic.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts packages/lessons-sdk/test/parts4.test.ts packages/circuit/test/dynamic.test.ts packages/lessons-sdk/test/timed.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

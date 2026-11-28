@@ -9,6 +9,7 @@ import { Repl } from '../../mcu-esp32c3/src/repl.ts';
 import { Ssd1306 } from '../../devices/src/ssd1306.ts';
 import { Aht20 } from '../../devices/src/aht20.ts';
 import { WifiAp } from '../../devices/src/wifi-ap.ts';
+import { Servo, HcSr04, Dht11 } from '../../devices/src/timed.ts';
 
 export type SimEvent =
   | { t: number; kind: 'pin'; id: string; mode: 'out' | 'in'; level: 0 | 1; pull?: 'up' | 'down' | null; pwm?: { duty: number; freq: number } }
@@ -18,6 +19,12 @@ export type SimEvent =
   | { t: number; kind: 'input'; id: string; level: 0 | 1; floating: boolean; volts: number }
   | { t: number; kind: 'floating'; id: string; floating: boolean }
   | { t: number; kind: 'serial'; text: string; error?: boolean }
+  /** 舵机的摇臂转到了多少度（us 是它收到的脉冲宽度，微秒） */
+  | { t: number; kind: 'servo'; id: string; angle: number; us: number }
+  /** 超声波模块测了一次：前面的东西有多远，回波脉冲多宽 */
+  | { t: number; kind: 'ping'; id: string; cm: number; us: number }
+  /** DHT11 被读了一次：它给出去的数 */
+  | { t: number; kind: 'dht'; id: string; temp: number; humidity: number }
   /** 人往串口里打的字 */
   | { t: number; kind: 'serial-in'; text: string }
   /** 板子在 I2C 上寻址：ok = 有器件应答；没应答时 why 说明接线上的原因 */
@@ -80,9 +87,10 @@ export class Sim {
       this.board = new Uno(firmware.hex);
       const uno = this.board;
       // 输出 PWM 的脚每毫秒翻转好几次：不逐次记，只在占空比变了的时候记一条（见 step 里的 unoPwm）
-      const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1, pullup = false) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; const pull = mode === 'in' && pullup ? 'up' : null; this.unoUsed.add(pin); c.mode = mode; c.level = level; c.pull = pull; if (mode === 'in') { c.duty = undefined; if (!this.unoIn.has(pin)) uno.setInput(pin, pullup); } this.touch(); if (c.duty == null || mode === 'in') this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level, pull }); };
+      const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1, pullup = false) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; const pull = mode === 'in' && pullup ? 'up' : null; this.unoUsed.add(pin); c.mode = mode; c.level = level; c.pull = pull; if (mode === 'in') { c.duty = undefined; if (this.devicePins.has(pin)) { if (!this.timed.some((e) => e.dht?.talking)) uno.setInput(pin, this.devicePins.get(pin)!); } else if (!this.unoIn.has(pin)) uno.setInput(pin, pullup); } this.touch(); if (c.duty == null || mode === 'in') this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level, pull }); };
       for (const p of Object.values(uno.pins)) if (p.mode === 'out') apply(p.pin, p.mode, p.level);
       uno.onPin = (p) => apply(p.pin, p.mode, p.level, p.pullup);
+      this.setupTimed(b.id, uno);
       // Uno 的 I2C 固定在 A4（SDA）和 A5（SCL）上
       const node = (pin: string) => pinComp(`${b.id}:${pin}`)?.node ?? null;
       this.setupI2c({ now: () => uno.time, bus: () => ({ ns: node('A5'), nd: node('A4'), scl: 'A5', sda: 'A4' }), vih: 3, attach: (find) => { uno.i2cDevice = find; } });
@@ -168,6 +176,43 @@ export class Sim {
       return null;
     });
   }
+  /** 靠精确时间工作的器件（现在只接在 Uno 上）：舵机、超声波、DHT11。信号线接在板子的哪只脚上，就听那只脚 */
+  private timed: Array<{ id: string; m: any; servo?: Servo; sonar?: HcSr04; dht?: Dht11; moving?: boolean; shown?: number }> = [];
+  private devicePins = new Map<string, boolean>();   // 脚 → 没人说话时线上是高还是低           // 由器件直接驱动的输入脚（回波、数据线）：不再按电路里的电压去读
+  private setupTimed(boardId: string, uno: Uno) {
+    const host = { now: () => uno.time, after: (s: number, fn: () => void) => uno.after(s, fn) };
+    const pinOf = (net: string) => { const c = this.circuit.comps.find((x) => x.kind === 'pin' && x.id.startsWith(boardId + ':') && (x as Pin).node === net); return c ? c.id.split(':')[1] : null; };
+    const listen = new Map<string, Array<(level: 0 | 1) => void>>(), on = (pin: string | null, fn: (level: 0 | 1) => void) => { if (pin) (listen.get(pin) ?? listen.set(pin, []).get(pin)!).push(fn); };
+    for (const p of this.diagram.parts) {
+      const def = this.defs[p.type], m = def?.model; if (m?.kind !== 'timed') continue;
+      const net = (k: string) => this.net.netOf(`${p.id}:${m.pins[k]}`), at = attrsOf(def, p);
+      const powered = () => { const s = this.circuit.solve(); return net('gnd') === '0' && (s.v[net('vcc')] ?? 0) >= m.supply.min; };
+      const entry: (typeof this.timed)[number] = { id: p.id, m };
+      if (m.device === 'servo') { const d = (entry.servo = new Servo(host)); on(pinOf(net('sig')), (lv) => d.edge(lv, powered())); }
+      else if (m.device === 'hcsr04') {
+        const echoPin = pinOf(net('echo')); if (echoPin) { this.devicePins.set(echoPin, false); uno.setInput(echoPin, false); }
+        const d = (entry.sonar = new HcSr04(host, (high) => { if (echoPin) uno.setInput(echoPin, high); })); d.distance = +at.distance;
+        d.onPing = (cm, us) => this.events.push({ t: this.t, kind: 'ping', id: p.id, cm, us: Math.round(us) });
+        on(pinOf(net('trig')), (lv) => d.trig(lv, powered()));
+      } else if (m.device === 'dht11') {
+        const pin = pinOf(net('data')); if (pin) { this.devicePins.set(pin, true); uno.setInput(pin, true); }
+        const d = (entry.dht = new Dht11(host, (high) => { if (pin) uno.setInput(pin, high); })); d.temp = +at.temp; d.humidity = +at.humidity;
+        d.onRead = (temp, humidity) => this.events.push({ t: this.t, kind: 'dht', id: p.id, temp, humidity });
+        on(pin, (lv) => d.line(lv, powered()));
+      }
+      this.timed.push(entry);
+    }
+    if (listen.size) uno.onLine = (pin, level) => { for (const fn of listen.get(pin) ?? []) fn(level); };
+  }
+  /** 每一步：舵机朝目标角度转一点；转的时候耗电大 */
+  private tickTimed() {
+    for (const e of this.timed) if (e.servo) {
+      const s = this.circuit.solve(), net = (k: string) => this.net.netOf(`${e.id}:${e.m.pins[k]}`), powered = net('gnd') === '0' && (s.v[net('vcc')] ?? 0) >= e.m.supply.min;
+      const moving = e.servo.tick(this.dt, powered);
+      if (moving !== !!e.moving) { e.moving = moving; const c = this.circuit.comps.find((x) => x.id === e.id) as Resistor | undefined; if (c) { c.ohms = moving ? e.m.supply.moving_ohms : e.m.supply.load_ohms; this.touch(); } }
+      const a = Math.round(e.servo.angle); if (a !== e.shown && e.servo.target != null) { e.shown = a; this.events.push({ t: this.t, kind: 'servo', id: e.id, angle: a, us: Math.round(e.servo.lastUs) }); }
+    }
+  }
   private touch() { this.circuit.touch(); this.floating = null; }
   private rand() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 8) / 16777216; }
   solution(): Solution { return this.circuit.solve(); }
@@ -181,6 +226,7 @@ export class Sim {
   setAttr(id: string, attr: string, value: any) {
     const p = this.diagram.parts.find((x) => x.id === id), def = p && this.defs[p.type]; if (!p || !def) throw new Error(`没有元件 ${id}`);
     if (def.model?.device === 'aht20') { this.setEnv(id, { [attr]: +value }); return; }
+    { const e = this.timed.find((x) => x.id === id); if (e?.sonar && attr === 'distance') e.sonar.distance = +value; if (e?.dht && (attr === 'temp' || attr === 'humidity')) (e.dht as any)[attr] = +value; }
     (p.attrs ??= {})[attr] = value;
     for (const [cid, ohms] of Object.entries(ohmsNow(id, def, attrsOf(def, p)))) { const c = this.circuit.comps.find((x) => x.id === cid) as Resistor | undefined; if (c) c.ohms = ohms; }
     this.touch(); this.events.push({ t: this.t, kind: 'attr', id, attr, value });
@@ -246,6 +292,7 @@ export class Sim {
         if (duty !== c.duty) { c.duty = duty; if (duty != null) c.level = 1; else c.level = uno.pins[pin].level; this.touch(); this.events.push({ t: this.t, kind: 'pin', id: c.id, mode: 'out', level: c.level, pwm: pw ? { duty: duty!, freq: Math.round(pw.freq) } : undefined }); }
         this.unoIn.delete(pin); continue;
       }
+      if (this.devicePins.has(pin)) continue;                                 // 这只脚由超声波 / DHT11 这类器件直接驱动（微秒级），不按电路里的电压读
       const v = s.v[c.node] ?? 0, st = this.unoIn.get(pin) ?? { level: 0 as 0 | 1, floating: false, until: 0 }, floating = this.floating.has(c.node) && !c.pull, fresh = !this.unoIn.has(pin);
       if (floating !== st.floating) { this.events.push({ t: this.t, kind: 'floating', id: c.id, floating }); st.until = 0; }
       let level = st.level;
@@ -269,7 +316,7 @@ export class Sim {
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
-    this.watchLoads(s); this.watchRelays(s);
+    this.watchLoads(s); this.watchRelays(s); if (this.timed.length) this.tickTimed();
     // 电机转没转（转速超过每秒 20 弧度，约每分钟 190 转，才算转起来）
     const w = this.circuit.omega; for (const [id, v] of Object.entries(w)) { const on = Math.abs(v) > 20; if (on !== !!this.spinning[id]) { this.spinning[id] = on; this.events.push({ t: this.t, kind: 'state', id, on }); } }
     // 电流或者节点电压变了都记一条：电位器、传感器分压这类，调节时总电流不变，只有电压在变。悬空节点的电压没有意义，不算

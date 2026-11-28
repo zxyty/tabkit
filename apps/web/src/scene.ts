@@ -221,7 +221,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       r.leds.forEach((m, k) => { m.emissiveIntensity = !powered ? 0 : k === 0 ? 2.2 : k === 1 ? (moment.air ? (Math.sin(phase * 40) > 0 ? 2.6 : 0.2) : 1.2) : 0; });
       r.rings.forEach((ring, k) => { const u = (phase * 0.9 + k / 3) % 1; ring.visible = !!moment.air; ring.scale.setScalar(0.4 + u * 4.2); (ring.material as THREE.MeshBasicMaterial).opacity = moment.air ? 0.75 * (1 - u) : 0; });
     }
-    for (const [id, l] of Object.entries(live)) l.update({ attrs: { ...l.base, ...(moment.attrs?.[id] ?? {}) }, on: !!moment.states?.[id], powered, phase, glow: { r: moment.light[id + '#r'] ?? 0, g: moment.light[id + '#g'] ?? 0, b: moment.light[id + '#b'] ?? 0 }, speed: (moment as any).speed?.[id] ?? 0, dead: ['r', 'g', 'b'].filter((k) => moment.state[id + '#' + k] === 'open' || moment.state[id + '#' + k] === 'short') });
+    for (const [id, l] of Object.entries(live)) l.update({ attrs: { ...l.base, ...(moment.attrs?.[id] ?? {}) }, on: !!moment.states?.[id], powered, phase, glow: { r: moment.light[id + '#r'] ?? 0, g: moment.light[id + '#g'] ?? 0, b: moment.light[id + '#b'] ?? 0 }, speed: (moment as any).speed?.[id] ?? 0, angle: (moment as any).servo?.[id]?.angle, dead: ['r', 'g', 'b'].filter((k) => moment.state[id + '#' + k] === 'open' || moment.state[id + '#' + k] === 'short') });
     for (const [id, b] of Object.entries(buttons)) b.cap.position.y = b.y - (moment.pressed?.[id] ? 0.7 : 0);
     for (const [id, sc] of Object.entries(screens)) {
       const fr = moment.screens?.[id] ?? null; if (fr === sc.shown) continue; sc.shown = fr;

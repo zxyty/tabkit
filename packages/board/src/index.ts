@@ -102,6 +102,11 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
       comps.push({ id: p.id, kind: 'resistor', a: n('a'), b: n('w'), ohms: o[p.id], label: text(def.name) }, { id: p.id + '#b', kind: 'resistor', a: n('w'), b: n('b'), ohms: o[p.id + '#b'], label: text(def.name) }); owner[p.id] = owner[p.id + '#b'] = { part: p.id }; }
     else if (m?.kind === 'spdt') { const o = ohmsNow(p.id, def, attrs), n = (k: string) => netOf(`${p.id}:${m[k]}`);
       comps.push({ id: p.id, kind: 'resistor', a: n('c'), b: n('t1'), ohms: o[p.id], label: text(def.name) }, { id: p.id + '#2', kind: 'resistor', a: n('c'), b: n('t2'), ohms: o[p.id + '#2'], label: text(def.name) }); owner[p.id] = owner[p.id + '#2'] = { part: p.id }; }
+    else if (m?.kind === 'timed') {                                       // 靠精确时间工作的模块（舵机、超声波、DHT11）：电路里只是一个耗电的负载，外加数据线上的上拉；它怎么和板子说话在 sim-core 里
+      const n = (k: string) => netOf(`${p.id}:${m.pins[k]}`);
+      comps.push({ id: p.id, kind: 'resistor', a: n('vcc'), b: n('gnd'), ohms: m.supply.load_ohms, label: text(def.name) }); owner[p.id] = { part: p.id };
+      if (m.pullup) { const id = `${p.id}#pull`; comps.push({ id, kind: 'resistor', a: n('vcc'), b: n(m.pullup.pin), ohms: m.pullup.ohms, label: `${text(def.name)} 上的上拉电阻` }); owner[id] = { part: p.id }; }
+    }
     else if (m?.kind === 'capacitor') { comps.push({ id: p.id, kind: 'capacitor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), farads: +param(m.params.farads), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'npn') { comps.push({ id: p.id, kind: 'npn', c: netOf(`${p.id}:${m.c}`), b: netOf(`${p.id}:${m.b}`), e: netOf(`${p.id}:${m.e}`), beta: +param(m.params.beta), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'motor') { comps.push({ id: p.id, kind: 'motor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: +param(m.params.ohms), kv: +param(m.params.kv), j: +param(m.params.j), drag: +param(m.params.drag), friction: +param(m.params.friction ?? 0), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }

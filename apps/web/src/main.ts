@@ -223,6 +223,7 @@ function momentAt(t: number): Moment & { reading: any; damaged: any[] } {
   }
   m.reading = atT(run.events.filter((e) => e.kind === 'reading') as any[], t);
   if (m.reading) Object.assign(m.amps, m.reading.i, wireAmps(m.reading.i)); (m as any).speed = m.reading?.w ?? {};
+  { const servo: Record<string, any> = {}, ping: Record<string, any> = {}, dht: Record<string, any> = {}; for (const e of run.events as any[]) { if (e.t > t) break; if (e.kind === 'servo') servo[e.id] = e; else if (e.kind === 'ping') ping[e.id] = { ...e, n: (ping[e.id]?.n ?? 0) + 1 }; else if (e.kind === 'dht') dht[e.id] = { ...e, n: (dht[e.id]?.n ?? 0) + 1 }; } Object.assign(m as any, { servo, ping, dht }); }
   return m;
 }
 let lastFrame = performance.now();
@@ -383,6 +384,15 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
   else if (selected?.part) {
     const p = diagram.parts.find((x) => x.id === selected!.part)!, def = defs[p.type], c: any = net.comps.find((x) => x.id === p.id);
     if (c?.kind === 'diode') { const st = m.state[p.id]; rows.push(['状态', st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : (m.light[p.id] ?? 0) > 0.05 ? '亮着' : '灭着', st ? 'bad' : '']); rows.push(['两端电压', fmt(r.v[c.a] - r.v[c.k], 'V')]); rows.push(['电流', fmt(r.i[p.id], 'A'), r.i[p.id] > def.ratings.if_max.value ? 'bad' : '']); }
+    else if (def.model?.kind === 'timed') {
+      const mm = def.model, vAt = (k: string) => r.v[net.netOf(`${p.id}:${mm.pins[k]}`)] ?? 0, supply = vAt('vcc') - vAt('gnd'), now = attrsOf(def, p), live = { ...now, ...(m.attrs[p.id] ?? {}) };
+      const onUno = lesson.board === 'arduino-uno', sigKey = mm.device === 'servo' ? 'sig' : mm.device === 'hcsr04' ? 'trig' : 'data', sigNet = net.netOf(`${p.id}:${mm.pins[sigKey]}`), wired = net.comps.some((x: any) => x.kind === 'pin' && x.node === sigNet);
+      rows.push(['供电', fmt(supply, 'V'), supply < mm.supply.min ? 'bad' : '']); rows.push(['耗电', fmt(Math.abs(r.i[p.id] ?? 0), 'A')]);
+      if (!onUno) rows.push(['提醒', '它靠微秒级的时间说话，现在只在 Arduino Uno 上能用', 'bad']); else if (!wired) rows.push(['提醒', '信号线还没接到开发板的引脚上', 'bad']);
+      if (mm.device === 'servo') { const s = (m as any).servo?.[p.id]; rows.push(['摇臂角度', s ? `${s.angle}°` : '还没收到过脉冲（停在中间）']); if (s) rows.push(['收到的脉冲宽度', `${s.us} 微秒（每 20 毫秒一个）`]); }
+      else if (mm.device === 'hcsr04') { const g = (m as any).ping?.[p.id]; rows.push(['前面的东西', `${live.distance} 厘米${live.distance > 400 ? '（超出量程）' : ''}`]); rows.push(['最近一次测量', g ? `第 ${g.t.toFixed(2)} 秒，回波高了 ${g.us} 微秒${g.cm > 400 ? '（等到超时）' : ` ≈ ${Math.round(g.us / 58)} 厘米`}，共测了 ${g.n} 次` : '还没被触发过', g ? '' : 'bad']); }
+      else { const g = (m as any).dht?.[p.id]; rows.push(['周围实际', `${live.temp}℃，湿度 ${live.humidity}%`]); rows.push(['最近一次读走的', g ? `${Math.floor(g.temp)}℃，${Math.floor(g.humidity)}%（第 ${g.t.toFixed(1)} 秒，共读了 ${g.n} 次）` : '还没被读过', g && Math.floor(g.temp) !== Math.floor(live.temp) ? 'bad' : '']); }
+    }
     else if (def.model?.kind === 'capacitor') {
       const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0, v = vAt(def.model.a) - vAt(def.model.b), i = r.i[p.id] ?? 0, st = m.state[p.id], F = +attrsOf(def, p).value ? def.variants.value[attrsOf(def, p).value].farads : 0;
       rows.push(['状态', st === 'short' ? '坏了（内部短路）' : Math.abs(i) < 2e-5 ? (Math.abs(v) < 0.05 ? '空的' : '稳住了，不再充放') : i > 0 ? '正在充电' : '正在放电', st ? 'bad' : '']);
@@ -495,7 +505,7 @@ function renderCode() {
   const save = () => { box.dataset.editing = ''; setCode(area.value.replace(/\r\n/g, '\n')); renderCode(); };
   const errBox = buildErr ? el('div', { class: 'warn' }, el('b', {}, '编译没通过'), ...(buildErr.errors.length ? buildErr.errors.slice(0, 6).map((e) => el('p', {}, `第 ${e.line} 行：${e.text}`)) : [el('p', {}, buildErr.text.slice(0, 300))])) : buildNote && !isEsp ? el('p', { class: 'dim' }, buildNote) : null;
   put(box, el('p', { class: 'sub' }, `${codeFile}：板子上跑的 ${isEsp ? 'MicroPython' : 'Arduino'} 程序。${editing ? `改完点「用这份代码」，再通电${isEsp ? '' : '（会先编译成固件）'}。` : '红色标出的是证据链或报错指到的行。'}`), errBox,
-    !isEsp && BENCH ? el('p', { class: 'dim' }, '能 #include 的库：Wire.h（I2C：SDA 是 A4，SCL 是 A5）、SPI.h、EEPROM.h、SoftwareSerial.h，以及 Tabkit 自带的两个小驱动 Tabkit_OLED.h（OLED 屏）、Tabkit_AHT20.h（温湿度传感器）。别的第三方库现在还用不了。') : null,
+    !isEsp && BENCH ? el('p', { class: 'dim' }, '能 #include 的库：Wire.h（I2C：SDA 是 A4，SCL 是 A5）、SPI.h、EEPROM.h、SoftwareSerial.h，Servo.h（舵机，占用定时器 1，9 和 10 脚的 PWM 不能用），以及 Tabkit 自带的小驱动 Tabkit_OLED.h（OLED 屏）、Tabkit_AHT20.h（温湿度传感器）、Tabkit_DHT11.h（DHT11）。超声波测距不用库，pulseIn 就行。别的第三方库现在还用不了。') : null,
     el('div', { class: 'codebar' }, ...(editing ? [el('button', { class: 'small primary', onclick: save }, '用这份代码'), el('button', { class: 'small', onclick: () => { box.dataset.editing = ''; renderCode(); } }, '不改了')] : [el('button', { class: 'small', disabled: busy, onclick: () => { box.dataset.editing = '1'; renderCode(); (box.querySelector('textarea') as HTMLTextAreaElement)?.focus(); } }, '改代码'), source !== startCode ? el('button', { class: 'small', disabled: busy, onclick: () => setCode(startCode) }, '恢复成一开始的') : null])),
     editing ? area : listing, serial);
 }
@@ -759,6 +769,7 @@ function drawSignals(svg: SVGSVGElement, W: number, H: number) {
         if (k === 'capacitor') { const v = (e.v[net.netOf(`${q.id}:${d.model.a}`)] ?? 0) - (e.v[net.netOf(`${q.id}:${d.model.b}`)] ?? 0), c = curves.get(`${q.id} 电压`) ?? { pts: [], max: 0.1, unit: 'V' }; c.pts.push([e.t, v]); c.max = Math.max(c.max, Math.abs(v)); curves.set(`${q.id} 电压`, c); }
         else if (k === 'motor' && e.w) { const v = Math.abs(e.w[q.id] ?? 0) * 60 / (2 * Math.PI), c = curves.get(`${q.id} 转速`) ?? { pts: [], max: 100, unit: '转/分' }; c.pts.push([e.t, v]); c.max = Math.max(c.max, v); curves.set(`${q.id} 转速`, c); } }
     }
+    for (const q of diagram.parts) if (defs[q.type]?.model?.device === 'servo') { const pts = (r.events as any[]).filter((e) => e.kind === 'servo' && e.id === q.id).map((e) => [e.t, e.angle / 180] as [number, number]); if (pts.length) lanes.push({ label: `${q.id} 角度`, color: '#ff9f6b', pts, note: '0–180°' }); }
     for (const [label, c] of curves) lanes.push({ label, color: '#ff9f6b', pts: c.pts.map(([t, v]) => [t, Math.abs(v) / c.max] as [number, number]), note: `最高 ${c.unit === 'V' ? fmt(c.max, 'V') : Math.round(c.max / 10) * 10 + ' ' + c.unit}` });
     const changed = new Map<string, Array<[number, number]>>();
     for (const e of r.events as any[]) if (e.kind === 'attr') { const p = diagram.parts.find((q) => q.id === e.id), d = defs[p?.type ?? ''], c = (d?.controls ?? []).find((q: any) => q.attr === e.attr); if (!p || !c) continue;

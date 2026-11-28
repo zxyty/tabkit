@@ -22,6 +22,9 @@ export class Uno {
   /** 引脚名（D0–D13、A0–A5）→ 当前状态 */
   pins: Record<string, PinChange> = {};
   onPin: (p: PinChange) => void = () => {};
+  /** 一只脚上的「线电平」变了（板子输出高 = 1，输出低 = 0，松开当输入 = 1，因为这类总线都靠上拉）。在变化的那个时钟周期立刻报，给靠精确时间工作的器件用 */
+  onLine: (pin: string, level: 0 | 1) => void = () => {};
+  private line: Record<string, 0 | 1> = {};
   private ports: Array<[AVRIOPort, (bit: number) => string | null]>;
   private adc: AVRADC;
   private usart: AVRUSART; private rx: number[] = [];
@@ -61,6 +64,7 @@ export class Uno {
     const next: PinChange = { pin, mode: s === PinState.High || s === PinState.Low ? 'out' : 'in', level: s === PinState.High ? 1 : 0, pullup: s === PinState.InputPullUp };
     const cur = this.pins[pin];
     if (cur && cur.mode === next.mode && cur.level === next.level && cur.pullup === next.pullup) return;
+    const line: 0 | 1 = next.mode === 'out' ? next.level : 1; if (cur && line !== (this.line[pin] ?? 1)) { this.line[pin] = line; this.onLine(pin, line); } else this.line[pin] = line;
     this.pins[pin] = next;
     if (cur && cur.mode === 'out' && next.mode === 'out') { const e = (this.edges[pin] ??= []); e.push([this.cpu.cycles, next.level]); if (e.length > 9) e.shift(); } else delete this.edges[pin];
     if (cur) this.onPin(next);
@@ -84,6 +88,8 @@ export class Uno {
   /** 取走串口上新出来的字 */
   takeSerial(): string { const s = this.serial; this.serial = ''; return s; }
 
+  /** 过 seconds 秒（精确到一个时钟周期）以后做一件事 */
+  after(seconds: number, fn: () => void) { this.cpu.addClockEvent(fn, Math.max(1, Math.round(seconds * F_CPU))); }
   /** 已经跑过的仿真时间（秒） */
   get time() { return this.cpu.cycles / F_CPU; }
 
