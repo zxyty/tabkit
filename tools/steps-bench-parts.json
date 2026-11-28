@@ -1,0 +1,17 @@
+[
+ {
+  "name": "1-place",
+  "js": "tk.arm({kind:'part', type:'pot-10k', attrs:{}}); tk.pick({hole:'bb:c20'}); tk.arm({kind:'part', type:'buzzer-active', attrs:{}}); tk.pick({hole:'bb:c25'}); tk.arm({kind:'part', type:'switch-slide', attrs:{}}); tk.pick({hole:'bb:h22'}); tk.arm({kind:'part', type:'ldr-gl5528', attrs:{}}); tk.pick({hole:'bb:h27'}); tk.arm({kind:'part', type:'pir-am312', attrs:{}}); tk.pick({hole:'bb:g3'}); tk.arm({kind:'newwire', color:'#ff453a'}); tk.pick({hole:'bb:j16'}); tk.pick({hole:'bb:a20'}); tk.pick({hole:'bb:a21'}); tk.pick({hole:'bb:a7'}); tk.pick({hole:'bb:a22'}); tk.pick({hole:'bb:a6'}); tk.pick({hole:'bb:a8'}); tk.pick({hole:'bb:a25'}); tk.pick({hole:'bb:a28'}); tk.pick({hole:'bb:a3'}); document.getElementById('armCancel').click(); tk.edit([{op:'set_attr', id:'pot1', attr:'pos', value:0.2}]); return { parts: tk.diagram.parts.slice(2).map(p => p.id + '@' + Object.values(p.at).join('/')), box: document.querySelectorAll('#box .boxitem').length };",
+  "wait": 1500
+ },
+ {
+  "name": "2-run",
+  "js": "tk.setCode([\"from machine import ADC, Pin\",\"import time\",\"adc = ADC(Pin(4)); adc.atten(ADC.ATTN_11DB)\",\"bz = Pin(5, Pin.OUT)\",\"while True:\",\"    v = adc.read_u16()\",\"    bz.value(1 if v > 32768 else 0)\",\"    time.sleep_ms(50)\",\"\"].join(String.fromCharCode(10))); [...document.querySelectorAll('#scriptBox button')].find(b => b.textContent.includes('pot1')).click(); tk.edit([{op:'set_attr', id:'bz1', attr:'rated', value:'3'}]); await tk.start(); tk.pick({part:'bz1'}); tk.setCursor(2); return { steps: tk.project.steps, pass: tk.run.pass, states: tk.run.events.filter(e => e.kind === 'state').map(e => [+e.t.toFixed(2), e.on]), attr: tk.run.events.filter(e => e.kind === 'attr').map(e => [e.t, e.attr, e.value]), serialErr: tk.run.serial.filter(s => s.error).map(s => s.text).slice(-1) };",
+  "wait": 1500
+ },
+ {
+  "name": "3-panel",
+  "js": "await new Promise(r => setTimeout(r, 300)); return document.getElementById('live').textContent;",
+  "wait": 800
+ }
+]

@@ -58,6 +58,7 @@
   - 通电脚本：通电几秒、第几秒按哪个按键、第几秒温度变成多少，每次通电照着做一遍，所以结果可以重复。
   - 时间轴是逐信号的：每颗 LED 的亮度、程序用到的每只引脚的输出和输入（PWM 显示占空比，悬空的输入标红）、按键按下的时段、损坏和程序出错的时刻。
   - 每次通电自动检查两件事：有没有元件损坏、程序有没有出错停下。自己定「应该发生什么」的检查还没有。
+- **第二批元件**（自由搭建的元件盒里）：电位器、光敏电阻、热敏电阻、有源蜂鸣器（5V / 3V 两种型号）、拨动开关、人体感应模块。旋钮、光照、温度、有没有人可以在元件面板里调，也可以写进通电脚本中途改。电气行为有测试（`packages/lessons-sdk/test/parts2.test.ts`）；每个元件和实物的差别写在它的 `part.json` 里。还没有：继电器、RGB 灯、电容、三极管、电机、舵机、超声波、DHT11、WS2812。
 - **Arduino 编译服务**（`apps/server/compile.mjs`）：页面把草图发过去，服务器用 avr-gcc 和 Arduino 核心库编成 Uno 的固件发回来（核心库预先编成静态库，一份草图几十毫秒）。和 Arduino IDE 一样会自动补函数声明。只编译不运行；草图不能引用服务器上的文件（`#include` 只许 `<库名>`，拒绝 `.incbin` 之类），限制大小、时间和并发。现在只有核心库，Wire、SPI、Servo 这些库还没带上。对外开放之前建议再放进容器里。
 - **Uno 上自己写的程序**：数字输出、数字输入（含内部上拉，悬空会读到噪声）、`analogRead`（A0–A5，按 5V 参考）、`Serial` 输出、`analogWrite`（按量到的占空比算平均电流）都接到了电路上。没有的：I2C、SPI、`Serial` 输入、外部中断以外的定时细节没有专门验证。
 
@@ -143,7 +144,7 @@ pnpm dev          # 打开 http://127.0.0.1:5311/
 node apps/server/agent.mjs
 # Arduino 编译服务（可选，Uno 上改程序要用）：需要 gcc-avr、avr-libc、arduino-core-avr
 node apps/server/compile.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

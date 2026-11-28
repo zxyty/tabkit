@@ -1,0 +1,116 @@
+{
+  "id": "pir-am312",
+  "name": {
+    "zh-CN": "人体感应模块（AM312）",
+    "en": "PIR motion sensor (AM312)"
+  },
+  "short": {
+    "zh-CN": "人体感应"
+  },
+  "category": "input",
+  "shape": "pir",
+  "attrs": {
+    "motion": {
+      "default": 0
+    }
+  },
+  "controls": [
+    {
+      "attr": "motion",
+      "label": "前面",
+      "kind": "choice",
+      "options": [
+        [
+          0,
+          "没有人"
+        ],
+        [
+          1,
+          "有人经过"
+        ]
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "VCC",
+      "name": {
+        "zh-CN": "电源（2.7V–12V）"
+      },
+      "col": 0
+    },
+    {
+      "id": "OUT",
+      "name": {
+        "zh-CN": "输出：有人是高，没人是低"
+      },
+      "col": 1
+    },
+    {
+      "id": "GND",
+      "name": {
+        "zh-CN": "地"
+      },
+      "col": 2
+    }
+  ],
+  "model": {
+    "kind": "divider",
+    "a": "VCC",
+    "w": "OUT",
+    "b": "GND",
+    "params": {
+      "ohms": 100000
+    },
+    "min_ohms": 1000,
+    "pos_by": {
+      "attr": "motion",
+      "points": [
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ]
+      ]
+    }
+  },
+  "ratings": {
+    "v_supply": {
+      "value": 12,
+      "unit": "V",
+      "note": {
+        "zh-CN": "供电上限"
+      }
+    }
+  },
+  "mechanical": {
+    "pcb": [
+      10,
+      8,
+      1
+    ],
+    "dome": [
+      10,
+      7.2
+    ],
+    "note": {
+      "zh-CN": "AM312 迷你人体感应模块：菲涅尔透镜罩直径约 10mm，三只脚一排间距 2.54mm，针序 VCC、OUT、GND。输出在这里按「有人 = 接近电源电压、没人 = 接近 0V，输出内阻约 1kΩ」算。和实物不同的地方：实物输出高电平固定约 3V（里面有稳压）；感应到以后会保持约 2 秒才回落；刚上电头几十秒输出不稳定。这三样都没有模拟，「有人 / 没人」是你或者通电脚本直接指定的。"
+    }
+  },
+  "docs": {
+    "zh-CN": "它感应的是人体发出的红外线的变化：有人在它前面走动，OUT 脚就输出高电平，没人时是低电平。开发板把这只脚当数字输入读就行，和读一个按键一样。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/parts2.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "AM312 人体感应模块 迷你"
+    },
+    "price_cny": 4
+  },
+  "license": "Apache-2.0"
+}

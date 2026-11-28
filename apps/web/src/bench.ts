@@ -81,7 +81,7 @@ export function benchLesson(p: Project) {
   const board = boardOf(p.diagram), esp = board?.startsWith('esp32');
   return {
     id: 'bench', bench: true, title: { 'zh-CN': p.name }, board, hints: [],
-    box: [{ part: 'resistor', count: 99 }, { part: 'led-5mm', count: 99 }, { part: 'button-6mm', count: 99 }, { part: 'oled-ssd1306', count: 9 }, { part: 'aht20', count: 9 }, { part: 'battery-3aa', count: 1 }, { part: 'wifi-router', count: 1 }],
+    box: [{ part: 'resistor', count: 99 }, { part: 'led-5mm', count: 99 }, { part: 'button-6mm', count: 99 }, { part: 'oled-ssd1306', count: 9 }, { part: 'aht20', count: 9 }, { part: 'pot-10k', count: 99 }, { part: 'ldr-gl5528', count: 99 }, { part: 'ntc-10k', count: 99 }, { part: 'buzzer-active', count: 99 }, { part: 'switch-slide', count: 99 }, { part: 'pir-am312', count: 99 }, { part: 'battery-3aa', count: 1 }, { part: 'wifi-router', count: 1 }],
     start: board ? { code: esp ? { micropython: './main.py' } : { arduino: './sketch.ino' } } : {},
     promises: [{ id: 'safe', text: { 'zh-CN': '什么都不损坏' } }, ...(esp ? [{ id: 'alive', text: { 'zh-CN': '程序没有出错停下' } }] : [])],
     scenarios: [{ id: 'script', name: { 'zh-CN': `通电 ${p.seconds} 秒` }, run: p.seconds, steps: p.steps, expect: [{ promise: 'safe', damaged: [] }, ...(esp ? [{ promise: 'alive', damaged: [], running: true }] : [])] }],
@@ -93,6 +93,8 @@ export function footprint(def: PartDef, hole: string): Record<string, string> | 
   const m = /^(bb\d*):([a-j])(\d+)$/.exec(hole); if (!m) return '元件要插在中间的孔里（a–j 行）';
   const [, bb, row, c] = m, col = +c, kind = def.model?.kind, at = (r: string, k: number) => `${bb}:${r}${col + k}`;
   const fits = (n: number) => col + n <= 30;
+  // 元件定义里写了每只脚在第几列（第一只脚算 0）：照着排
+  if (def.pins?.length && def.pins.every((p: any) => typeof p.col === 'number')) { const span = Math.max(...def.pins.map((p: any) => p.col)); return fits(span) ? Object.fromEntries(def.pins.map((p: any) => [p.id, at(row, p.col)])) : `右边放不下（它要占 ${span + 1} 列），换个孔`; }
   if (kind === 'diode') return fits(1) ? { [def.model.a]: hole, [def.model.k]: at(row, 1) } : '右边放不下另一只脚，换个孔';
   if (kind === 'resistor') return fits(4) ? { [def.model.a]: hole, [def.model.b]: at(row, 4) } : '右边放不下另一只脚（要隔 4 个孔），换个孔';
   if (kind === 'switch') return fits(2) ? { '1a': at('e', 0), '1b': at('f', 0), '2a': at('e', 2), '2b': at('f', 2) } : '右边放不下，换个孔';
@@ -102,11 +104,12 @@ export function footprint(def: PartDef, hole: string): Record<string, string> | 
 /** 放的时候给人看的一句话 */
 export function placeHint(def: PartDef): string {
   const kind = def.model?.kind;
+  if (def.pins?.length && def.pins.every((p: any) => typeof p.col === 'number')) return `点一个孔放最左边那只脚（${String(Object.values(def.pins[0].name)[0]).split('（')[0]}），它一共占 ${Math.max(...def.pins.map((p: any) => p.col)) + 1} 列`;
   return kind === 'diode' ? '点一个孔放 LED 的长脚（短脚在右边一个孔）' : kind === 'resistor' ? '点一个孔放电阻的一只脚（另一只脚在右边第 4 个孔）' : kind === 'switch' ? '点一个孔：按键会跨在中间的槽上，占这一列和右边隔一列' : kind === 'i2c' ? `点一个孔放最左边那只脚（${def.pins[0].id}），其余 ${def.pins.length - 1} 只脚往右排；模块朝你这边平躺` : '点一个孔';
 }
 /** 给新元件起一个没用过的名字：r1、led2、btn1… */
 export function freshId(d: Diagram, type: string): string {
-  const base = ({ resistor: 'r', 'led-5mm': 'led', 'button-6mm': 'btn', 'oled-ssd1306': 'oled', aht20: 'sensor', 'battery-3aa': 'bat', 'wifi-router': 'router', wire: 'w' } as Record<string, string>)[type] ?? type.replace(/[^a-z]/g, '').slice(0, 4);
+  const base = ({ resistor: 'r', 'led-5mm': 'led', 'button-6mm': 'btn', 'oled-ssd1306': 'oled', aht20: 'sensor', 'battery-3aa': 'bat', 'wifi-router': 'router', wire: 'w', 'pot-10k': 'pot', 'ldr-gl5528': 'ldr', 'ntc-10k': 'ntc', 'buzzer-active': 'bz', 'switch-slide': 'sw', 'pir-am312': 'pir' } as Record<string, string>)[type] ?? type.replace(/[^a-z]/g, '').slice(0, 4);
   const used = new Set([...d.parts.map((p) => p.id), ...d.wires.map((w) => w.id)]);
   if ((type === 'battery-3aa' || type === 'wifi-router') && !used.has(base)) return base;
   for (let n = 1; ; n++) if (!used.has(base + n)) return base + n;

@@ -1,0 +1,93 @@
+{
+  "id": "buzzer-active",
+  "name": {
+    "zh-CN": "有源蜂鸣器",
+    "en": "Active buzzer"
+  },
+  "short": {
+    "zh-CN": "蜂鸣器"
+  },
+  "category": "output",
+  "shape": "buzzer",
+  "pins": [
+    {
+      "id": "POS",
+      "name": {
+        "zh-CN": "正极（长脚，顶上有 + 号）"
+      },
+      "col": 0
+    },
+    {
+      "id": "NEG",
+      "name": {
+        "zh-CN": "负极"
+      },
+      "col": 3
+    }
+  ],
+  "model": {
+    "kind": "load",
+    "a": "POS",
+    "b": "NEG",
+    "params": {
+      "ohms": "$rated.ohms"
+    },
+    "active": {
+      "volts": "$rated.on",
+      "says": {
+        "zh-CN": "在响"
+      }
+    }
+  },
+  "ratings": {
+    "v_max": {
+      "value": 7,
+      "unit": "V",
+      "note": {
+        "zh-CN": "工作电压上限"
+      }
+    }
+  },
+  "mechanical": {
+    "can": [
+      12,
+      9.5
+    ],
+    "note": {
+      "zh-CN": "常见的 12mm 有源电磁蜂鸣器（TMB12A05 / TMB12A03 这一类）：直径 12mm、高 9.5mm、两脚间距 7.6mm（正好跨 3 个孔）。5V 的额定 5V、约 30mA（按 170Ω 算），3V 的额定 3V、约 30mA（按 100Ω 算）；起响电压 3V 和 1.8V 是按「额定电压的六成」估的，不是数据手册上的数。真的蜂鸣器不是纯电阻（里面有振荡电路和线圈），电流波形和断电时的反冲电压没有模拟。"
+    }
+  },
+  "docs": {
+    "zh-CN": "「有源」是说它里面自带振荡电路：给它通上直流电就响，断电就停，不用程序去产生声音的频率。它有正负极，接反了不响。注意它要约 30mA：单片机的引脚带它很吃力，3.3V 的引脚带 5V 的蜂鸣器会因为电压不够而不响——要么换 3V 的型号，要么用三极管来驱动。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/parts2.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "有源蜂鸣器 5V 12mm"
+    },
+    "price_cny": 0.5
+  },
+  "license": "Apache-2.0",
+  "variants": {
+    "rated": {
+      "3": {
+        "ohms": 100,
+        "on": 1.8,
+        "label": "3V 的（约 30mA，1.8V 以上就响）"
+      },
+      "5": {
+        "ohms": 170,
+        "on": 3,
+        "label": "5V 的（约 30mA，3V 以上才响）"
+      }
+    },
+    "default": {
+      "rated": "5"
+    },
+    "labels": {
+      "rated": "型号"
+    }
+  }
+}

@@ -30,6 +30,27 @@ export function strip(def: PartDef, hole: string): string | null {
   return g < 0 ? null : `g${g}c${m[2]}`;
 }
 
+/** 一张「x → y」的表里查值：两点之间插值。scale 是 'log' 时在对数坐标里插（电阻随光照、温度变化跨好几个数量级） */
+export function lookup(points: number[][], x: number, scale: 'lin' | 'log' = 'lin'): number {
+  const p = [...points].sort((a, b) => a[0] - b[0]); if (x <= p[0][0]) return p[0][1]; if (x >= p[p.length - 1][0]) return p[p.length - 1][1];
+  const k = p.findIndex((q) => q[0] >= x), [x0, y0] = p[k - 1], [x1, y1] = p[k];
+  const fx = scale === 'log' && x0 > 0 ? (Math.log(x) - Math.log(x0)) / (Math.log(x1) - Math.log(x0)) : (x - x0) / (x1 - x0);
+  return scale === 'log' ? Math.exp(Math.log(y0) + fx * (Math.log(y1) - Math.log(y0))) : y0 + fx * (y1 - y0);
+}
+/** 元件现在的属性：定义里的默认值，被接线图里写的盖过 */
+export const attrsOf = (def: PartDef, p: { attrs?: Record<string, any> }): Record<string, any> => ({ ...Object.fromEntries(Object.entries(def.attrs ?? {}).map(([k, v]: any) => [k, v.default])), ...(def.variants?.default ?? {}), ...(p.attrs ?? {}) });
+/** 这个元件在求解器里的各个电阻现在该是多少欧（属性变了就重算一遍）：求解器元件 id → 阻值。只管阻值随属性变的那几种 */
+export function ohmsNow(id: string, def: PartDef, attrs: Record<string, any>): Record<string, number> {
+  const m = def.model ?? {}, num = (v: any) => (typeof v === 'string' && v[0] === '$' ? +attrs[v.slice(1)] : +v);
+  if (m.kind === 'resistor' && m.ohms_by) return { [id]: lookup(m.ohms_by.points, +attrs[m.ohms_by.attr], m.ohms_by.scale ?? 'log') };
+  if (m.kind === 'divider') {                                           // 三只脚：两头 A、B，中间抽头 W。pos = 0 时 W 贴着 B，1 时贴着 A
+    const pos = Math.max(0, Math.min(1, m.pos_by ? lookup(m.pos_by.points, +attrs[m.pos_by.attr]) : +attrs[m.pos_attr ?? 'pos'])), total = num(m.params.ohms), min = m.min_ohms ?? 1;
+    return { [id]: Math.max(min, (1 - pos) * total), [id + '#b']: Math.max(min, pos * total) };
+  }
+  if (m.kind === 'spdt') { const one = String(attrs[m.attr ?? 'pos']) === '1'; return { [id]: one ? SWITCH_ON : SWITCH_OFF, [id + '#2']: one ? SWITCH_OFF : SWITCH_ON }; }
+  return {};
+}
+
 /** 按键：按下是触点电阻，松开是开路（阻值大到求解器把两边当成不通） */
 export const SWITCH_ON = 0.05, SWITCH_OFF = 1e12;
 
@@ -70,12 +91,17 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
     const ratings = def.ratings as Record<string, Rating> | undefined;
     const m = def.model;
     if (m?.kind === 'diode') { comps.push({ id: p.id, kind: 'diode', a: netOf(`${p.id}:${m.a}`), k: netOf(`${p.id}:${m.k}`), vf: param(m.params.vf), n: param(m.params.n), ifRef: param(m.params.ifRef), rs: param(m.params.rs), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
-    else if (m?.kind === 'resistor') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: +param(m.params.ohms), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
+    else if (m?.kind === 'resistor') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: m.ohms_by ? ohmsNow(p.id, def, attrs)[p.id] : +param(m.params.ohms), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'i2c') {
       const n = (k: string) => netOf(`${p.id}:${m.pins[k]}`);
       comps.push({ id: p.id, kind: 'resistor', a: n('vcc'), b: n('gnd'), ohms: m.supply?.load_ohms ?? 1000, label: text(def.name) }); owner[p.id] = { part: p.id };
       if (m.pullups) for (const line of ['scl', 'sda']) { const id = `${p.id}#pull-${line}`; comps.push({ id, kind: 'resistor', a: n('vcc'), b: n(line), ohms: m.pullups.ohms, label: `${text(def.name)} 上的上拉电阻` }); owner[id] = { part: p.id }; }
     }
+    else if (m?.kind === 'load') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: +param(m.params.ohms), ratings, damage: localize(def.damage), label: text(def.name) }); owner[p.id] = { part: p.id }; }
+    else if (m?.kind === 'divider') { const o = ohmsNow(p.id, def, attrs), n = (k: string) => netOf(`${p.id}:${m[k]}`);
+      comps.push({ id: p.id, kind: 'resistor', a: n('a'), b: n('w'), ohms: o[p.id], label: text(def.name) }, { id: p.id + '#b', kind: 'resistor', a: n('w'), b: n('b'), ohms: o[p.id + '#b'], label: text(def.name) }); owner[p.id] = owner[p.id + '#b'] = { part: p.id }; }
+    else if (m?.kind === 'spdt') { const o = ohmsNow(p.id, def, attrs), n = (k: string) => netOf(`${p.id}:${m[k]}`);
+      comps.push({ id: p.id, kind: 'resistor', a: n('c'), b: n('t1'), ohms: o[p.id], label: text(def.name) }, { id: p.id + '#2', kind: 'resistor', a: n('c'), b: n('t2'), ohms: o[p.id + '#2'], label: text(def.name) }); owner[p.id] = owner[p.id + '#2'] = { part: p.id }; }
     else if (m?.kind === 'battery') { comps.push({ id: p.id, kind: 'vsource', a: netOf(`${p.id}:${m.pos}`), b: netOf(`${p.id}:${m.neg}`), volts: m.volts, rs: m.rs, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'switch') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: attrs.pressed ? SWITCH_ON : SWITCH_OFF, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     if (def.mcu) {

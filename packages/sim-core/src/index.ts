@@ -2,7 +2,7 @@
 // 每一步：芯片跑到 t+dt → 引脚输出写进电路 → 求解 → 电路里的电压回到引脚输入和 ADC → 累积损伤 → 记录事件。
 // 记录下来的事件（引脚翻转、读数变化、按键、串口输出、损坏）就是时间轴、证据链和录像回放的数据。
 import { Circuit, type Pin, type Resistor, type DamageEvent, type Solution } from '../../circuit/src/index.ts';
-import { buildNetlist, SWITCH_ON, SWITCH_OFF, type Diagram, type PartDef, type Netlist } from '../../board/src/index.ts';
+import { buildNetlist, ohmsNow, attrsOf, SWITCH_ON, SWITCH_OFF, type Diagram, type PartDef, type Netlist } from '../../board/src/index.ts';
 import { Uno } from '../../mcu-avr/src/index.ts';
 import { Esp32C3 } from '../../mcu-esp32c3/src/soc.ts';
 import { Repl } from '../../mcu-esp32c3/src/repl.ts';
@@ -20,6 +20,10 @@ export type SimEvent =
   | { t: number; kind: 'serial'; text: string; error?: boolean }
   /** 板子在 I2C 上寻址：ok = 有器件应答；没应答时 why 说明接线上的原因 */
   | { t: number; kind: 'i2c'; addr: number; ok: boolean; part?: string; why?: string }
+  /** 一个元件的属性在通电中途变了（旋钮拧到哪、光照多强、有没有人经过……） */
+  | { t: number; kind: 'attr'; id: string; attr: string; value: any }
+  /** 一个负载「动没动」变了（蜂鸣器响 / 不响） */
+  | { t: number; kind: 'state'; id: string; on: boolean }
   /** 传感器周围的环境变了（温度、湿度） */
   | { t: number; kind: 'env'; id: string; temp: number; humidity: number }
   /** 传感器做了一次测量：这一刻读走的值 */
@@ -166,6 +170,20 @@ export class Sim {
     if (!full || this.circuit.state[id] === 'open' || this.circuit.state[id] === 'short') return 0;
     return Math.max(0, Math.min(1, this.solution().i[id] / full));
   }
+  /** 通电中途改一个元件的属性：旋钮、拨杆、光照、有没有人……阻值跟着变 */
+  setAttr(id: string, attr: string, value: any) {
+    const p = this.diagram.parts.find((x) => x.id === id), def = p && this.defs[p.type]; if (!p || !def) throw new Error(`没有元件 ${id}`);
+    if (def.model?.device === 'aht20') { this.setEnv(id, { [attr]: +value }); return; }
+    (p.attrs ??= {})[attr] = value;
+    for (const [cid, ohms] of Object.entries(ohmsNow(id, def, attrsOf(def, p)))) { const c = this.circuit.comps.find((x) => x.id === cid) as Resistor | undefined; if (c) c.ohms = ohms; }
+    this.touch(); this.events.push({ t: this.t, kind: 'attr', id, attr, value });
+  }
+  /** 负载现在动没动：两端电压（正接）够不够它的启动电压 */
+  private loads: Array<{ id: string; a: string; b: string; volts: number; on: boolean }> | null = null;
+  private watchLoads(s: Solution) {
+    this.loads ??= this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'load' && this.defs[p.type].model.active).map((p) => { const def = this.defs[p.type], m = def.model, at = attrsOf(def, p), v = m.active.volts, volts = typeof v === 'string' && v[0] === '$' ? +def.variants[v.slice(1).split('.')[0]][at[v.slice(1).split('.')[0]]][v.split('.')[1]] : +v; return { id: p.id, a: this.net.netOf(`${p.id}:${m.a}`), b: this.net.netOf(`${p.id}:${m.b}`), volts, on: false }; });
+    for (const l of this.loads) { const on = this.circuit.state[l.id] !== 'open' && (s.v[l.a] ?? 0) - (s.v[l.b] ?? 0) >= l.volts; if (on !== l.on) { l.on = on; this.events.push({ t: this.t, kind: 'state', id: l.id, on }); } }
+  }
   /** 改传感器周围的环境（情景里安排的，或者学生自己拨的） */
   setEnv(id: string, env: { temp?: number; humidity?: number }) {
     const s = this.sensors.get(id); if (!s) throw new Error(`没有传感器 ${id}`);
@@ -228,6 +246,7 @@ export class Sim {
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
+    this.watchLoads(s);
     const key = Object.values(s.i).map((x) => x.toFixed(5)).join(',');
     if (key !== this.lastReading) { this.lastReading = key; this.events.push({ t: this.t, kind: 'reading', i: { ...s.i }, v: { ...s.v } }); }
     const broke = this.circuit.step(this.dt);

@@ -44,12 +44,12 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
   const todo: Array<{ t: number; id: string; pressed: boolean }> = [];
   for (const s of scenario.steps ?? []) if (s.press) { todo.push({ t: s.at, id: s.press, pressed: true }, { t: s.at + (s.for ?? 0.2), id: s.press, pressed: false }); }
   todo.sort((a, b) => a.t - b.t);
-  // { at, set: 传感器 id, temp?, humidity? } = 到这一刻周围的温湿度变成这样
+  // { at, set: 传感器 id, temp?, humidity? } = 到这一刻周围的温湿度变成这样；{ at, set: 元件 id, attr, value } = 到这一刻把这个元件的一个属性改掉
   const env = (scenario.steps ?? []).filter((s: any) => s.set).sort((a: any, b: any) => a.at - b.at);
   const steps = Math.round(scenario.run / sim.dt);
   for (let k = 0; k < steps; k++) {
     while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; sim.press(a.id, a.pressed); }
-    while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
+    while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, e.value); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
     sim.step();
     for (const id of lit) { const b = +sim.light(id).toFixed(2); if (b !== last[id]) { last[id] = b; lights[id].push([+sim.t.toFixed(4), b]); } }
   }

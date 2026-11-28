@@ -9,8 +9,10 @@ import { buildC3DevKitM1, C3_PINS, C3_SIZE } from './models/esp32c3-devkitm1.ts'
 import { buildBreadboard, BB_SIZE, ROWZ, RAILZ, railCol } from './models/breadboard.ts';
 import { buildLed, buildResistor, buildButton, buildPlug, wireCurve } from './models/parts.ts';
 import { buildOled, buildAht20, buildBatteryHolder, batteryLead, buildRouter } from './models/modules.ts';
+import { SHAPES, type Live } from './models/parts2.ts';
+import { attrsOf } from '../../../packages/board/src/index.ts';
 
-export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
+export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; /** 通电中途改过的元件属性、负载动没动 */ attrs?: Record<string, Record<string, any>>; states?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
 type Opts = { defs: Record<string, PartDef>; onPick: (hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) => void; onHover?: (hole: string | null) => void };
 
 const P = 2.54;
@@ -129,13 +131,15 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   const buttons: Record<string, { cap: THREE.Object3D; y: number }> = {};
   const screens: Record<string, { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; shown: unknown }> = {};
   let espAt: THREE.Vector3 | null = null;
+  /** 会动的元件（旋钮、拨杆、声波）：每一帧按当前的属性和状态摆一下 */
+  const live: Record<string, { base: Record<string, any>; update: (l: Live) => void }> = {};
   const routers: Array<{ rings: THREE.Mesh[]; leds: THREE.MeshStandardMaterial[]; at: THREE.Vector3 }> = [];
   let diagram: Diagram = { parts: [], wires: [] };
   const leg = (from: THREE.Vector3, to: THREE.Vector3, r = 0.28) => { const d = to.clone().sub(from), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), metal); m.position.copy(from).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; };
 
   function build(d: Diagram) {
     if (layoutBoards(d, opts.defs)) buildBoards();
-    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k]; routers.length = 0;
+    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k]; for (const k of Object.keys(live)) delete live[k]; routers.length = 0;
     const first = boards.children.length === 0 && !uno && !esp;
     for (const p of d.parts) {
       const def = opts.defs[p.type];
@@ -162,7 +166,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       const g = new THREE.Group(); g.userData.part = p.id;
       const pins = () => def.pins.map((q: any) => terminalPos(p.at![q.id])!).filter(Boolean) as THREE.Vector3[];
       const tag = (list: THREE.Object3D[]) => { for (const o of list) o.userData.part = p.id; };
-      if (def.model.kind === 'battery') {
+      if (def.shape && SHAPES[def.shape]) {
+        const m = SHAPES[def.shape](pins(), def); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, phase: 0 }); }
+      } else if (def.model.kind === 'battery') {
         // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
         const pos = terminalPos(p.at[def.model.pos])!, neg = terminalPos(p.at[def.model.neg])!, b0 = BBS.get(p.at[def.model.pos].split(':')[0])!;
         const [bw, bd] = def.mechanical.holder, m = buildBatteryHolder(new THREE.Vector3(b0.x - BB.w / 2 - 12 - bw / 2, 0, b0.z + BB.d / 2 - bd / 2 + 6), def);
@@ -214,6 +220,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       r.leds.forEach((m, k) => { m.emissiveIntensity = !powered ? 0 : k === 0 ? 2.2 : k === 1 ? (moment.air ? (Math.sin(phase * 40) > 0 ? 2.6 : 0.2) : 1.2) : 0; });
       r.rings.forEach((ring, k) => { const u = (phase * 0.9 + k / 3) % 1; ring.visible = !!moment.air; ring.scale.setScalar(0.4 + u * 4.2); (ring.material as THREE.MeshBasicMaterial).opacity = moment.air ? 0.75 * (1 - u) : 0; });
     }
+    for (const [id, l] of Object.entries(live)) l.update({ attrs: { ...l.base, ...(moment.attrs?.[id] ?? {}) }, on: !!moment.states?.[id], phase });
     for (const [id, b] of Object.entries(buttons)) b.cap.position.y = b.y - (moment.pressed?.[id] ? 0.7 : 0);
     for (const [id, sc] of Object.entries(screens)) {
       const fr = moment.screens?.[id] ?? null; if (fr === sc.shown) continue; sc.shown = fr;

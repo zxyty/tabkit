@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { buildBreadboard, BB_SIZE, ROWZ } from './models/breadboard.ts';
 import { buildLed, buildResistor, buildButton, buildPlug, wireCurve } from './models/parts.ts';
 import { buildOled, buildAht20, buildBatteryHolder, batteryLead, buildRouter } from './models/modules.ts';
+import { SHAPES } from './models/parts2.ts';
 
 const PARTS = import.meta.glob('../../../parts/*/part.json', { eager: true, import: 'default' }) as Record<string, any>;
 const defOf = (id: string) => Object.values(PARTS).find((d: any) => d.id === id) as any;
@@ -31,6 +32,11 @@ export const PART_VIEWS: Record<string, View> = {
   battery: { note: '三节 5 号电池盒：首尾交替装，负极顶弹簧，正极顶弹片', target: [-62, 7, 4], dist: 118, board: true, add: (s) => {
     const def = defOf('battery-3aa'), [bw] = def.mechanical.holder, m = buildBatteryHolder(new THREE.Vector3(-BB_SIZE.w / 2 - 12 - bw / 2, 0, 4), def);
     s.add(m.group, batteryLead(m.red, new THREE.Vector3(-13.5 * P + P, TOP, 22.14), '#d92b2b'), batteryLead(m.black, new THREE.Vector3(-13.5 * P + P, TOP, 19.6), '#151517')); } },
+  trimpot: { note: '3362P 微调电位器：左边旋在 20%，右边旋在 85%', target: [0, 11, 6], dist: 34, board: true, add: (s) => { [[11, 0.2], [17, 0.85]].forEach(([c, pos]) => { const m = SHAPES.trimpot([0, 1, 2].map((k) => hole(c + k, 'c')), defOf('pot-10k')); m.update!({ attrs: { pos }, phase: 0 }); s.add(m.group); }); } },
+  ldr: { note: 'GL5528 光敏电阻（左）和 NTC 热敏电阻（右）', target: [0, 12, 6], dist: 30, board: true, add: (s) => { s.add(SHAPES.ldr([hole(13, 'c'), hole(14, 'c')], defOf('ldr-gl5528')).group, SHAPES.ntc([hole(18, 'c'), hole(19, 'c')], defOf('ntc-10k')).group); } },
+  buzzer: { note: '12mm 有源蜂鸣器：右边那个在响', target: [0, 13, 6], dist: 52, board: true, add: (s) => { [[10, false], [19, true]].forEach(([c, on]: any) => { const m = SHAPES.buzzer([hole(c, 'c'), hole(c + 3, 'c')], defOf('buzzer-active')); m.update!({ attrs: {}, on, phase: 0.3 }); s.add(m.group); }); } },
+  slide: { note: 'SS12D00 拨动开关：左边拨在左，右边拨在右', target: [0, 11, 6], dist: 36, board: true, add: (s) => { [[11, 1], [18, 2]].forEach(([c, pos]) => { const m = SHAPES.slide([0, 1, 2].map((k) => hole(c + k, 'c')), defOf('switch-slide')); m.update!({ attrs: { pos }, phase: 0 }); s.add(m.group); }); } },
+  pir: { note: 'AM312 迷你人体感应模块', target: [0, 13, 6], dist: 36, board: true, add: (s) => { s.add(SHAPES.pir([0, 1, 2].map((k) => hole(14 + k, 'c')), defOf('pir-am312')).group); } },
   router: { note: '迷你路由器（示意外形，不对应具体型号）', target: [0, 34, -6], dist: 215, board: false, add: (s) => { const m = buildRouter(defOf('wifi-router'), 'Tabkit-Home', true); m.group.rotation.y = -0.4; m.lights[0].emissiveIntensity = 2; m.lights[1].emissiveIntensity = 1.4; s.add(m.group); } },
 };
 

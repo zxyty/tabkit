@@ -1,0 +1,93 @@
+{
+  "id": "pot-10k",
+  "name": {
+    "zh-CN": "电位器（10kΩ，可调电阻）",
+    "en": "Potentiometer 10 kΩ (trimmer)"
+  },
+  "short": {
+    "zh-CN": "电位器"
+  },
+  "category": "input",
+  "shape": "trimpot",
+  "attrs": {
+    "pos": {
+      "default": 0.5
+    }
+  },
+  "controls": [
+    {
+      "attr": "pos",
+      "label": "旋钮",
+      "kind": "range",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "percent": true
+    }
+  ],
+  "pins": [
+    {
+      "id": "A",
+      "name": {
+        "zh-CN": "一头"
+      },
+      "col": 0
+    },
+    {
+      "id": "W",
+      "name": {
+        "zh-CN": "中间（滑动抽头）"
+      },
+      "col": 1
+    },
+    {
+      "id": "B",
+      "name": {
+        "zh-CN": "另一头"
+      },
+      "col": 2
+    }
+  ],
+  "model": {
+    "kind": "divider",
+    "a": "A",
+    "w": "W",
+    "b": "B",
+    "params": {
+      "ohms": 10000
+    },
+    "pos_attr": "pos"
+  },
+  "ratings": {
+    "p_max": {
+      "value": 0.5,
+      "unit": "W",
+      "note": {
+        "zh-CN": "额定功率"
+      }
+    }
+  },
+  "mechanical": {
+    "body": [
+      6.6,
+      4.9,
+      7
+    ],
+    "note": {
+      "zh-CN": "3362P 这一类 6.6mm 方形单圈微调电位器：本体 6.6 × 7.0 × 4.9mm、三只脚一排间距 2.54mm（Bourns 3362 数据手册）。实物转一圈约 240°，这里也按 240° 画槽的方向。阻值随角度按线性算；真的电位器两头各有一小段不变的死区，没有模拟。"
+    }
+  },
+  "docs": {
+    "zh-CN": "里面是一条电阻片，两头是 A 和 B；中间那只脚 W 连着一个能滑动的触点，拧旋钮就是在挪它。A 接电源、B 接地时，W 上的电压在 0 和电源电压之间跟着旋钮变——这叫分压，接到开发板的模拟输入脚就能读出旋钮拧到了哪。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/parts2.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "3362P 电位器 10K 103"
+    },
+    "price_cny": 0.5
+  },
+  "license": "Apache-2.0"
+}

@@ -1,0 +1,107 @@
+{
+  "id": "ldr-gl5528",
+  "name": {
+    "zh-CN": "光敏电阻（GL5528）",
+    "en": "Photoresistor GL5528"
+  },
+  "short": {
+    "zh-CN": "光敏电阻"
+  },
+  "category": "input",
+  "shape": "ldr",
+  "attrs": {
+    "light": {
+      "default": 100,
+      "unit": "lux"
+    }
+  },
+  "controls": [
+    {
+      "attr": "light",
+      "label": "周围的光",
+      "kind": "range",
+      "min": 0,
+      "max": 1000,
+      "step": 5,
+      "unit": " lux"
+    }
+  ],
+  "pins": [
+    {
+      "id": "1",
+      "name": {
+        "zh-CN": "一端"
+      },
+      "col": 0
+    },
+    {
+      "id": "2",
+      "name": {
+        "zh-CN": "另一端"
+      },
+      "col": 1
+    }
+  ],
+  "model": {
+    "kind": "resistor",
+    "a": "1",
+    "b": "2",
+    "ohms_by": {
+      "attr": "light",
+      "scale": "log",
+      "points": [
+        [
+          0,
+          1000000
+        ],
+        [
+          1,
+          60000
+        ],
+        [
+          10,
+          14000
+        ],
+        [
+          100,
+          2800
+        ],
+        [
+          1000,
+          560
+        ]
+      ]
+    }
+  },
+  "ratings": {
+    "p_max": {
+      "value": 0.1,
+      "unit": "W",
+      "note": {
+        "zh-CN": "额定功率"
+      }
+    }
+  },
+  "mechanical": {
+    "disc": [
+      5.1,
+      2.4
+    ],
+    "note": {
+      "zh-CN": "GL5528：感光面直径约 5.1mm、厚约 2.4mm，两脚间距 3.4mm（插面包板时掰成相邻两个孔）。阻值：10 lux 时 8–20kΩ（这里取 14kΩ）、全暗时 1MΩ 以上、γ 约 0.7，都来自数据手册；其余光照下的阻值是按 γ 推出来的。同一批元件之间能差一倍。真的光敏电阻变暗后要几百毫秒到几秒才升到高阻，这里是立刻变。"
+    }
+  },
+  "docs": {
+    "zh-CN": "光越强，阻值越小：全暗时一百万欧以上，普通室内（约 100 lux）两三千欧。它自己不会给出电压，要和一个固定电阻串起来分压，从中间点读电压。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/parts2.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "光敏电阻 GL5528"
+    },
+    "price_cny": 0.2
+  },
+  "license": "Apache-2.0"
+}

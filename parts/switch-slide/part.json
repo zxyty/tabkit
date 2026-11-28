@@ -1,0 +1,96 @@
+{
+  "id": "switch-slide",
+  "name": {
+    "zh-CN": "拨动开关（单刀双掷）",
+    "en": "Slide switch (SPDT)"
+  },
+  "short": {
+    "zh-CN": "拨动开关"
+  },
+  "category": "input",
+  "shape": "slide",
+  "attrs": {
+    "pos": {
+      "default": 1
+    }
+  },
+  "controls": [
+    {
+      "attr": "pos",
+      "label": "拨到",
+      "kind": "choice",
+      "options": [
+        [
+          1,
+          "左边（中间脚接左脚）"
+        ],
+        [
+          2,
+          "右边（中间脚接右脚）"
+        ]
+      ]
+    }
+  ],
+  "pins": [
+    {
+      "id": "1",
+      "name": {
+        "zh-CN": "左脚"
+      },
+      "col": 0
+    },
+    {
+      "id": "C",
+      "name": {
+        "zh-CN": "中间脚（公共端）"
+      },
+      "col": 1
+    },
+    {
+      "id": "2",
+      "name": {
+        "zh-CN": "右脚"
+      },
+      "col": 2
+    }
+  ],
+  "model": {
+    "kind": "spdt",
+    "c": "C",
+    "t1": "1",
+    "t2": "2",
+    "attr": "pos"
+  },
+  "ratings": {
+    "i_max": {
+      "value": 0.3,
+      "unit": "A",
+      "note": {
+        "zh-CN": "触点额定电流"
+      }
+    }
+  },
+  "mechanical": {
+    "body": [
+      8.6,
+      4.7,
+      4.4
+    ],
+    "note": {
+      "zh-CN": "SS12D00 这一类小拨动开关：金属壳 8.6 × 4.4 × 4.7mm，拨杆露出约 4mm，三只脚间距 2.5mm（插 2.54 的面包板没问题）。触点电阻按 0.05Ω 算，没有模拟拨动瞬间的抖动。"
+    }
+  },
+  "docs": {
+    "zh-CN": "三只脚：拨杆在左边时，中间脚和左脚接通；拨到右边，中间脚和右脚接通。和按键不一样，它拨过去就留在那儿。只用中间脚和一只边脚，它就是一个普通的开关。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/parts2.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "SS12D00 拨动开关 3脚"
+    },
+    "price_cny": 0.2
+  },
+  "license": "Apache-2.0"
+}
