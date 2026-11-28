@@ -34,8 +34,8 @@ test('光敏电阻、热敏电阻：和 10kΩ 串起来分压，光越强 / 温�
   assert.ok(bright > 4.2 && dark < 0.06, `亮 ${bright.toFixed(2)}V，暗 ${dark.toFixed(3)}V`);
   const ntc = circuit('ntc-10k', { temp: 25 });
   near(volts(ntc, 'bb:a11'), 2.25, 0.01, '25℃（正好 10kΩ）时的中点');
-  ntc.setAttr('s1', 'temp', 0); near(volts(ntc, 'bb:a11'), 4.5 * 10000 / (10000 + 33621), 0.03, '0℃（约 33.6kΩ）');
-  ntc.setAttr('s1', 'temp', 50); near(volts(ntc, 'bb:a11'), 4.5 * 10000 / (10000 + 3588), 0.03, '50℃（约 3.59kΩ）');
+  ntc.setAttr('s1', 'temp', 0); near(volts(ntc, 'bb:a11'), 4.5 * 10000 / (10000 + 32040), 0.03, '0℃（手册表里是 32.04kΩ）');
+  ntc.setAttr('s1', 'temp', 50); near(volts(ntc, 'bb:a11'), 4.5 * 10000 / (10000 + 3590), 0.03, '50℃（手册表里是 3.59kΩ）');
 });
 
 test('拨动开关换路，蜂鸣器只在正着接、电压够的时候响；情景里可以安排中途拨开关', () => {

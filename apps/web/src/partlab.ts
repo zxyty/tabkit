@@ -19,7 +19,7 @@ function startPreview(canvas: HTMLCanvasElement, def: PartDef) {
   const sun = new THREE.DirectionalLight('#fff4e0', 2); sun.position.set(-50, 100, 60); scene.add(sun, new THREE.HemisphereLight('#cfd8ff', '#2a2420', 0.35), buildBreadboard());
   const cols = Math.max(...def.pins.map((p: any) => p.col)), first = Math.max(1, Math.round(15 - cols / 2));
   const pins = def.pins.map((p: any) => new THREE.Vector3((first + p.col - 15.5) * 2.54, BB_SIZE.h, ROWZ.c));
-  const built = buildCustom(pins, def); scene.add(built.group); built.update?.({ attrs: {}, on: false, phase: 0 });
+  const built = buildCustom(pins, def); scene.add(built.group); built.update?.({ attrs: Object.fromEntries(Object.entries(def.attrs ?? {}).map(([k, v]: any) => [k, v.default])), on: false, phase: 0 });
   const box = new THREE.Box3().setFromObject(built.group), size = box.getSize(new THREE.Vector3()), at = box.getCenter(new THREE.Vector3()), dist = Math.max(26, Math.max(size.x, size.z, size.y * 1.4) * 2.4);
   const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 2000); camera.position.copy(at).add(new THREE.Vector3(-0.38, 0.62, 0.69).normalize().multiplyScalar(dist));
   const controls = new OrbitControls(camera, canvas); controls.target.copy(at); controls.enableDamping = true;
@@ -46,7 +46,7 @@ export function openPartLab(o: { sid: string; onAdd: (def: PartDef) => void; ini
       if (!got || got.type === 'error') throw new Error(got?.text ?? '没有拿到结果');
       if (!got.ok) { status.textContent = ''; show(null, got.cannot ? { title: '这个元件现在做不了', lines: [got.cannot] } : { title: '三次都没通过检查', lines: got.errors ?? [] }); return; }
       // 服务器给的结果在页面里再校验一遍
-      const checked = checkSpec(got.def.ai.spec, got.def.id, { prompt: got.def.ai.prompt, model: got.def.ai.model });
+      const checked = checkSpec(got.def.ai.spec, got.def.id, { prompt: got.def.ai.prompt, model: got.def.ai.model, real: previous ? current?.def.ai.real : undefined });
       if (!checked.ok) throw new Error('结果没通过页面的检查：' + checked.errors[0]);
       current = { def: checked.def, report: selftest(checked.def) }; status.textContent = `做好了${got.rounds > 1 ? `（改了 ${got.rounds - 1} 次才通过格式检查）` : ''}。下面这些要你过目。`; show(current);
     } catch (e: any) { status.textContent = '没做成：' + e.message; }
@@ -61,7 +61,9 @@ export function openPartLab(o: { sid: string; onAdd: (def: PartDef) => void; ini
     const change = el('input', { class: 'field', placeholder: '哪里不对？说一句让它改，例如：引脚顺序应该是 VCC、GND、OUT', maxlength: 600, 'aria-label': '修改意见' }) as HTMLInputElement;
     result.append(
       el('div', { class: 'labcols' },
-        el('div', {}, canvas, el('h3', {}, T(d.name)), el('p', { class: 'dim' }, T(d.summary)), el('p', {}, T(d.docs))),
+        el('div', {}, canvas, el('h3', {}, T(d.name)), el('p', { class: 'dim' }, T(d.summary)), el('p', {}, T(d.docs)),
+          el('p', { class: 'dim' }, d.ai.search ? `想买实物可以搜「${d.ai.search}」。这只是 AI 给的搜索词：它不知道市面上有没有一模一样的东西，引脚顺序、电压、输出方向都以你买到的实物为准。` : 'AI 没有给出搜索词。'),
+          el('p', { class: 'dim' }, '仿真里能跑，不代表买得到。放进元件库以后，可以在元件面板里记下它是「有现成货」「要自己拼」还是「只能仿真」。')),
         el('div', {},
           el('h4', {}, '引脚（从左到右）'), ...[...d.pins].sort((a: any, b: any) => a.col - b.col).map((p: any) => el('div', { class: 'row' }, el('span', { class: 'mono' }, p.id), el('span', {}, T(p.name)), el('small', { class: 'mono' }, `第 ${p.col + 1} 列`))),
           el('h4', {}, '仿真里它是哪种行为'), el('p', {}, KIND[d.ai.behaviour] ?? d.ai.behaviour),

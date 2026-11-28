@@ -268,14 +268,14 @@
     "pull": {
       "up_ohms": 35000,
       "note": {
-        "zh-CN": "内部上拉 20–50kΩ（数据手册），这里取 35kΩ"
+        "zh-CN": "内部上拉 20–50kΩ（ATmega328P 车规版数据手册 7810D），这里取 35kΩ"
       }
     },
     "thresholds": {
       "vih": 3,
       "vil": 1.5,
       "note": {
-        "zh-CN": "5V 供电时输入高电平至少 0.6 × VCC、低电平至多 0.3 × VCC（数据手册）"
+        "zh-CN": "输入高电平至少 0.6 × VCC、低电平至多 0.3 × VCC（ATmega328P 车规版数据手册 7810D 的直流特性表，条件是 VCC 2.7–5.5V；普通版的那张表这次没有打开核对）"
       }
     }
   },
@@ -288,5 +288,8 @@
     },
     "price_cny": 25
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "sources": [
+    "https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf"
+  ]
 }

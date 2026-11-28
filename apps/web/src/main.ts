@@ -2,7 +2,7 @@
 // 用 ?lesson=02 选课（默认第 1 课）。
 import { createScene, terminalPos, layoutBoards, boardIds, stripOf, type Moment } from './scene.ts';
 import { setupAI } from './ai.ts';
-import { customDefs, addCustom, removeCustom } from './mylib.ts';
+import { customDefs, addCustom, removeCustom, setReal } from './mylib.ts';
 import { openPartLab } from './partlab.ts';
 import { listProjects, loadProject, saveProject, deleteProject, newProject, importProject, exportProject, benchLesson, footprint, placeHint, freshId, espPlacement, DEFAULT_CODE, TEMPLATES, type Project } from './bench.ts';
 import { buildNetlist, ohmsNow, attrsOf, type Diagram, type PartDef } from '../../../packages/board/src/index.ts';
@@ -369,7 +369,8 @@ function renderPart() {
     def.ratings || gp ? el('div', {}, el('h4', {}, '能承受多少'), ...Object.entries((def.ratings ?? gp.ratings) as Record<string, any>).map(([, r]) => el('div', { class: 'row' }, el('span', {}, T(r.note)), el('small', { class: 'mono' }, fmt(r.value, r.unit))))) : null,
     def.buy ? el('p', { class: 'dim buy' }, `实物：搜「${T(def.buy.search)}」，约 ¥${def.buy.price_cny}`) : null,
     def.limits ? el('p', { class: 'dim' }, T(def.limits)) : null,
-    def.ai ? el('div', { class: 'warn amber' }, el('b', {}, 'AI 做的 · 未核对'), ...def.ai.uncertain.map((t: string) => el('p', {}, t))) : null,
+    def.ai ? realBox(def) : null,
+    def.ai ? el('div', { class: 'warn amber' }, el('b', {}, 'AI 做的 · 参数未核对'), ...def.ai.uncertain.map((t: string) => el('p', {}, t))) : null,
     def.ai && BENCH ? el('div', { class: 'btnrow' }, el('button', { class: 'small', onclick: () => makePart(def) }, '看自检、改一改'),
       !diagram.parts.some((q) => q.type === def.id && q.id !== p.id) ? el('button', { class: 'small danger', onclick: () => { selected = null; edit([{ op: 'remove_part', id: p.id }]); removeCustom(def.id); delete defs[def.id]; lesson.box = lesson.box.filter((b: any) => b.part !== def.id); render(); toast('已经从你的元件库删掉了'); } }, '从元件库删掉') : null) : null,
     def.model && !def.mcu && (BENCH || (def.model.kind !== 'battery' && def.model.kind !== 'wifi-ap')) ? el('button', { class: 'small danger', onclick: () => { selected = null; edit([{ op: 'remove_part', id: p.id }, ...diagram.wires.filter((w) => w.from.startsWith(p.id + ':') || w.to.startsWith(p.id + ':')).map((w) => ({ op: 'remove_wire' as const, id: w.id }))]); } }, p.at ? '从面包板上拿掉' : '从桌上拿走') : null,
@@ -459,7 +460,7 @@ function renderCode() {
   if (!hasCode) { put($('code')); return; }
   const hots = new Set([hotLine, ...(buildErr?.errors ?? []).map((e) => e.line), ...(chainNow() ?? []).map((s) => s.line)].filter((n): n is number => !!n));
   const listing = el('pre', { class: 'src mono' }, ...source.replace(/\n$/, '').split('\n').map((l, i) => el('div', { class: hots.has(i + 1) ? 'hl' : '' }, el('span', { class: 'ln' }, String(i + 1)), l || ' ')));
-  const serial = run?.serial.length ? el('div', {}, el('h4', {}, '串口输出（print 的内容和报错）'), el('pre', { class: 'src mono serial' }, ...run.serial.slice(-60).map((s) => el('div', { class: s.error ? 'err' : '' }, el('span', { class: 'ln' }, s.t.toFixed(1)), s.text)))) : null;
+  const serial = run?.serial.length ? el('div', {}, el('h4', {}, run.serial.some((s: any) => s.sent) ? '串口（→ 是你发给板子的，其余是板子打印的）' : '串口输出（print 的内容和报错）'), el('pre', { class: 'src mono serial' }, ...run.serial.slice(-60).map((s) => el('div', { class: s.error ? 'err' : (s as any).sent ? 'sent' : '' }, el('span', { class: 'ln' }, s.t.toFixed(1)), (s as any).sent ? '→ ' + s.text : s.text)))) : null;
   // MicroPython：直接改，下次通电就跑新的（真的板子上也是把 main.py 传上去）
   const box = $('code'), editing = box.dataset.editing === '1';
   const area = el('textarea', { class: 'src mono editor', spellcheck: 'false', 'aria-label': codeFile }) as HTMLTextAreaElement; area.value = source;
@@ -467,6 +468,7 @@ function renderCode() {
   const save = () => { box.dataset.editing = ''; setCode(area.value.replace(/\r\n/g, '\n')); renderCode(); };
   const errBox = buildErr ? el('div', { class: 'warn' }, el('b', {}, '编译没通过'), ...(buildErr.errors.length ? buildErr.errors.slice(0, 6).map((e) => el('p', {}, `第 ${e.line} 行：${e.text}`)) : [el('p', {}, buildErr.text.slice(0, 300))])) : buildNote && !isEsp ? el('p', { class: 'dim' }, buildNote) : null;
   put(box, el('p', { class: 'sub' }, `${codeFile}：板子上跑的 ${isEsp ? 'MicroPython' : 'Arduino'} 程序。${editing ? `改完点「用这份代码」，再通电${isEsp ? '' : '（会先编译成固件）'}。` : '红色标出的是证据链或报错指到的行。'}`), errBox,
+    !isEsp && BENCH ? el('p', { class: 'dim' }, '能 #include 的库：Wire.h（I2C：SDA 是 A4，SCL 是 A5）、SPI.h、EEPROM.h、SoftwareSerial.h，以及 Tabkit 自带的两个小驱动 Tabkit_OLED.h（OLED 屏）、Tabkit_AHT20.h（温湿度传感器）。别的第三方库现在还用不了。') : null,
     el('div', { class: 'codebar' }, ...(editing ? [el('button', { class: 'small primary', onclick: save }, '用这份代码'), el('button', { class: 'small', onclick: () => { box.dataset.editing = ''; renderCode(); } }, '不改了')] : [el('button', { class: 'small', disabled: busy, onclick: () => { box.dataset.editing = '1'; renderCode(); (box.querySelector('textarea') as HTMLTextAreaElement)?.focus(); } }, '改代码'), source !== startCode ? el('button', { class: 'small', disabled: busy, onclick: () => setCode(startCode) }, '恢复成一开始的') : null])),
     editing ? area : listing, serial);
 }
@@ -577,6 +579,29 @@ function persist() {
   project = { ...project, diagram, code: hasCode ? source : null, seconds: scenario.run, steps: scenario.steps ?? [] };
   if (!saveProject(project)) toast('这个浏览器存不了工程（可能禁用了存储）。用「导出」把它存成文件');
 }
+/** AI 做的元件在现实里有没有：只有人能填。四种：没核实、有现成货（要写型号）、要自己拼（要写清单）、只能仿真 */
+const REAL_TEXT: Record<string, [string, string]> = { unverified: ['还没核实买不买得到', '仿真里能跑，不代表市面上有一模一样的东西。'], available: ['有现成货', '引脚顺序、电压、输出方向以买到的实物为准；和这里不一样就改这个元件。'], diy: ['没有现成的，要自己拼', '用下面这些零件在面包板或洞洞板上搭出来。'], sim: ['只能仿真', '没有找到能实现它的现成器件：可以拿来验证想法，做不出实物。'] };
+function realBox(def: PartDef) {
+  const r = def.ai.real ?? { status: 'unverified', model: '', link: '', bom: '' }, [title, hint] = REAL_TEXT[r.status];
+  const view = el('div', { class: 'warn real ' + r.status }, el('b', {}, '实物：' + title), el('p', {}, hint),
+    r.status === 'available' ? el('p', {}, '型号：' + r.model) : null,
+    r.status === 'available' && r.link ? el('p', {}, el('a', { href: r.link, target: '_blank', rel: 'noopener noreferrer nofollow' }, '你记下的资料链接 ↗')) : null,
+    r.status === 'diy' ? el('p', {}, '零件：' + r.bom) : null,
+    r.status === 'unverified' && def.ai.search ? el('p', {}, `可以先搜「${def.ai.search}」看看（AI 给的搜索词，不保证有）。`) : null);
+  if (!BENCH) return view;
+  const sel = el('select', { class: 'field', 'aria-label': '实物情况' }, ...Object.entries(REAL_TEXT).map(([k, [t]]) => el('option', { value: k, selected: k === r.status }, t))) as HTMLSelectElement;
+  const model = el('input', { class: 'field', placeholder: '实物的型号（必填）', value: r.model, maxlength: 60, 'aria-label': '实物型号' }) as HTMLInputElement;
+  const link = el('input', { class: 'field', placeholder: '商品页或数据手册链接（https://…，可不填）', value: r.link, maxlength: 300, inputmode: 'url', 'aria-label': '资料链接' }) as HTMLInputElement;
+  const bom = el('textarea', { class: 'field', rows: 2, placeholder: '要用哪些零件拼（必填）', maxlength: 400, 'aria-label': '零件清单' }, r.bom) as HTMLTextAreaElement;
+  const form = el('div', { class: 'realform' }, sel, model, link, bom, el('button', { class: 'small', onclick: () => {
+    if (sel.value === 'available' && !model.value.trim()) { toast('写上实物的型号，才算「有现成货」'); model.focus(); return; }
+    if (sel.value === 'diy' && !bom.value.trim()) { toast('写上要用哪些零件'); bom.focus(); return; }
+    if (link.value.trim() && !/^https?:\/\//.test(link.value.trim())) { toast('链接要以 http:// 或 https:// 开头'); link.focus(); return; }
+    setReal(def, { status: sel.value, model: model.value, link: link.value.trim(), bom: bom.value }); render(); toast('记下了');
+  } }, '记下'));
+  const sync = () => { model.hidden = link.hidden = sel.value !== 'available'; bom.hidden = sel.value !== 'diy'; }; sel.onchange = sync; sync();
+  return el('div', {}, view, el('details', { class: 'realedit' }, el('summary', {}, '改实物情况'), form));
+}
 /** 打开「让 AI 做元件」面板。做出来的放进元件库，马上就能往板上放 */
 let lab: ReturnType<typeof openPartLab> | null = null;
 function makePart(initial?: PartDef) {
@@ -619,15 +644,16 @@ function renderBenchNav() {
   const num = (value: number, on: (v: number) => void, attrs: any = {}) => { const i = el('input', { class: 'field num', type: 'number', value, step: 0.1, min: 0, ...attrs }) as HTMLInputElement; i.onchange = () => on(+i.value); return i; };
   put($('scriptBox'), el('div', { class: 'srow' }, '通电', num(scenario.run, (v) => script(v, steps), { step: 1, min: 1, max: 60, 'aria-label': '通电多少秒' }), '秒'),
     ...steps.map((st, k) => el('div', { class: 'srow' }, '第', num(st.at, (v) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, at: v } : q))), { 'aria-label': '第几秒' }), '秒',
-      ...(st.press ? [el('span', {}, `按一下 ${st.press}`)] : st.attr != null ? (() => { const ctl = (defs[diagram.parts.find((p) => p.id === st.set)?.type ?? '']?.controls ?? []).find((c: any) => c.attr === st.attr), change = (value: any) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, value } : q)));
+      ...(st.press ? [el('span', {}, `按一下 ${st.press}`)] : typeof st.type === 'string' ? (() => { const i = el('input', { class: 'field grow', value: st.type, maxlength: 200, placeholder: '发给板子的一行字', 'aria-label': '往串口发的字' }) as HTMLInputElement; i.onchange = () => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, type: i.value } : q))); return [el('span', {}, '往串口发'), i]; })() : st.attr != null ? (() => { const ctl = (defs[diagram.parts.find((p) => p.id === st.set)?.type ?? '']?.controls ?? []).find((c: any) => c.attr === st.attr), change = (value: any) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, value } : q)));
         if (ctl?.kind === 'choice') { const sel = el('select', { class: 'field', 'aria-label': ctl.label }, ...ctl.options.map(([v, t]: any) => el('option', { value: v, selected: String(v) === String(st.value) }, String(t).split('（')[0]))) as HTMLSelectElement; sel.onchange = () => change(isNaN(+sel.value) ? sel.value : +sel.value); return [el('span', {}, `${st.set} ${ctl.label}`), sel]; }
         return [el('span', {}, `${st.set} 的${ctl?.label ?? st.attr}变成`), num(ctl?.percent ? Math.round(st.value * 100) : st.value, (v) => change(ctl?.percent ? v / 100 : v), { step: ctl?.percent ? 1 : ctl?.step ?? 1, min: ctl?.percent ? 0 : ctl?.min, max: ctl?.percent ? 100 : ctl?.max, 'aria-label': ctl?.label ?? st.attr }), ctl?.percent ? '%' : (ctl?.unit ?? '').trim()]; })()
         : [el('span', {}, `${st.set} 周围变成`), num(st.temp, (v) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, temp: v } : q))), { step: 0.5, min: -20, max: 60, 'aria-label': '温度' }), '℃']),
       el('button', { class: 'x', 'aria-label': '删掉这一步', onclick: () => script(scenario.run, steps.filter((_, n) => n !== k)) }, '×'))),
     el('div', { class: 'btnrow' }, ...buttons.map((b) => el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1 + steps.filter((q) => q.press).length), press: b.id, for: 0.3 }]) }, `＋ 按 ${b.id}`)),
       ...sensors.map((q) => el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 2), set: q.id, temp: 30, humidity: 50 }]) }, `＋ 改 ${q.id} 的温度`)),
+      diagram.parts.some((q) => defs[q.type]?.mcu) ? el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1), type: 'hello' }]) }, '＋ 往串口发一行') : null,
       ...diagram.parts.flatMap((q) => (defs[q.type]?.controls ?? []).map((c: any) => el('button', { class: 'small', onclick: () => { const cur = attrsOf(defs[q.type], q)[c.attr], value = c.kind === 'choice' ? c.options.find((o: any) => String(o[0]) !== String(cur))[0] : c.percent ? (cur > 0.5 ? 0.1 : 0.9) : cur > (c.min + c.max) / 2 ? c.min : c.max; script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1 + steps.length), set: q.id, attr: c.attr, value }]); } }, `＋ 改 ${q.id} 的${c.label}`)))),
-    !buttons.length && !sensors.length && !diagram.parts.some((q) => defs[q.type]?.controls) ? el('p', { class: 'dim' }, '板上有按键、旋钮、开关或者传感器时，这里可以安排「第几秒按一下」「第几秒拧到多少」「第几秒有人经过」，每次通电照着做一遍。') : null);
+    !buttons.length && !sensors.length && !diagram.parts.some((q) => defs[q.type]?.controls || defs[q.type]?.mcu) ? el('p', { class: 'dim' }, '板上有按键、旋钮、开关或者传感器时，这里可以安排「第几秒按一下」「第几秒拧到多少」「第几秒有人经过」，每次通电照着做一遍。') : null);
   // 元件盒：想放多少放多少
   const armed = (type: string) => arming?.kind === 'part' && arming.type === type;
   const item = (ico: string, label: string, sub: string, on: boolean, onclick: () => void, disabled = false) => el('button', { class: 'boxitem' + (on ? ' on' : ''), disabled: busy || disabled, onclick }, el('i', { class: 'ico ' + ico }), el('span', {}, label), el('small', {}, sub));
@@ -646,7 +672,7 @@ function renderBenchNav() {
     item('wifi-router', '路由器', has('wifi-ap') ? '已经有了' : isEsp ? '给 ESP32 连 Wi-Fi' : '要有 ESP32 才用得上', false, () => edit([{ op: 'add_part', part: { id: freshId(diagram, 'wifi-router'), type: 'wifi-router' } }], '路由器放在桌子右边了，点它可以改名字和密码'), has('wifi-ap')),
     el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2, onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
     lastBb && !inUse(lastBb.id) ? el('button', { class: 'boxitem wide plain', disabled: busy, onclick: () => { edit([{ op: 'remove_part', id: lastBb.id }]); setView('desk'); } }, '把最后拼的那块拿走') : null,
-    el('div', { class: 'mylib' }, el('small', {}, '我的元件（AI 做的，参数未经核对）'),
+    el('div', { class: 'mylib' }, el('small', {}, '我的元件（AI 做的：参数未经核对，不一定买得到）'),
       ...Object.values(defs).filter((d: any) => d.shape === 'custom').map((d: any) => item('shape custom', T(d.short ?? d.name), `占 ${Math.max(...d.pins.map((q: any) => q.col)) + 1} 列`, armed(d.id), () => arm({ kind: 'part', type: d.id, attrs: {} }))),
       el('button', { class: 'boxitem wide make', disabled: busy, onclick: () => makePart() }, '＋ 让 AI 做一个元件')),
     el('div', { class: 'boardpick' }, el('small', {}, board ? `开发板：${T(defs[board].name)}` : '没有开发板（只有电路，不写程序）'),

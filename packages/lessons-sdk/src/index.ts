@@ -46,10 +46,13 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
   todo.sort((a, b) => a.t - b.t);
   // { at, set: 传感器 id, temp?, humidity? } = 到这一刻周围的温湿度变成这样；{ at, set: 元件 id, attr, value } = 到这一刻把这个元件的一个属性改掉
   const env = (scenario.steps ?? []).filter((s: any) => s.set).sort((a: any, b: any) => a.at - b.at);
+  // { at, type: '一行字' } = 到这一刻往板子的串口里发这一行（带回车）
+  const typing = (scenario.steps ?? []).filter((s: any) => typeof s.type === 'string').sort((a: any, b: any) => a.at - b.at);
   const steps = Math.round(scenario.run / sim.dt);
   for (let k = 0; k < steps; k++) {
     while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; sim.press(a.id, a.pressed); }
     while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, e.value); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
+    while (typing.length && typing[0].at <= sim.t + 1e-9) sim.sendSerial(String(typing.shift()!.type).slice(0, 200) + '\n');
     sim.step();
     for (const id of lit) { const b = +sim.light(id).toFixed(2); if (b !== last[id]) { last[id] = b; lights[id].push([+sim.t.toFixed(4), b]); } }
   }
@@ -222,5 +225,5 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
     stepsOut.push({ t: scenario.run, lane: 'result', kind: 'end', end: true, text: `${text(lesson.promises.find((p: any) => p.id === c.promise)?.text) ?? c.promise}：没做到`, data: c.detail });
     chains.push({ promise: c.promise, steps: stepsOut });
   }
-  return { pass: checks.every((c) => c.pass), checks, events: sim.events, chains, seconds: scenario.run, lights, state, preflight, serial: sim.events.filter((e) => e.kind === 'serial').map((e: any) => ({ t: e.t, text: e.text, error: !!e.error })), bootSeconds: sim.bootSeconds };
+  return { pass: checks.every((c) => c.pass), checks, events: sim.events, chains, seconds: scenario.run, lights, state, preflight, serial: sim.events.filter((e) => e.kind === 'serial' || e.kind === 'serial-in').map((e: any) => ({ t: e.t, text: e.text, error: !!e.error, sent: e.kind === 'serial-in' || undefined })), bootSeconds: sim.bootSeconds };
 }

@@ -1,5 +1,8 @@
 // Arduino Uno（ATmega328P，16MHz），封装 avr8js：跑真的 .hex 固件，把引脚变化报出来。
-import { CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig, AVRTimer, timer0Config, timer1Config, timer2Config, AVRUSART, usart0Config, PinState, AVRADC, adcConfig } from 'avr8js';
+import { CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig, AVRTimer, timer0Config, timer1Config, timer2Config, AVRUSART, usart0Config, PinState, AVRADC, adcConfig, AVRTWI, twiConfig } from 'avr8js';
+
+/** I2C 总线上的一个器件（和 ESP32 那边用的是同一套接口） */
+export interface I2cDevice { start?(read: boolean): void; write(byte: number): boolean | void; read(): number; stop?(): void }
 
 export type PinChange = { pin: string; mode: 'out' | 'in'; level: 0 | 1; pullup: boolean };
 export const F_CPU = 16_000_000;
@@ -21,6 +24,11 @@ export class Uno {
   onPin: (p: PinChange) => void = () => {};
   private ports: Array<[AVRIOPort, (bit: number) => string | null]>;
   private adc: AVRADC;
+  private usart: AVRUSART; private rx: number[] = [];
+  /** 地址 → 总线上的器件（没有就返回 null，主机会收到 NACK）。由外面的电路层提供：器件得真的接对了线才找得到 */
+  i2cDevice: (addr: number) => I2cDevice | null = () => null;
+  /** 程序用过 I2C（Wire）没有：用过以后 A4、A5 归总线管 */
+  i2cUsed = false;
   /** 每只输出脚最近几次翻转的时刻（周期数）和翻转后的电平：用来认出 analogWrite 的 PWM */
   private edges: Record<string, Array<[number, 0 | 1]>> = {};
 
@@ -31,6 +39,16 @@ export class Uno {
     new AVRTimer(this.cpu, timer0Config); new AVRTimer(this.cpu, timer1Config); new AVRTimer(this.cpu, timer2Config);
     const usart = new AVRUSART(this.cpu, usart0Config, F_CPU);
     usart.onByteTransmit = (v) => { this.serial += String.fromCharCode(v); };
+    this.usart = usart; usart.onRxComplete = () => this.feed();
+    // I2C（Wire 库用的 TWI 硬件）：不模拟线上的波形，直接把每一步交给地址对应的器件
+    const twi = new AVRTWI(this.cpu, twiConfig, F_CPU); let dev: I2cDevice | null = null;
+    twi.eventHandler = {
+      start: () => { this.i2cUsed = true; twi.completeStart(); },
+      stop: () => { dev?.stop?.(); dev = null; twi.completeStop(); },
+      connectToSlave: (addr, write) => { dev?.stop?.(); dev = this.i2cDevice(addr); dev?.start?.(!write); twi.completeConnect(!!dev); },
+      writeByte: (v) => { twi.completeWrite(!!dev && dev.write(v) !== false); },
+      readByte: () => { twi.completeRead(dev ? dev.read() : 0xff); },
+    };
     this.adc = new AVRADC(this.cpu, adcConfig);
     this.ports = [[d, (i) => `D${i}`], [b, (i) => (i <= 5 ? `D${i + 8}` : null)], [c, (i) => (i <= 5 ? `A${i}` : null)]];
     for (const [port, name] of this.ports) {
@@ -60,6 +78,9 @@ export class Uno {
     const span = e[e.length - 1][0] - e[first][0];
     return span > 0 ? { duty: high / span, freq: F_CPU / (span / ((n - 1) / 2)) } : null;
   }
+  /** 往板子的串口里送字（串口监视器里打的字）。一个字节一个字节按波特率送进去 */
+  sendSerial(text: string) { for (const b of new TextEncoder().encode(text)) this.rx.push(b); this.feed(); }
+  private feed() { if (this.rx.length && !this.usart.rxBusy) this.usart.writeByte(this.rx.shift()!); }
   /** 取走串口上新出来的字 */
   takeSerial(): string { const s = this.serial; this.serial = ''; return s; }
 

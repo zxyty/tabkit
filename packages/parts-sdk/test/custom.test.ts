@@ -41,3 +41,28 @@ test('生成流程：第一版不合格就带着错误让模型改；做不了�
   const no: any = await generatePart({ invoke: async () => ({ content: '{"cannot":"超声波要微秒级时序，仿真做不了"}' }) }, { description: '超声波测距' });
   assert.equal(no.ok, false); assert.match(no.cannot, /时序/);
 });
+
+test('外形模板：挑一种、填尺寸；不认识的模板、放不下的板子、挨得太近的卧式管都会报；多余字段进不来', async () => {
+  const { checkReal } = await import('../src/custom.ts');
+  const soil = (template: any) => ({ name: '土壤湿度模块', summary: '', docs: '探针插进土里，越湿输出电压越低。', pins: [{ id: 'VCC', name: '电源', col: 0 }, { id: 'GND', name: '地', col: 1 }, { id: 'AO', name: '输出', col: 2 }],
+    behaviour: { kind: 'sensor', vcc: 'VCC', out: 'AO', gnd: 'GND', control: { key: 'wet', label: '湿度', unit: '%', min: 0, max: 100, step: 1, default: 30 }, points: [[0, 0.95], [100, 0.05]] }, visual: { template }, search: '土壤湿度传感器模块 <b>' });
+  const ok = checkSpec(soil({ type: 'board', size: [16, 20], color: '#1a1a1d', label: 'SOIL', probe: 30, evil: 'x', on: [{ kind: 'chip', at: [0, 9], size: [5, 4], mark: 'LM393', onload: 'x' }, { kind: 'led', at: [-5, 5], color: '#ff3b30', lights: 'power' }] }), 'u-soil') as any;
+  assert.equal(ok.ok, true, JSON.stringify(ok)); const t = ok.def.visual.template;
+  assert.equal(t.type, 'board'); assert.equal(t.probe, 30); assert.equal(t.evil, undefined); assert.equal(t.on[0].onload, undefined); assert.equal(t.on[1].lights, 'power'); assert.deepEqual(ok.def.visual.shapes, []);
+  assert.ok(!/[<>]/.test(ok.def.ai.search)); assert.equal(ok.def.ai.real.status, 'unverified');
+  const errs = (template: any, spec = soil(template)) => (checkSpec(spec, 'u-x') as any).errors ?? [];
+  assert.ok(errs({ type: 'pcb' }).some((e: string) => /template\.type 只能是/.test(e)));
+  assert.ok(errs({ type: 'board', size: [6, 20], on: [] }).some((e: string) => /放不下这排引脚/.test(e)));
+  assert.ok(errs({ type: 'board', size: [16, 20], on: [{ kind: 'laser', at: [0, 5] }, { kind: 'chip', at: [30, 5] }] }).filter((e: string) => /kind 只能是|要在板子上/.test(e)).length === 2);
+  assert.ok(errs({ type: 'can', r: 5, h: 8 }).some((e: string) => /只适合两只脚/.test(e)));
+  const reedSpec = (cols: number) => ({ name: '干簧管', summary: '', docs: '磁铁靠近就接通', pins: [{ id: '1', name: 'a', col: 0 }, { id: '2', name: 'b', col: cols }], behaviour: { kind: 'resistor', a: '1', b: '2', control: { key: 'magnet', label: '磁铁', options: [[0, '拿开'], [1, '靠近']] }, points: [[0, 1e9], [1, 1]] }, visual: { template: { type: 'axial', len: 13, r: 1.2, body: 'glass', color: '#bfe3ea', reeds: true } } });
+  assert.ok(((checkSpec(reedSpec(3), 'u-r') as any).errors ?? []).some((e: string) => /至少要隔 7 列/.test(e)));
+  assert.equal(checkSpec(reedSpec(7), 'u-r').ok, true);
+  assert.ok(((checkSpec({ ...reedSpec(7), visual: {} }, 'u-r') as any).errors ?? []).some((e: string) => /template（优先）或者至少一个 shapes/.test(e)));
+  // 实物情况只有人能填：没写型号不算有现成货；链接只收 http(s)
+  assert.equal(checkReal({ status: 'available' }).status, 'unverified');
+  assert.deepEqual(checkReal({ status: 'available', model: ' YL-69 ', link: 'javascript:alert(1)', bom: '' }), { status: 'available', model: 'YL-69', link: '', bom: '' });
+  assert.equal(checkReal({ status: 'available', model: 'x', link: 'https://example.org/a b' }).link, '');
+  assert.equal(checkReal({ status: 'diy', bom: 'LM393 + 光敏电阻' }).status, 'diy'); assert.equal(checkReal({ status: 'hacked' }).status, 'unverified');
+  const kept = checkSpec(reedSpec(7), 'u-r', { real: { status: 'sim' } }) as any; assert.equal(kept.def.ai.real.status, 'sim');
+});

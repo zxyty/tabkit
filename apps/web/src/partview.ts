@@ -7,6 +7,7 @@ import { buildBreadboard, BB_SIZE, ROWZ } from './models/breadboard.ts';
 import { buildLed, buildResistor, buildButton, buildPlug, wireCurve } from './models/parts.ts';
 import { buildOled, buildAht20, buildBatteryHolder, batteryLead, buildRouter } from './models/modules.ts';
 import { SHAPES } from './models/parts2.ts';
+import { buildCustom } from './models/custom.ts';
 
 const PARTS = import.meta.glob('../../../parts/*/part.json', { eager: true, import: 'default' }) as Record<string, any>;
 const defOf = (id: string) => Object.values(PARTS).find((d: any) => d.id === id) as any;
@@ -37,6 +38,32 @@ export const PART_VIEWS: Record<string, View> = {
   buzzer: { note: '12mm 有源蜂鸣器：右边那个在响', target: [0, 13, 6], dist: 52, board: true, add: (s) => { [[10, false], [19, true]].forEach(([c, on]: any) => { const m = SHAPES.buzzer([hole(c, 'c'), hole(c + 3, 'c')], defOf('buzzer-active')); m.update!({ attrs: {}, on, phase: 0.3 }); s.add(m.group); }); } },
   slide: { note: 'SS12D00 拨动开关：左边拨在左，右边拨在右', target: [0, 11, 6], dist: 36, board: true, add: (s) => { [[11, 1], [18, 2]].forEach(([c, pos]) => { const m = SHAPES.slide([0, 1, 2].map((k) => hole(c + k, 'c')), defOf('switch-slide')); m.update!({ attrs: { pos }, phase: 0 }); s.add(m.group); }); } },
   pir: { note: 'AM312 迷你人体感应模块', target: [0, 13, 6], dist: 36, board: true, add: (s) => { s.add(SHAPES.pir([0, 1, 2].map((k) => hole(14 + k, 'c')), defOf('pir-am312')).group); } },
+  tplboard: { note: '自做元件的外形模板 · 电路板：土壤湿度（带探针）、红外避障、人体感应', target: [0, 10, 14], dist: 92, board: true, add: (s) => {
+    const mk = (c0: number, ids: string[], template: any) => { const def = { pins: ids.map((id, col) => ({ id, col })), model: {}, attrs: {}, visual: { shapes: [], template } }, m = buildCustom(ids.map((_, k) => hole(c0 + k, 'a')), def); m.update?.({ attrs: {}, on: false, phase: 0 }); s.add(m.group); };
+    mk(4, ['VCC', 'GND', 'AO'], { type: 'board', size: [16, 20], color: '#1a1a1d', label: 'SOIL', holes: false, probe: 30, on: [{ kind: 'chip', at: [0, 9], size: [5, 4], mark: 'LM393' }, { kind: 'led', at: [-5.5, 5], color: '#ff3b30', lights: 'power' }, { kind: 'r', at: [5, 5], mark: '103', along: 'x' }, { kind: 'c', at: [5, 8], mark: '', along: 'x' }, { kind: 'r', at: [-5, 13], mark: '102', along: 'z' }] });
+    mk(13, ['OUT', 'GND', 'VCC'], { type: 'board', size: [14, 31], color: '#1d3f8f', label: 'IR', holes: true, on: [{ kind: 'trimpot', at: [0, 9] }, { kind: 'chip', at: [0, 17.5], size: [5, 4], mark: 'LM393' }, { kind: 'led', at: [-4.5, 14], color: '#34c759', lights: 'low' }, { kind: 'led', at: [4.5, 14], color: '#ff3b30', lights: 'power' }, { kind: 'led5', at: [-3, 24], color: '#e8eef2', dark: false }, { kind: 'led5', at: [3, 24], color: '#141416', dark: true }] });
+    mk(23, ['VCC', 'OUT', 'GND'], { type: 'board', size: [24, 24], color: '#1f6b3a', label: 'PIR', holes: true, on: [{ kind: 'dome', at: [0, 12], r: 9, h: 12 }, { kind: 'c', at: [-10, 4], mark: '', along: 'z' }] });
+  } },
+  tplboard2: { note: '自做元件的外形模板 · 电路板：气体传感器（钢网）、声音（话筒）、继电器（方块 + 接线端子）', target: [0, 10, 14], dist: 92, board: true, add: (s) => {
+    const mk = (c0: number, ids: string[], template: any) => { const def = { pins: ids.map((id, col) => ({ id, col })), model: {}, attrs: {}, visual: { shapes: [], template } }, m = buildCustom(ids.map((_, k) => hole(c0 + k, 'a')), def); m.update?.({ attrs: {}, on: false, phase: 0 }); s.add(m.group); };
+    mk(3, ['VCC', 'GND', 'DO', 'AO'], { type: 'board', size: [20, 32], color: '#1d3f8f', label: 'MQ-2', holes: true, on: [{ kind: 'can', at: [0, 20], r: 8, h: 12, top: 'mesh', color: '#c9ccd2', metal: true }, { kind: 'trimpot', at: [-5, 7] }, { kind: 'chip', at: [5, 6.5], size: [5, 4], mark: 'LM393' }] });
+    mk(13, ['AO', 'G', '+', 'DO'], { type: 'board', size: [15, 34], color: '#b3261e', label: 'SOUND', holes: true, on: [{ kind: 'mic', at: [0, 28], r: 4.8 }, { kind: 'trimpot', at: [0, 9] }, { kind: 'chip', at: [0, 18], size: [5, 4], mark: 'LM393' }, { kind: 'led', at: [-5, 22], color: '#ff3b30', lights: 'power' }, { kind: 'led', at: [5, 22], color: '#34c759', lights: 'high' }] });
+    mk(22, ['S', '+', '-'], { type: 'board', size: [26, 36], color: '#1a1a1d', label: 'RELAY', holes: true, on: [{ kind: 'block', at: [0, 15], size: [15.5, 15, 19], color: '#2460c8', label: 'SRD-05VDC' }, { kind: 'terminal', at: [0, 30], ways: 3, color: '#2a62c4' }, { kind: 'led', at: [-10, 5], color: '#ff3b30', lights: 'on' }, { kind: 'r', at: [9, 4], mark: '102', along: 'x' }] });
+  } },
+  tplsmall: { note: '自做元件的外形模板 · 小元件：圆壳、圆片（躺 / 立）、小珠子、TO-92、干簧管、二极管样子的管子', target: [0, 10, 5], dist: 62, board: true, add: (s) => {
+    const mk = (c0: number, cols: number[], template: any, row = 'c') => { const def = { pins: cols.map((col, k) => ({ id: String(k + 1), col })), model: {}, attrs: {}, visual: { shapes: [], template } }, m = buildCustom(cols.map((k) => hole(c0 + k, row)), def); m.update?.({ attrs: {}, on: false, phase: 0 }); s.add(m.group); };
+    mk(2, [0, 2], { type: 'can', r: 5, h: 8, color: '#151517', metal: false, top: 'hole', label: '', plus: true, lights: false });
+    mk(7, [0, 1], { type: 'can', r: 3.2, h: 9, color: '#c9ccd2', metal: true, top: 'flat', label: '', plus: false, lights: false });
+    mk(10, [0, 1], { type: 'disc', r: 2.55, t: 2, color: '#ded5c0', face: 'track', stand: 'flat' });
+    mk(13, [0, 2], { type: 'disc', r: 4, t: 1.2, color: '#c98a3a', face: 'plain', stand: 'edge' });
+    mk(17, [0, 1], { type: 'bead', r: 1.6, len: 4.5, color: '#18181b', glossy: true });
+    mk(20, [0, 1, 2], { type: 'to92', mark: 'A3144 E' });
+    mk(24, [0, 6], { type: 'axial', len: 13, r: 1.2, body: 'glass', color: '#bfe3ea', band: '', reeds: true });
+    mk(24, [0, 4], { type: 'axial', len: 7, r: 1.3, body: 'plastic', color: '#1b1b1f', band: '#c9ccd2', reeds: false }, 'a');
+  } },
+  tplfan: { note: '自做元件的外形模板 · 小风扇（通电时扇叶会转）', target: [0, 18, 0], dist: 84, board: true, add: (s) => {
+    const def = { pins: [{ id: 'P', col: 0 }, { id: 'N', col: 1 }], model: {}, attrs: {}, visual: { shapes: [], template: { type: 'fan', size: 30, color: '#17171a', label: '5V 0.15A' } } }, m = buildCustom([hole(15, 'c'), hole(16, 'c')], def); m.update?.({ attrs: {}, on: true, phase: 0.02 }); s.add(m.group);
+  } },
   router: { note: '迷你路由器（示意外形，不对应具体型号）', target: [0, 34, -6], dist: 215, board: false, add: (s) => { const m = buildRouter(defOf('wifi-router'), 'Tabkit-Home', true); m.group.rotation.y = -0.4; m.lights[0].emissiveIntensity = 2; m.lights[1].emissiveIntensity = 1.4; s.add(m.group); } },
 };
 

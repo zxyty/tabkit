@@ -20,6 +20,14 @@
   "wait": 1500
  },
  {
+  "name": "4a-real-empty",
+  "js": "const d = document.querySelector(\".realedit\"); d.open = true; const f = d.querySelector(\".realform\"); f.querySelector(\"select\").value = \"available\"; f.querySelector(\"select\").onchange(); f.querySelector(\"button\").click(); await new Promise(r => setTimeout(r, 200)); const def = Object.values(tk.defs).find(x => x.shape === \"custom\"); return { status: def.ai.real.status, toast: document.getElementById(\"toast\").textContent, box: document.querySelector(\".warn.real\").textContent.slice(0, 80) };"
+ },
+ {
+  "name": "4b-real",
+  "js": "const d = document.querySelector(\".realedit\"); d.open = true; const f = d.querySelector(\".realform\"), ins = f.querySelectorAll(\"input\"); f.querySelector(\"select\").value = \"available\"; f.querySelector(\"select\").onchange(); ins[0].value = \"YL-69（示例型号）\"; ins[1].value = \"https://example.org/datasheet.pdf\"; f.querySelector(\"button\").click(); await new Promise(r => setTimeout(r, 300)); const def = Object.values(tk.defs).find(x => x.shape === \"custom\"); return { status: def.ai.real.status, box: document.querySelector(\".warn.real\").textContent.slice(0, 120), link: document.querySelector(\".warn.real a\")?.rel, stored: JSON.parse(localStorage.getItem(\"tabkit.parts.v1\"))[0].real };"
+ },
+ {
   "name": "5-reload-check",
   "js": "location.reload(); return 1;",
   "shot": false,
@@ -27,7 +35,7 @@
  },
  {
   "name": "6-after-reload",
-  "js": "for (let i = 0; i < 30 && !window.tk; i++) await new Promise(r => setTimeout(r, 300)); await tk.start(); return { mine: Object.values(tk.defs).filter(x => x.shape === \"custom\").map(x => x.name[\"zh-CN\"]), parts: tk.diagram.parts.length, pass: tk.run.pass };",
+  "js": "for (let i = 0; i < 30 && !window.tk; i++) await new Promise(r => setTimeout(r, 300)); await tk.start(); return { real: Object.values(tk.defs).find(x => x.shape === \"custom\")?.ai.real.status, template: Object.values(tk.defs).find(x => x.shape === \"custom\")?.visual.template?.type, mine: Object.values(tk.defs).filter(x => x.shape === \"custom\").map(x => x.name[\"zh-CN\"]), parts: tk.diagram.parts.length, pass: tk.run.pass };",
   "wait": 1500
  }
 ]

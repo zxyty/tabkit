@@ -109,7 +109,7 @@ export function footprint(def: PartDef, hole: string): Record<string, string> | 
 /** 放的时候给人看的一句话 */
 export function placeHint(def: PartDef): string {
   const kind = def.model?.kind;
-  const forward = def.shape === 'custom' && def.visual.shapes.some((q: any) => q.at[2] > 5);
+  const forward = def.shape === 'custom' && (def.visual.template?.type === 'board' || (def.visual.shapes ?? []).some((q: any) => q.at[2] > 5));
   if (forward) return `点一个孔放最左边那只脚（它的电路板朝你这边伸出来：插在 a 行最合适，导线接到同一列后面的孔）`;
   if (def.pins?.length && def.pins.every((p: any) => typeof p.col === 'number')) return `点一个孔放最左边那只脚（${String(Object.values(def.pins[0].name)[0]).split('（')[0]}），它一共占 ${Math.max(...def.pins.map((p: any) => p.col)) + 1} 列`;
   return kind === 'diode' ? '点一个孔放 LED 的长脚（短脚在右边一个孔）' : kind === 'resistor' ? '点一个孔放电阻的一只脚（另一只脚在右边第 4 个孔）' : kind === 'switch' ? '点一个孔：按键会跨在中间的槽上，占这一列和右边隔一列' : kind === 'i2c' ? `点一个孔放最左边那只脚（${def.pins[0].id}），其余 ${def.pins.length - 1} 只脚往右排；模块朝你这边平躺` : '点一个孔';

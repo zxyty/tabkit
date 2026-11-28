@@ -2,19 +2,31 @@
 // 说明书里没有任何代码：电气行为只能从几种已经实现、测过的行为里挑一种；外形只能用方块、圆柱、半球这些基本形状拼。
 // 外面进来的东西（模型的回答、导入的工程文件）都当成不可信的数据：类型、范围、数量一条条查，不认识的字段丢掉。
 import type { PartDef } from '../../board/src/index.ts';
+import { checkTemplate, TEMPLATES, BOARD_ITEMS } from './templates.ts';
+export { TEMPLATES, BOARD_ITEMS };
 
 export const BEHAVIOURS = ['load', 'resistor', 'sensor', 'switch', 'button'] as const;
 export type Behaviour = (typeof BEHAVIOURS)[number];
 export const PRIMITIVES = ['box', 'cylinder', 'dome', 'sphere', 'text'] as const;
 export const LIMITS = { pins: 8, cols: 12, primitives: 40, points: 16, size: 40, height: 30 };
 
-export type Checked = { ok: true; def: PartDef } | { ok: false; errors: string[] };
-
 const isObj = (x: any): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x);
 const clean = (s: unknown, max: number) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').trim().slice(0, max);
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 
-export function checkSpec(input: unknown, id: string, origin: { prompt?: string; model?: string } = {}): Checked {
+/** 这个元件在现实里有没有：只有人能填。unverified 没核实；available 有现成货（要写型号）；diy 要用别的零件拼（要写清单）；sim 只存在于仿真里 */
+export const REAL = ['unverified', 'available', 'diy', 'sim'] as const;
+export type Real = { status: (typeof REAL)[number]; model: string; link: string; bom: string };
+export function checkReal(x: any): Real {
+  const status = REAL.includes(x?.status) ? x.status : 'unverified', model = clean(x?.model, 60), bom = clean(x?.bom, 400);
+  const link = typeof x?.link === 'string' && /^https?:\/\/[^\s<>"'`\\]{4,300}$/.test(x.link) ? x.link : '';
+  if ((status === 'available' && !model) || (status === 'diy' && !bom)) return { status: 'unverified', model, link, bom };
+  return { status, model, link, bom };
+}
+export type Checked = { ok: true; def: PartDef } | { ok: false; errors: string[] };
+
+
+export function checkSpec(input: unknown, id: string, origin: { prompt?: string; model?: string; real?: unknown } = {}): Checked {
   const errors: string[] = [], bad = (m: string) => { errors.push(m); };
   if (!isObj(input)) return { ok: false, errors: ['说明书要是一个 JSON 对象'] };
   const s = input as Record<string, any>;
@@ -87,7 +99,8 @@ export function checkSpec(input: unknown, id: string, origin: { prompt?: string;
   // 外形：基本形状拼出来。坐标：x 沿着一排引脚（0 在引脚正中间），y 从面包板顶面往上，z 朝着看的人；单位毫米
   const v = isObj(s.visual) ? s.visual : {}, shapes: any[] = [];
   const list = Array.isArray(v.shapes) ? v.shapes : [];
-  if (!list.length) bad('visual.shapes 至少要有一个形状'); if (list.length > LIMITS.primitives) bad(`visual.shapes 最多 ${LIMITS.primitives} 个`);
+  const template = v.template === undefined ? null : checkTemplate(v.template, pins, { num, bad, clean });
+  if (!list.length && v.template === undefined) bad('visual 里要有 template（优先）或者至少一个 shapes'); if (list.length > LIMITS.primitives) bad(`visual.shapes 最多 ${LIMITS.primitives} 个`);
   for (const [i, q] of list.slice(0, LIMITS.primitives).entries()) {
     const what = `visual.shapes[${i}]`;
     if (!isObj(q) || !PRIMITIVES.includes(q.type as any)) { bad(`${what}.type 只能是 ${PRIMITIVES.join(' / ')}`); continue; }
@@ -107,8 +120,8 @@ export function checkSpec(input: unknown, id: string, origin: { prompt?: string;
     pins: pins.map((p) => ({ id: p.id, name: { 'zh-CN': p.name }, col: p.col })), attrs, controls, model,
     docs: { 'zh-CN': docs }, summary: { 'zh-CN': summary },
     limits: { 'zh-CN': '这个元件是 AI 做的：参数没有经过人工核对，用之前对照它的数据手册看一遍。它只按选定的这一种电气行为仿真，不会损坏，响应是立刻的。' },
-    visual: { leg_top: legTop, shapes },
-    ai: { prompt: clean(origin.prompt, 600), model: clean(origin.model, 40), behaviour: kind, uncertain: (Array.isArray(s.uncertain) ? s.uncertain : []).slice(0, 8).map((x: unknown) => clean(x, 120)).filter(Boolean), spec: s },
+    visual: { leg_top: legTop, shapes, ...(template ? { template } : {}) },
+    ai: { prompt: clean(origin.prompt, 600), model: clean(origin.model, 40), behaviour: kind, search: clean(s.search, 40), real: checkReal(origin.real), uncertain: (Array.isArray(s.uncertain) ? s.uncertain : []).slice(0, 8).map((x: unknown) => clean(x, 120)).filter(Boolean), spec: s },
     license: 'user',
   };
   return { ok: true, def };

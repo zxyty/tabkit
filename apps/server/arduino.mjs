@@ -6,6 +6,7 @@
 //   · 草图不能引用服务器上的文件：#include 只许 <名字> 形式、不带 .. 、不以 / 开头；不许用引号形式；汇编里的 .incbin / .include 一律拒绝
 //   · 限制大小、编译时间和同时编译的个数；编译器不经过 shell 启动，在一个用完就删的临时目录里跑
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +15,12 @@ import crypto from 'node:crypto';
 const ARD = process.env.ARDUINO_AVR ?? '/usr/share/arduino/hardware/arduino/avr';
 const CORE = path.join(ARD, 'cores/arduino'), VARIANT = path.join(ARD, 'variants/standard');
 const CACHE = process.env.TABKIT_CACHE ?? path.join(os.homedir(), '.cache', 'tabkit');
-const FLAGS = ['-Os', '-mmcu=atmega328p', '-DF_CPU=16000000L', '-DARDUINO=10819', '-DARDUINO_AVR_UNO', '-DARDUINO_ARCH_AVR', '-ffunction-sections', '-fdata-sections', `-I${CORE}`, `-I${VARIANT}`];
+// Arduino AVR 核心自带的库（Wire = I2C，SPI，EEPROM，SoftwareSerial）和 Tabkit 自己的几个只有头文件的小驱动（apps/server/arduino-libs）
+const LIBDIR = path.join(ARD, 'libraries'), OWN = path.join(path.dirname(fileURLToPath(import.meta.url)), 'arduino-libs');
+const LIBS = { Wire: ['Wire.cpp', 'utility/twi.c'], SPI: ['SPI.cpp'], EEPROM: [], SoftwareSerial: ['SoftwareSerial.cpp'] };
+const libSrc = (name) => path.join(LIBDIR, name, 'src');
+export const libraries = () => [...Object.keys(LIBS).filter((n) => fs.existsSync(libSrc(n))).map((n) => n + '.h'), ...(fs.existsSync(OWN) ? fs.readdirSync(OWN).filter((f) => f.endsWith('.h')).sort() : [])];
+const FLAGS = ['-Os', '-mmcu=atmega328p', '-DF_CPU=16000000L', '-DARDUINO=10819', '-DARDUINO_AVR_UNO', '-DARDUINO_ARCH_AVR', '-ffunction-sections', '-fdata-sections', `-I${CORE}`, `-I${VARIANT}`, ...Object.keys(LIBS).flatMap((n) => [`-I${libSrc(n)}`, `-I${path.join(libSrc(n), 'utility')}`]), `-I${OWN}`];
 const CXX = ['-std=gnu++11', '-fno-exceptions', '-fno-threadsafe-statics', '-fpermissive'];
 export const LIMITS = { sourceBytes: 64 * 1024, seconds: 25, concurrent: 2, queued: 8, flash: 32256, ram: 2048 };
 
@@ -34,17 +40,17 @@ let corePromise = null;
 /** 核心库 → 一个 .a（按核心目录里的文件名和修改时间算指纹，核心更新了会重编） */
 function coreLib() {
   return (corePromise ??= (async () => {
-    const files = fs.readdirSync(CORE).filter((f) => /\.(c|cpp|S)$/.test(f)).sort();
-    const tag = crypto.createHash('sha1').update(FLAGS.join(' ') + files.map((f) => f + fs.statSync(path.join(CORE, f)).mtimeMs).join()).digest('hex').slice(0, 12);
+    const files = [...fs.readdirSync(CORE).filter((f) => /\.(c|cpp|S)$/.test(f)).sort().map((f) => path.join(CORE, f)), ...Object.entries(LIBS).flatMap(([n, list]) => list.map((f) => path.join(libSrc(n), f))).filter((f) => fs.existsSync(f))];
+    const tag = crypto.createHash('sha1').update(FLAGS.join(' ') + files.map((f) => f + fs.statSync(f).mtimeMs).join()).digest('hex').slice(0, 12);
     const lib = path.join(CACHE, `arduino-core-${tag}.a`);
     if (fs.existsSync(lib)) return lib;
     fs.mkdirSync(CACHE, { recursive: true });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tabkit-core-')), objs = [];
     try {
       for (const f of files) {
-        const o = path.join(dir, f + '.o'), src = path.join(CORE, f);
+        const src = f, o = path.join(dir, path.relative(ARD, f).replace(/[\\/]/g, '_') + '.o');
         const r = f.endsWith('.cpp') ? await run('avr-g++', [...FLAGS, ...CXX, '-w', '-c', src, '-o', o], dir, 60) : await run('avr-gcc', [...FLAGS, '-std=gnu11', '-w', ...(f.endsWith('.S') ? ['-x', 'assembler-with-cpp'] : []), '-c', src, '-o', o], dir, 60);
-        if (r.code !== 0) throw new Error(`核心库 ${f} 编不过：${r.err.slice(0, 300)}`);
+        if (r.code !== 0) throw new Error(`核心库 ${path.basename(f)} 编不过：${r.err.slice(0, 300)}`);
         objs.push(o);
       }
       const tmp = lib + '.' + process.pid; const r = await run('avr-ar', ['rcs', tmp, ...objs], dir, 60);

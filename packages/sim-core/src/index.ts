@@ -18,6 +18,8 @@ export type SimEvent =
   | { t: number; kind: 'input'; id: string; level: 0 | 1; floating: boolean; volts: number }
   | { t: number; kind: 'floating'; id: string; floating: boolean }
   | { t: number; kind: 'serial'; text: string; error?: boolean }
+  /** 人往串口里打的字 */
+  | { t: number; kind: 'serial-in'; text: string }
   /** 板子在 I2C 上寻址：ok = 有器件应答；没应答时 why 说明接线上的原因 */
   | { t: number; kind: 'i2c'; addr: number; ok: boolean; part?: string; why?: string }
   /** 一个元件的属性在通电中途变了（旋钮拧到哪、光照多强、有没有人经过……） */
@@ -81,6 +83,9 @@ export class Sim {
       const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1, pullup = false) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; const pull = mode === 'in' && pullup ? 'up' : null; this.unoUsed.add(pin); c.mode = mode; c.level = level; c.pull = pull; if (mode === 'in') { c.duty = undefined; if (!this.unoIn.has(pin)) uno.setInput(pin, pullup); } this.touch(); if (c.duty == null || mode === 'in') this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level, pull }); };
       for (const p of Object.values(uno.pins)) if (p.mode === 'out') apply(p.pin, p.mode, p.level);
       uno.onPin = (p) => apply(p.pin, p.mode, p.level, p.pullup);
+      // Uno 的 I2C 固定在 A4（SDA）和 A5（SCL）上
+      const node = (pin: string) => pinComp(`${b.id}:${pin}`)?.node ?? null;
+      this.setupI2c({ now: () => uno.time, bus: () => ({ ns: node('A5'), nd: node('A4'), scl: 'A5', sda: 'A4' }), vih: 3, attach: (find) => { uno.i2cDevice = find; } });
     } else {
       // 上电，等 MicroPython 起来，再像 mpremote 那样把程序交给它跑；情景时间从程序开始跑的那一刻算起
       const soc = new Esp32C3({ rom: firmware.rom, flash: firmware.flash }), repl = new Repl(soc);
@@ -103,7 +108,8 @@ export class Sim {
       for (const [name, content] of Object.entries(firmware.files ?? {})) {
         for (let k = 0; k < content.length || k === 0; k += 384) { const r = repl.exec(`f = open(${JSON.stringify(name)}, ${k ? '"a"' : '"w"'})\nf.write(${JSON.stringify(content.slice(k, k + 384))})\nf.close()`, 5); if (!r.ok) throw new Error(`往板子上写 ${name} 失败：${r.err}`); }
       }
-      this.setupI2c(b.id, soc);
+      const gnet = (gpio: number | null) => (gpio == null ? null : pinOf.get(gpio)?.node ?? null), gname = (gpio: number | null) => (gpio == null ? '?' : `GPIO${gpio}`);
+      this.setupI2c({ now: () => soc.time, bus: () => { const { scl, sda } = soc.i2cPins(); return { ns: gnet(scl), nd: gnet(sda), scl: gname(scl), sda: gname(sda) }; }, vih: this.esp.thresholds.vih, attach: (find) => { soc.i2cDevice = find; } });
       // Wi-Fi：板子发的每一帧交给各台热点，热点发的帧放进板子的接收缓冲区
       for (const p of diagram.parts) {
         const d = defs[p.type]; if (d?.model?.kind !== 'wifi-ap') continue;
@@ -121,45 +127,46 @@ export class Sim {
   }
 
   /** I2C：板子寻址时，按现在的接线和供电决定哪个器件能应答。接错了的器件「不在总线上」，并记下原因。 */
-  private setupI2c(boardId: string, soc: Esp32C3) {
+  private setupI2c(host: { now: () => number; /** 程序现在把哪两个节点当时钟和数据，以及它们叫什么 */ bus: () => { ns: string | null; nd: string | null; scl: string; sda: string }; vih: number; attach: (find: (addr: number) => Ssd1306 | Aht20 | null) => void }) {
     const devices = this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'i2c').map((p) => {
       const def = this.defs[p.type], m = def.model;
       let dev: Ssd1306 | Aht20;
       if (m.device === 'aht20') {
         const a = (dev = new Aht20());
         a.temp = +(p.attrs?.temp ?? def.attrs?.temp?.default ?? 24); a.humidity = +(p.attrs?.humidity ?? def.attrs?.humidity?.default ?? 55);
-        a.now = () => soc.time;
+        a.now = host.now;
         a.onMeasure = (temp, humidity) => { this.events.push({ t: this.t, kind: 'measure', id: p.id, temp, humidity }); };
         this.sensors.set(p.id, a); this.events.push({ t: 0, kind: 'env', id: p.id, temp: a.temp, humidity: a.humidity });
       } else {
         const o = (dev = new Ssd1306());
-        o.onFrame = (d) => { if (this.events.filter((e) => e.kind === 'screen' && e.id === p.id).length < 400) this.events.push({ t: this.t, kind: 'screen', id: p.id, on: d.on, invert: d.invert, lit: d.lit(), ram: d.ram.slice() }); };
+        // 一屏画面可能分很多小段送过来（Uno 的 Wire 一次最多送 32 个字节）：20 毫秒内接着来的算同一次刷新，只留最后的样子
+        let last: any = null, count = 0;
+        o.onFrame = (d) => { const now = { t: this.t, kind: 'screen' as const, id: p.id, on: d.on, invert: d.invert, lit: d.lit(), ram: d.ram.slice() }; if (last && this.t - last.t <= 0.02) Object.assign(last, now); else if (count++ < 400) this.events.push((last = now)); };
       }
       return { part: p, m, dev, net: (k: string) => this.net.netOf(`${p.id}:${m.pins[k]}`) };
     });
-    const pinNet = (gpio: number | null) => (gpio == null ? null : this.esp?.pinOf.get(gpio)?.node ?? null), name = (gpio: number | null) => (gpio == null ? '?' : `GPIO${gpio}`);
     const short = (d: (typeof devices)[number]) => this.defs[d.part.type].short?.['zh-CN'] ?? '器件';
     const why = (d: (typeof devices)[number]): string | null => {
-      const { scl, sda } = soc.i2cPins(), ns = pinNet(scl), nd = pinNet(sda), s = this.circuit.solve(), label = this.defs[d.part.type].name['zh-CN'];
+      const { ns, nd, scl, sda } = host.bus(), s = this.circuit.solve(), label = this.defs[d.part.type].name['zh-CN'];
       const vcc = (s.v[d.net('vcc')] ?? 0) - (s.v[d.net('gnd')] ?? 0);
       if (d.net('gnd') !== '0') return `${label}的 GND 没接到地`;
       if (vcc < d.m.supply.min) return `${label}没有电：VCC 上只有 ${vcc.toFixed(2)}V，至少要 ${d.m.supply.min}V`;
-      if (d.net('scl') === nd && d.net('sda') === ns) return `两根线接反了：程序把 ${name(scl)} 当时钟（SCL）、${name(sda)} 当数据（SDA），可${short(d)}的 SCL 接在 ${name(sda)} 上、SDA 接在 ${name(scl)} 上`;
-      if (d.net('scl') !== ns) return `${label}的 SCL 没接到程序用的时钟脚 ${name(scl)}`;
-      if (d.net('sda') !== nd) return `${label}的 SDA 没接到程序用的数据脚 ${name(sda)}`;
-      const th = this.esp!.thresholds.vih; if ((s.v[ns!] ?? 0) < th || (s.v[nd!] ?? 0) < th) return `总线空闲时拉不到高电平（SCL ${(s.v[ns!] ?? 0).toFixed(2)}V，SDA ${(s.v[nd!] ?? 0).toFixed(2)}V）：缺上拉，或者被什么拉低了`;
+      if (d.net('scl') === nd && d.net('sda') === ns) return `两根线接反了：程序把 ${scl} 当时钟（SCL）、${sda} 当数据（SDA），可${short(d)}的 SCL 接在 ${sda} 上、SDA 接在 ${scl} 上`;
+      if (d.net('scl') !== ns) return `${label}的 SCL 没接到程序用的时钟脚 ${scl}`;
+      if (d.net('sda') !== nd) return `${label}的 SDA 没接到程序用的数据脚 ${sda}`;
+      const th = host.vih; if ((s.v[ns!] ?? 0) < th || (s.v[nd!] ?? 0) < th) return `总线空闲时拉不到高电平（SCL ${(s.v[ns!] ?? 0).toFixed(2)}V，SDA ${(s.v[nd!] ?? 0).toFixed(2)}V）：缺上拉，或者被什么拉低了`;
       return null;
     };
     let lastWhy = '';
 
-    soc.i2cDevice = (addr) => {
+    host.attach((addr) => {
       const here = devices.filter((d) => d.m.addr === addr), ok = here.find((d) => why(d) === null);
       if (ok) { this.events.push({ t: this.t, kind: 'i2c', addr, ok: true, part: ok.part.id }); return ok.dev; }
       // 没人应答。扫描总线时会把每个地址都问一遍，只记和我们的器件有关的（或者程序直接找某个器件却找不到的）
       const reason = here.length ? why(here[0])! : devices.length ? why(devices[0]) ?? undefined : undefined;
       if (here.length && reason !== lastWhy) { lastWhy = reason ?? ''; this.events.push({ t: this.t, kind: 'i2c', addr, ok: false, part: (here[0] ?? devices[0])?.part.id, why: reason }); }
       return null;
-    };
+    });
   }
   private touch() { this.circuit.touch(); this.floating = null; }
   private rand() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 8) / 16777216; }
@@ -191,6 +198,8 @@ export class Sim {
     this.events.push({ t: this.t, kind: 'env', id, temp: s.temp, humidity: s.humidity });
   }
   /** 按下 / 松开一个按键 */
+  /** 往板子的串口里送字（相当于在串口监视器里打字再回车） */
+  sendSerial(text: string) { this.events.push({ t: this.t, kind: 'serial-in', text: text.trimEnd() }); if (this.board) this.board.sendSerial(text); else this.esp?.soc.send(text); }
   press(id: string, pressed: boolean) {
     const c = this.circuit.comps.find((x) => x.id === id) as Resistor | undefined; if (!c || c.kind !== 'resistor') throw new Error(`没有按键 ${id}`);
     c.ohms = pressed ? SWITCH_ON : SWITCH_OFF; this.touch(); this.events.push({ t: this.t, kind: 'press', id, pressed });

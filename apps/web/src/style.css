@@ -165,3 +165,6 @@ body.bench #scrub { height: 168px; }
 .warn.amber { border-color: rgba(240,162,60,.55); background: rgba(240,162,60,.09); }
 @media (max-width: 760px) { .lab { padding: 0; } .labbody { max-height: 100vh; height: 100vh; border-radius: 0; padding: 14px; } .labcols, .labask, .labfoot { grid-template-columns: 1fr; } }
 .labcols h3 { margin: 12px 0 4px; }
+.warn.real.available { border-color: rgba(72,199,142,.5); background: rgba(72,199,142,.08); } .warn.real.sim { border-color: rgba(255,255,255,.22); background: rgba(255,255,255,.04); } .warn.real a { color: inherit; text-decoration: underline; }
+.realedit { margin: -2px 0 8px; } .realedit summary { cursor: pointer; color: var(--dim); font-size: 12.5px; padding: 4px 2px; } .realform { display: grid; gap: 6px; margin-top: 6px; } .realform textarea.field { height: auto; padding: 6px 8px; resize: vertical; } .realform [hidden] { display: none; }
+.serial .sent { color: #8fd3ff; } .srow .field.grow { flex: 1 1 90px; width: auto; }

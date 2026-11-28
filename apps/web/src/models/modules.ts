@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { P, V, mat, std, box, cyl, rod, bar, bentWire, roundRect, slab, canvasTexture, decal } from './common.ts';
 
 /** 排针：一条黑色塑料座 + 每脚一根 0.64 见方的镀金方针，上面是焊点 */
-function header(pins: THREE.Vector3[], boardTop: number, group: THREE.Group) {
+export function header(pins: THREE.Vector3[], boardTop: number, group: THREE.Group) {
   const top = pins[0].y;
   for (const q of pins) {
     group.add(box(2.44, 2.5, 2.44, mat.blackPlastic, q.x, top + 1.26, q.z));
@@ -13,7 +13,7 @@ function header(pins: THREE.Vector3[], boardTop: number, group: THREE.Group) {
   }
 }
 /** 贴片阻容：两头银色焊端，中间黑色（电阻，印着数字）或土黄色（电容） */
-function smd(group: THREE.Group, x: number, y: number, z: number, kind: 'r' | 'c', along: 'x' | 'z' = 'x', mark = '') {
+export function smd(group: THREE.Group, x: number, y: number, z: number, kind: 'r' | 'c', along: 'x' | 'z' = 'x', mark = '') {
   const g = new THREE.Group(); g.position.set(x, y, z); if (along === 'z') g.rotation.y = Math.PI / 2;
   g.add(box(0.9, kind === 'r' ? 0.45 : 0.62, 0.82, std(kind === 'r' ? '#141416' : '#a98760', 0.55), 0, kind === 'r' ? 0.23 : 0.31, 0));
   for (const s of [-1, 1]) { g.add(box(0.36, kind === 'r' ? 0.47 : 0.64, 0.84, mat.solder, s * 0.62, kind === 'r' ? 0.235 : 0.32, 0)); }

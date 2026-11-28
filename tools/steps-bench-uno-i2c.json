@@ -1,0 +1,21 @@
+[
+ {
+  "name": "1-to-uno",
+  "js": "[...document.querySelectorAll('.boardpick button')].find(b => b.textContent.includes('Uno')).click(); return 1;",
+  "shot": false,
+  "wait": 5000
+ },
+ {
+  "name": "2-uno",
+  "js": "for (let i = 0; i < 40 && !(window.tk && tk.lesson.board === 'arduino-uno'); i++) await new Promise(r => setTimeout(r, 300)); return { board: tk.lesson.board };",
+  "wait": 1500
+ },
+ {
+  "name": "3-wire-run",
+  "js": "tk.arm({kind:'part', type:'aht20', attrs:{}}); tk.pick({hole:'bb:a10'}); tk.arm({kind:'part', type:'oled-ssd1306', attrs:{}}); tk.pick({hole:'bb:a20'}); const at = id => tk.diagram.parts.find(p => p.type === id).at, s = at('aht20'), o = at('oled-ssd1306'), c = h => h.replace(':a', ':c'), d = h => h.replace(':a', ':d'); tk.arm({kind:'newwire', color:'#ff453a'}); for (const [a, b] of [['uno:5V','bb:tp.1'],['uno:GND','bb:tn.1'],['bb:tp.10',c(s.VIN)],['bb:tn.10',c(s.GND)],['bb:tp.20',c(o.VCC)],['bb:tn.20',c(o.GND)],['uno:A5',c(s.SCL)],['uno:A4',c(s.SDA)],[d(s.SCL),c(o.SCL)],[d(s.SDA),c(o.SDA)]]) { tk.pick({hole:a}); tk.pick({hole:b}); } document.getElementById('armCancel').click(); tk.setCode(['#include <Tabkit_AHT20.h>','#include <Tabkit_OLED.h>','TabkitAHT20 sensor; TabkitOLED oled; String name = \"?\";','void setup() {','  Serial.begin(9600);','  if (!sensor.begin()) Serial.println(\"no sensor\");','  if (!oled.begin()) Serial.println(\"no oled\");','}','void loop() {','  if (Serial.available()) { name = Serial.readStringUntil(10); Serial.print(\"hi \"); Serial.println(name); }','  float t, h;','  if (sensor.read(t, h)) { oled.clear(); oled.text(0, 0, \"Tabkit on Uno\"); oled.text(0, 14, t, 2); oled.text(64, 14, \"C\", 2); oled.text(0, 36, h, 2); oled.text(64, 36, \"%\", 2); oled.text(0, 56, name); oled.show(); Serial.print(t, 1); Serial.print(\" \"); Serial.println(h, 0); }','  delay(400);','}',''].join(String.fromCharCode(10))); [...document.querySelectorAll('#scriptBox button')].find(b => b.textContent.includes('往串口发')).click(); const inp = document.querySelector('#scriptBox input.grow'); inp.value = 'Uno!'; inp.onchange(); await tk.start(); tk.setCursor(4); tk.pick({ part: tk.diagram.parts.find(p => p.type === 'oled-ssd1306').id }); await new Promise(r => setTimeout(r, 500)); return { wires: tk.diagram.wires.length, pass: tk.run.pass, serial: tk.run.serial.slice(0, 6).map(s => (s.sent ? '→' : '') + s.text), screens: tk.run.events.filter(e => e.kind === 'screen').length, lit: tk.run.events.filter(e => e.kind === 'screen').at(-1)?.lit, i2c: [...new Set(tk.run.events.filter(e => e.kind === 'i2c').map(e => e.part + ':' + e.ok))], err: document.querySelector('#code .warn')?.textContent };"
+ },
+ {
+  "name": "4-code",
+  "js": "tk.setRight('code'); await new Promise(r => setTimeout(r, 300)); return { hint: [...document.querySelectorAll('#code .dim')].map(e => e.textContent.slice(0, 40)), serialBox: document.querySelector('.serial')?.textContent.slice(0, 120) };"
+ }
+]

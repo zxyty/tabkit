@@ -7,6 +7,8 @@
 
 ![让 AI 做元件：左边是它拼的外形和说明，右边是引脚、放进测试电路实测的读数和要核对的数字](docs/images/ai-part.png)
 
+![Uno 用 I2C 读温湿度传感器、往 OLED 屏上写字，第 1 秒往串口发了一行字](docs/images/uno-i2c.png)
+
 ![自由搭建：自己放的按键、LED、电阻和导线，改过的程序，「第 1 秒按一下 btn1」的通电脚本；底下是逐信号的时间轴](docs/images/bench-esp32.png)
 
 ![自由搭建里的 Uno：页面里写的 Arduino 程序现编成固件，analogWrite 逐级调亮，串口打印出来](docs/images/bench-uno.png)
@@ -62,10 +64,15 @@
   - 每次通电自动检查两件事：有没有元件损坏、程序有没有出错停下。自己定「应该发生什么」的检查还没有。
 - **第二批元件**（自由搭建的元件盒里）：电位器、光敏电阻、热敏电阻、有源蜂鸣器（5V / 3V 两种型号）、拨动开关、人体感应模块。旋钮、光照、温度、有没有人可以在元件面板里调，也可以写进通电脚本中途改。电气行为有测试（`packages/lessons-sdk/test/parts2.test.ts packages/parts-sdk/test/custom.test.ts`）；每个元件和实物的差别写在它的 `part.json` 里。还没有：继电器、RGB 灯、电容、三极管、电机、舵机、超声波、DHT11、WS2812。
 - **让 AI 做一个元件**（自由搭建的元件盒底部）：用一句话说想要什么，模型写一份「元件说明书」，页面把它变成能放上板、能仿真的元件。
-  - **模型不写代码**，只填数据：引脚和各占哪一列；电气行为从五种已经实现并测过的里挑一种（耗电的东西、阻值随某个量变的元件、输出电压的传感器、拨动开关、按钮）；外形用方块、圆柱、半球、丝印文字拼。服务器和页面各校验一遍（`packages/parts-sdk/src/custom.ts`），不认识的字段丢掉；校验不过把错误发回去让模型改，最多三轮。
+  - **模型不写代码**，只填数据：引脚和各占哪一列；电气行为从五种已经实现并测过的里挑一种（耗电的东西、阻值随某个量变的元件、输出电压的传感器、拨动开关、按钮）；外形从七种手工做好的模板里挑一种、填尺寸颜色和丝印（带排针的小电路板——板上能摆芯片、可调电阻、指示灯、金属圆壳、透镜罩、话筒、继电器方块、接线端子、探针；圆壳；圆片；小珠子；TO-92；卧式管；小风扇），哪个都不像时才用方块、圆柱、半球自己拼。模板的数据同样逐项校验（`packages/parts-sdk/src/templates.ts`），画法在 `apps/web/src/models/templates.ts`。服务器和页面各校验一遍（`packages/parts-sdk/src/custom.ts`），不认识的字段丢掉；校验不过把错误发回去让模型改，最多三轮。
   - 做出来以后先给人看：3D 外形、引脚表、**放进 5V / 3.3V 测试电路实测出来的读数**、自动发现的问题（比如引脚带不动、直接接电源电流太大）、模型自己列的「要核对的数字」、完整的说明书。确认了才放进自己的元件库（存在浏览器里；导出工程时会一起带上）。
+  - **仿真里能跑，不代表买得到。** 模型不检查这个元件在市面上有没有；它只给一个搜索词，页面上标明「不保证有」。每个自做元件带一条只有人能填的「实物情况」：还没核实（默认）、有现成货（必须写型号，可以附链接）、要自己拼（必须写零件清单）、只能仿真。找不到一模一样的实物时，一般是找功能相同的现成货并按实物改元件，或者用现成零件拼，不需要自己生产。
   - 需要通信协议、精确时序、电容电机之类的它会回答做不了（实测超声波模块就是这样回答的）。
   - **它做的东西可能是错的，格式检查和自检发现不了**。实测里：同一句「土壤湿度传感器模块」做了几次，有一次输出方向和常见实物相反（越湿电压越高）；干簧管那次「要核对」里写的绝缘电阻和说明书里实际填的数对不上。所以元件一直标着「AI 做的 · 未核对」，以实测读数为准，对照数据手册确认。
+- **Uno 上的 I2C、常用库和串口输入**：
+  - Uno 的 I2C 硬件接到了仿真里的器件上：SDA 是 A4、SCL 是 A5，线接反、没供电、没接地时器件不应答，并说出原因（和 ESP32 那边是同一套判断）。
+  - 草图里能 `#include` Arduino 核心自带的 `Wire.h`、`SPI.h`、`EEPROM.h`、`SoftwareSerial.h`，以及两个随仓库带的小驱动（`apps/server/arduino-libs/`，只有头文件，真的 Uno 上也能用）：`Tabkit_OLED.h`（SSD1306 屏：写字、画点线框）和 `Tabkit_AHT20.h`（温湿度）。**其中只有 Wire 在仿真里真的有器件可接**：SPI 和 SoftwareSerial 能编过，但仿真里没有接在它们上面的器件；EEPROM 写进去的内容断电（重新通电）就没了。第三方库（Adafruit、Servo 等）现在用不了。
+  - 通电脚本里可以安排「第几秒往串口发一行字」，`Serial.read` 和 MicroPython 的 `input()` 那一侧都收得到；串口记录里发出去的字用箭头标出来。ESP32 那一侧这次只接了线，没有单独测。
 - **Arduino 编译服务**（`apps/server/compile.mjs`）：页面把草图发过去，服务器用 avr-gcc 和 Arduino 核心库编成 Uno 的固件发回来（核心库预先编成静态库，一份草图几十毫秒）。和 Arduino IDE 一样会自动补函数声明。只编译不运行；草图不能引用服务器上的文件（`#include` 只许 `<库名>`，拒绝 `.incbin` 之类），限制大小、时间和并发。现在只有核心库，Wire、SPI、Servo 这些库还没带上。对外开放之前建议再放进容器里。
 - **Uno 上自己写的程序**：数字输出、数字输入（含内部上拉，悬空会读到噪声）、`analogRead`（A0–A5，按 5V 参考）、`Serial` 输出、`analogWrite`（按量到的占空比算平均电流）都接到了电路上。没有的：I2C、SPI、`Serial` 输入、外部中断以外的定时细节没有专门验证。
 
@@ -142,6 +149,10 @@
 - 模型核对页：`/model.html?m=esp32c3&view=top`（或 `m=uno`），正交俯视加毫米网格，标注的尺寸是从模型里量出来的；`m=led|resistor|button|plug|breadboard|oled|aht20|battery|router` 单独看某个元件的近景（`tools/model-shots.sh` 一次全拍）。
 - 还没有：Pico、Linux 节点、物理世界、PCB。路线见设计文档。
 
+## 元件参数的出处
+
+内置元件的 `part.json` 里，`sources` 列的是**真的打开读过**的数据手册或规格书链接；`mechanical.note` 里逐条写明哪些数来自手册、哪些是照实物比例估的。没有 `sources` 的元件（电阻、电池盒、面包板、路由器这些通用件）没有对应某一份手册，尺寸是通用规格加估计。读手册时发现并改掉的几处：AHT20 的耗电原来写成约 1mA（手册是平均约 23µA）、芯片高度写成 0.8mm（手册是 1.0mm）；热敏电阻的阻值表原来是用公式算的，换成了手册里的表（0℃ 从 33.6kΩ 改成 32.04kΩ，−20℃ 从 105kΩ 改成 88.2kΩ）。
+
 ## 运行
 
 ```sh
@@ -151,7 +162,7 @@ pnpm dev          # 打开 http://127.0.0.1:5311/
 node apps/server/agent.mjs
 # Arduino 编译服务（可选，Uno 上改程序要用）：需要 gcc-avr、avr-libc、arduino-core-avr
 node apps/server/compile.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

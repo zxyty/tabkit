@@ -1,12 +1,14 @@
 // 自做元件的外形：照说明书里列的基本形状拼出来。形状的坐标相对「一排引脚的正中间、面包板顶面」。引脚自动画。
 import * as THREE from 'three';
 import { V, mat, bar, canvasTexture } from './common.ts';
-import type { Built } from './parts2.ts';
+import type { Built, Live } from './parts2.ts';
+import { buildTemplate } from './templates.ts';
 
 export function buildCustom(pins: THREE.Vector3[], def: any): Built {
   const group = new THREE.Group(), xs = pins.map((p) => p.x), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cz = pins[0].z, top = pins[0].y;
   const pickable: THREE.Object3D[] = [], glow: THREE.MeshStandardMaterial[] = [], legTop = def.visual.leg_top ?? 2.5;
-  for (const s of def.visual.shapes as any[]) {
+  const tpl = buildTemplate(pins, def); if (tpl) { group.add(tpl.group); pickable.push(...tpl.pickable); }      // 模板自己画引脚；shapes 是加在上面的零碎
+  for (const s of (def.visual.shapes ?? []) as any[]) {
     const [x, y, z] = s.at, color = new THREE.Color(s.color);
     if (s.type === 'text') {
       const w = Math.max(1, [...s.text].reduce((n: number, c: string) => n + (c.charCodeAt(0) > 255 ? 1 : 0.62), 0)) * s.height;
@@ -20,6 +22,6 @@ export function buildCustom(pins: THREE.Vector3[], def: any): Built {
     if (s.type === 'cylinder' && s.axis === 'x') mesh.rotation.z = Math.PI / 2; if (s.type === 'cylinder' && s.axis === 'z') mesh.rotation.x = Math.PI / 2;
     group.add(mesh); pickable.push(mesh);
   }
-  for (const q of pins) group.add(bar(V(q.x, top - 3, q.z), V(q.x, top + legTop, q.z), 0.55, 0.55, mat.tin));
-  return { group, pickable, update: ({ on }) => { for (const m of glow) m.emissiveIntensity = on ? 1.1 : 0; } };
+  if (!tpl) for (const q of pins) group.add(bar(V(q.x, top - 3, q.z), V(q.x, top + legTop, q.z), 0.55, 0.55, mat.tin));
+  return { group, pickable, update: (live: Live) => { tpl?.update?.(live); for (const m of glow) m.emissiveIntensity = live.on ? 1.1 : 0; } };
 }

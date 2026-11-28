@@ -1,95 +1,151 @@
 // 第二批插在面包板上的小元件：电位器、光敏电阻、热敏电阻、有源蜂鸣器、拨动开关、人体感应模块。
 // 传进来的是每只脚所在的孔的坐标（按元件定义里 pins 的顺序）。有的元件会动（旋钮、拨杆、声波），返回一个 update。单位：毫米。
-// 尺寸出处见各自 parts/<id>/part.json 的 mechanical.note。
+// 尺寸出处见各自 parts/<id>/part.json 的 mechanical.note 和 sources。
 import * as THREE from 'three';
-import { V, mat, std, box, cyl, bar, bentWire, roundRect, slab, canvasTexture, decal } from './common.ts';
+import { V, mat, std, box, cyl, bar, rod, bentWire, roundRect, slab, canvasTexture, decal } from './common.ts';
 
-export type Live = { attrs: Record<string, any>; on?: boolean; phase: number };
+export type Live = { attrs: Record<string, any>; on?: boolean; /** 电路通着电没有（不传当作通着） */ powered?: boolean; phase: number };
 export type Built = { group: THREE.Group; pickable: THREE.Object3D[]; update?: (live: Live) => void };
 const center = (pins: THREE.Vector3[]) => pins.reduce((a, b) => a.add(b.clone()), V(0, 0, 0)).multiplyScalar(1 / pins.length);
 const flatPin = (group: THREE.Group, q: THREE.Vector3, fromY: number, w = 0.6, t = 0.3) => group.add(bar(V(q.x, fromY, q.z), V(q.x, q.y - 3, q.z), w, t));
+/** 立着的一小块印刷面（侧面的型号） */
+function sideText(text: string, color: string, h: number, px = 56) {
+  const w = [...text].length * 0.6, tex = canvasTexture(Math.ceil(w * px) + 10, px + 12, (g, W, H) => { g.clearRect(0, 0, W, H); g.fillStyle = color; g.font = `bold ${px}px ui-monospace, Consolas, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, W / 2, H / 2 + 2); });
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(h * (w * px + 10) / (px + 12), h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.6, depthWrite: false })); o.userData.noShadow = true; return o;
+}
 
-/** 3362P 方形单圈微调电位器：蓝色塑料壳 6.6 × 7.0 × 4.9，顶上一个带十字槽的调节盘，三只脚一排 */
+/** 3362 方形单圈微调电位器的本体（底面中心在原点）：蓝色塑料壳，顶上一个象牙色的调节盘，盘上一道十字槽和一个箭头；正面印着阻值代码 */
+export function trimpotBody(bw = 6.6, bh = 4.9, bd = 7.0, code = '103'): { group: THREE.Group; dial: THREE.Group; body: THREE.Mesh } {
+  const group = new THREE.Group(), blue = std('#1f63c9', 0.4), ivory = std('#ece6d2', 0.42), dark = std('#3a3a40', 0.7);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) group.add(box(1.0, 0.4, 1.0, std('#1a54ab', 0.5), sx * (bw / 2 - 0.7), 0.2, sz * (bd / 2 - 0.7)));        // 四角的垫脚：把壳体抬离板面
+  const body = slab(roundRect(bw, bd, 0.45), bh - 0.4, blue, 0.22); body.position.y = 0.4; group.add(body);
+  const top = bh, rr = Math.min(bw, bd) * 0.36;
+  const well = new THREE.Mesh(new THREE.RingGeometry(rr, rr + 0.22, 48), std('#164a9b', 0.55)); well.rotation.x = -Math.PI / 2; well.position.y = top + 0.012; group.add(well);       // 调节盘周围的一圈凹槽
+  const dial = new THREE.Group(); dial.position.y = top;
+  const disc = new THREE.Mesh(new THREE.LatheGeometry([[0.001, 0], [rr - 0.02, 0], [rr - 0.02, 0.34], [rr - 0.2, 0.5], [0.001, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 48), ivory);
+  const slotL = rr * 1.5, slotW = rr * 0.24;
+  dial.add(disc, box(slotL, 0.2, slotW, dark, 0, 0.42, 0), box(slotW, 0.2, slotL, dark, 0, 0.42, 0));
+  const arrow = new THREE.Shape(); arrow.moveTo(0, slotW * 0.9); arrow.lineTo(slotW * 1.5, 0); arrow.lineTo(0, -slotW * 0.9); arrow.closePath();                 // 十字槽一头的箭头：指着滑片现在的位置
+  const tip = new THREE.Mesh(new THREE.ShapeGeometry(arrow), dark); tip.rotation.x = -Math.PI / 2; tip.position.set(slotL / 2 - 0.02, 0.515, 0); dial.add(tip);
+  group.add(dial);
+  const mark = sideText(code, '#f2f4f7', 1.5); mark.position.set(0, 0.4 + (bh - 0.4) * 0.5, bd / 2 + 0.012); group.add(mark);
+  for (const [n, sx] of [['1', -1], ['3', 1]] as const) { const t = sideText(n, '#cfd9ee', 0.9); t.rotation.x = -Math.PI / 2; t.position.set(sx * (bw / 2 - 0.75), top + 0.014, bd / 2 - 0.8); group.add(t); }
+  return { group, dial, body };
+}
 export function buildTrimpot(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [bw, bh, bd] = def.mechanical.body, y0 = top + 0.4;
-  const body = slab(roundRect(bw, bd, 0.5), bh, std('#1d5fc4', 0.42), 0.25); body.position.set(c.x, y0, c.z);
-  const dial = new THREE.Group(); dial.position.set(c.x, y0 + bh, c.z);
-  dial.add(cyl(1.75, 0.5, std('#e9e4d2', 0.45), 0, 0.2, 0, 32), box(2.9, 0.34, 0.55, std('#2a2a2e', 0.6), 0, 0.42, 0), box(0.55, 0.34, 2.9, std('#2a2a2e', 0.6), 0, 0.42, 0), box(0.5, 0.36, 0.5, std('#d93a2b', 0.5), 1.1, 0.43, 0));   // 十字槽 + 一个红点标出指向
-  const ring = cyl(2.25, 0.12, std('#174c9e', 0.5), c.x, y0 + bh + 0.02, c.z, 32);
-  const mark = decal(4.4, 1.5, canvasTexture(176, 60, (g, w, h) => { g.clearRect(0, 0, w, h); g.fillStyle = '#f2f4f7'; g.font = 'bold 40px ui-monospace, Consolas, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('103', w / 2, h / 2 + 2); }), y0 + bh + 0.03, { transparent: true }); mark.position.x = c.x; mark.position.z = c.z + bd / 2 - 1.0;
-  group.add(body, ring, dial, mark);
-  for (const q of pins) flatPin(group, q, y0 + 0.2, 0.55, 0.3);
-  // 实物从一头拧到另一头大约 240°
-  return { group, pickable: [body, ...dial.children], update: ({ attrs }) => { dial.rotation.y = -(+(attrs.pos ?? 0.5) - 0.5) * (240 * Math.PI / 180); } };
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [bw, bh, bd] = def.mechanical.body, pot = trimpotBody(bw, bh, bd);
+  const zc = (Math.min(...pins.map((p) => p.z)) + Math.max(...pins.map((p) => p.z))) / 2; pot.group.position.set(c.x, top + 0.25, zc); group.add(pot.group);
+  for (const q of pins) group.add(rod(V(q.x, top + 0.6, q.z), V(q.x, top - 3, q.z), 0.25));
+  // 实物从一头拧到另一头的角度写在 mechanical.turn_deg
+  const turn = (def.mechanical.turn_deg ?? 240) * Math.PI / 180;
+  return { group, pickable: [pot.body, ...pot.dial.children], update: ({ attrs }) => { pot.dial.rotation.y = -(+(attrs.pos ?? 0.5) - 0.5) * turn + Math.PI / 2; } };
 }
 
-/** GL5528 光敏电阻：Ø5.1 的陶瓷片，正面是一条弯来弯去的硫化镉感光带，夹在两片梳子状的电极之间，外面封一层透明树脂 */
+/** 光敏电阻的头（底面中心在原点，面朝上）：陶瓷圆片，正面一条蛇形的感光带夹在两片梳子状的电极之间，外面封一层透明树脂。track = false 就是素面的圆片 */
+export function ldrHead(r: number, th: number, track = true, color = '#ded5c0'): THREE.Group {
+  const g = new THREE.Group(), side = std(color, 0.6);
+  const face = track ? new THREE.MeshStandardMaterial({ map: canvasTexture(256, 256, (c) => {
+    c.fillStyle = '#cfc4a8'; c.beginPath(); c.arc(128, 128, 128, 0, 7); c.fill();
+    c.fillStyle = '#8e939c'; c.beginPath(); c.arc(128, 128, 104, 0, 7); c.fill();                      // 电极（银色）
+    c.strokeStyle = '#b23a12'; c.lineWidth = 14; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath();   // 感光带：一条蛇形线
+    for (let k = 0; k < 7; k++) { const y = 52 + k * 25.5, half = Math.sqrt(Math.max(0, 100 * 100 - (y - 128) ** 2)) - 10, x0 = 128 - half, x1 = 128 + half; if (k === 0) c.moveTo(x0, y); c.lineTo(k % 2 ? x0 : x1, y); if (k < 6) c.lineTo(k % 2 ? x0 : x1, y + 25.5); }
+    c.stroke();
+  }), roughness: 0.38, envMapIntensity: 0.4 }) : std(color, 0.5);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, th, 40), [side, face, side]); disc.position.y = th / 2; g.add(disc);
+  if (track) { const coat = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#fff7e6', transparent: true, opacity: 0.07, roughness: 0.05, depthWrite: false })); coat.scale.y = 0.22; coat.position.y = th; g.add(coat); }
+  return g;
+}
 export function buildLdr(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [dia, th] = def.mechanical.disc, r = dia / 2, y0 = top + 4.2;
-  const face = canvasTexture(256, 256, (g) => {
-    g.fillStyle = '#cfc4a8'; g.beginPath(); g.arc(128, 128, 128, 0, 7); g.fill();
-    g.fillStyle = '#8e939c'; g.beginPath(); g.arc(128, 128, 104, 0, 7); g.fill();                      // 电极（银色）
-    g.strokeStyle = '#b23a12'; g.lineWidth = 14; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();   // 感光带：一条蛇形线
-    for (let k = 0; k < 7; k++) { const y = 52 + k * 25.5, half = Math.sqrt(Math.max(0, 100 * 100 - (y - 128) ** 2)) - 10, x0 = 128 - half, x1 = 128 + half; if (k === 0) g.moveTo(x0, y); g.lineTo(k % 2 ? x0 : x1, y); if (k < 6) g.lineTo(k % 2 ? x0 : x1, y + 25.5); }
-    g.stroke();
-  });
-  const side = std('#ded5c0', 0.6), disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, th, 40), [side, new THREE.MeshStandardMaterial({ map: face, roughness: 0.38, envMapIntensity: 0.4 }), side]); disc.position.set(c.x, y0 + th / 2, c.z);
-  const coat = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#fff7e6', transparent: true, opacity: 0.07, roughness: 0.05, depthWrite: false })); coat.scale.y = 0.22; coat.position.set(c.x, y0 + th, c.z);
-  group.add(disc, coat);
-  const dir = pins[1].clone().sub(pins[0]).setY(0).normalize();
-  for (const [q, s] of [[pins[0], -1], [pins[1], 1]] as const) group.add(bentWire([c.clone().setY(y0).addScaledVector(dir, s * 1.7), c.clone().setY(y0 - 1.6).addScaledVector(dir, s * 1.7), V(q.x, y0 - 2.6, q.z), V(q.x, top - 3, q.z)], 0.22, 0.6));
-  return { group, pickable: [disc] };
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [dia, th] = def.mechanical.disc, y0 = top + 4.2, head = ldrHead(dia / 2, th);
+  head.position.set(c.x, y0, c.z); group.add(head);
+  const dir = pins[1].clone().sub(pins[0]).setY(0).normalize(), s = (def.mechanical.lead_spacing ?? 3.4) / 2, lr = (def.mechanical.lead_dia ?? 0.45) / 2;
+  for (const [q, k] of [[pins[0], -1], [pins[1], 1]] as const) group.add(bentWire([c.clone().setY(y0).addScaledVector(dir, k * s), c.clone().setY(y0 - 1.6).addScaledVector(dir, k * s), V(q.x, y0 - 2.6, q.z), V(q.x, top - 3, q.z)], lr, 0.6));
+  return { group, pickable: [head.children[0]] };
 }
 
-/** MF52 热敏电阻：一颗水滴形的黑色环氧小珠子，两根细引线 */
+/** MF52 热敏电阻：一颗压扁的水滴形黑色环氧小珠子，环氧顺着两根引线往下流了一小段 */
 export function buildNtc(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [dia, len] = def.mechanical.bead, r = dia / 2, y0 = top + 5.5;
-  const prof = [[0.001, 0], [0.5, 0.05], [0.95, 0.5], [r, 1.3], [r * 0.98, 1.9], [r * 0.72, 2.7], [r * 0.3, len - 0.2], [0.001, len]].map(([x, y]) => new THREE.Vector2(x, y));
-  const bead = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), new THREE.MeshPhysicalMaterial({ color: '#18181b', roughness: 0.28, clearcoat: 0.7 })); bead.rotation.x = Math.PI; bead.position.set(c.x, y0 + len, c.z);      // 圆头朝上，尖的一头朝下收到引线上
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [dia, len, thick] = def.mechanical.bead, r = dia / 2, y0 = top + 5.2, lr = (def.mechanical.lead_dia ?? 0.5) / 2;
+  const prof = [[0.001, 0], [r * 0.4, 0.03 * len], [r * 0.78, 0.13 * len], [r, 0.34 * len], [r * 0.98, 0.5 * len], [r * 0.74, 0.72 * len], [r * 0.36, 0.92 * len], [0.001, len]].map(([x, y]) => new THREE.Vector2(x, y));
+  const epoxy = new THREE.MeshPhysicalMaterial({ color: '#18181b', roughness: 0.3, clearcoat: 0.65 });
+  const bead = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), epoxy); bead.rotation.x = Math.PI; bead.scale.z = (thick ?? dia * 0.8) / dia; bead.position.set(c.x, y0 + len, c.z);      // 圆头朝上，尖的一头朝下收到引线上
   group.add(bead);
-  const dir = pins[1].clone().sub(pins[0]).setY(0).normalize();
-  for (const [q, s] of [[pins[0], -1], [pins[1], 1]] as const) group.add(bentWire([c.clone().setY(y0 + 0.6).addScaledVector(dir, s * 0.35), c.clone().setY(y0 - 1.2).addScaledVector(dir, s * 0.5), V(q.x, y0 - 2.6, q.z), V(q.x, top - 3, q.z)], 0.2, 0.7));
+  const dir = pins[1].clone().sub(pins[0]).setY(0).normalize(), s = (def.mechanical.lead_spacing ?? 2.5) / 2;
+  for (const [q, k] of [[pins[0], -1], [pins[1], 1]] as const) {
+    const a = c.clone().setY(y0 + len * 0.3).addScaledVector(dir, k * s * 0.5), b = c.clone().setY(y0 - 1.4).addScaledVector(dir, k * s);
+    group.add(bentWire([a, c.clone().setY(y0 - 0.2).addScaledVector(dir, k * s * 0.8), b, V(q.x, y0 - 2.8, q.z), V(q.x, top - 3, q.z)], lr, 0.7));
+    const sleeve = rod(c.clone().setY(y0 + 0.5).addScaledVector(dir, k * s * 0.55), c.clone().setY(y0 - 0.5).addScaledVector(dir, k * s * 0.85), lr + 0.16, epoxy, 12); group.add(sleeve);   // 顺着引线流下来的那截环氧
+  }
   return { group, pickable: [bead] };
 }
 
-/** 12mm 有源蜂鸣器：黑色圆壳 Ø12 × 9.5，顶上中间一个出声孔，旁边凸出一个 + 号；底下灌了一圈黑胶。响的时候顶上有一圈圈声波 */
+/** 12mm 有源蜂鸣器：黑色 PBT 圆壳，顶上中间一个出声孔，孔边一圈凸台，正极那边凸出一个 + 号；底下灌满黑胶，两根圆针。响的时候顶上有一圈圈声波 */
 export function buildBuzzer(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [dia, h] = def.mechanical.can, r = dia / 2, y0 = top + 0.3;
-  const shell = std('#151517', 0.42);
-  const prof = [[r - 0.5, 0], [r, 0.4], [r, h - 0.7], [r - 0.7, h], [1.15, h], [1.15, h - 1.4], [0.001, h - 1.4]].map(([x, y]) => new THREE.Vector2(x, y));
-  const can = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), shell); can.position.set(c.x, y0, c.z);
-  const hole = cyl(1.1, 0.05, mat.blackMatte, c.x, y0 + h - 1.38, c.z, 24), base = cyl(r - 0.8, 0.3, std('#0c0c0d', 0.9), c.x, y0 + 0.02, c.z, 32);
-  const toPos = pins[0].clone().sub(c).setY(0).normalize();
-  const plus = decal(2.6, 2.6, canvasTexture(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.fillStyle = '#8a8c92'; g.font = 'bold 56px ui-sans-serif, system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('+', 32, 34); }), y0 + h + 0.01, { transparent: true }); plus.position.x = c.x + toPos.x * 3.6; plus.position.z = c.z + toPos.z * 3.6;
-  group.add(can, hole, base, plus);
-  for (const q of pins) group.add(bar(V(q.x, y0 + 0.2, q.z), V(q.x, top - 3, q.z), 0.6, 0.6));
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [dia, h] = def.mechanical.can, r = dia / 2, y0 = top + (def.mechanical.standoff ?? 0.5), hr = (def.mechanical.hole_dia ?? 2.5) / 2, pr = (def.mechanical.pin_dia ?? 0.6) / 2;
+  const shell = std('#151517', 0.4);
+  const prof = [[r - 0.45, 0], [r, 0.4], [r, h - 0.55], [r - 0.55, h], [hr + 1.25, h], [hr + 1.05, h + 0.18], [hr + 0.25, h + 0.18], [hr, h], [hr, h - 1.5], [0.001, h - 1.5]].map(([x, y]) => new THREE.Vector2(x, y));
+  const can = new THREE.Mesh(new THREE.LatheGeometry(prof, 64), shell); can.position.set(c.x, y0, c.z);
+  const hole = cyl(hr - 0.02, 0.05, mat.blackMatte, c.x, y0 + h - 1.48, c.z, 24), potting = cyl(r - 0.75, 0.3, new THREE.MeshPhysicalMaterial({ color: '#0b0b0c', roughness: 0.25, clearcoat: 0.5 }), c.x, y0 - 0.02, c.z, 40);
+  const seam = new THREE.Mesh(new THREE.TorusGeometry(r + 0.005, 0.035, 6, 64), std('#0e0e10', 0.6)); seam.rotation.x = Math.PI / 2; seam.position.set(c.x, y0 + 1.5, c.z);     // 壳身和底盖之间的合模线
+  const toPos = pins[0].clone().sub(c).setY(0).normalize(), raised = std('#1d1d20', 0.35);
+  const plus = new THREE.Group(); plus.add(box(1.7, 0.14, 0.42, raised, 0, 0, 0), box(0.42, 0.14, 1.7, raised, 0, 0, 0)); plus.position.set(c.x + toPos.x * (r - 2.1), y0 + h + 0.06, c.z + toPos.z * (r - 2.1));
+  group.add(can, hole, potting, seam, plus);
+  for (const q of pins) group.add(rod(V(q.x, y0 + 0.3, q.z), V(q.x, top - 3, q.z), pr), cyl(pr + 0.25, 0.5, shell, q.x, top + (y0 - top) / 2, q.z, 12));                        // 针脚根部的小凸台，把壳体垫离板面
   const rings = [0, 1, 2].map(() => { const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.16, 8, 40), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0, depthWrite: false })); ring.rotation.x = Math.PI / 2; ring.position.set(c.x, y0 + h + 0.6, c.z); ring.userData.noShadow = true; ring.visible = false; group.add(ring); return ring; });
   return { group, pickable: [can], update: ({ on, phase }) => rings.forEach((ring, k) => { const u = (phase * 1.6 + k / 3) % 1; ring.visible = !!on; ring.scale.setScalar(0.6 + u * 2.6); ring.position.y = y0 + h + 0.6 + u * 5; (ring.material as THREE.MeshBasicMaterial).opacity = on ? 0.8 * (1 - u) : 0; }) };
 }
 
-/** SS12D00 拨动开关：冲压的钢壳 8.6 × 4.4 × 4.7，顶上开一条槽，黑色拨杆在槽里左右滑；三只脚一排，两头各有一只固定用的壳脚 */
+/** 小拨动开关：一个冲压折弯的钢壳扣在黑色塑料底座上，壳顶开一个长方窗，黑色拨柄从窗里伸出来左右滑；壳的两个长边各有两个折到底座下面的卡爪。三只扁脚一排 */
 export function buildSlide(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [bw, bh, bd] = def.mechanical.body, y0 = top + 0.3;
-  const body = slab(roundRect(bw, bd, 0.25), bh, mat.steel, 0.1); body.position.set(c.x, y0, c.z);
-  const slot = box(5.2, 0.06, 1.9, mat.blackMatte, c.x, y0 + bh + 0.01, c.z), baseP = box(bw - 0.5, 0.9, bd - 0.5, std('#1a1a1c', 0.6), c.x, y0 + 0.2, c.z);
-  const lever = new THREE.Group(); lever.add(box(2.0, 4.0, 1.7, std('#19191c', 0.4), 0, 2.0, 0), box(2.0, 0.12, 1.7, std('#2c2c31', 0.3), 0, 4.04, 0)); for (const dx of [-0.6, 0, 0.6]) lever.add(box(0.14, 2.2, 1.74, std('#0e0e10', 0.5), dx, 2.7, 0));
-  lever.position.set(c.x, y0 + bh - 0.6, c.z);
-  group.add(body, slot, baseP, lever);
-  for (const q of pins) flatPin(group, q, y0 + 0.3, 0.7, 0.3);
-  for (const s of [-1, 1]) group.add(box(0.3, 2.4, 1.6, mat.steel, c.x + s * (bw / 2 + 0.05), y0 - 0.6, c.z));
-  return { group, pickable: [body, ...lever.children], update: ({ attrs }) => { lever.position.x = c.x + (String(attrs.pos ?? 1) === '1' ? -1.5 : 1.5); } };
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [bw, bh, bd] = def.mechanical.body, [lw, lh, ld] = def.mechanical.lever ?? [2, 4, 1.7], travel = def.mechanical.travel ?? 2, y0 = top + 0.15, t = 0.3;
+  const steel = new THREE.MeshStandardMaterial({ color: '#c3c7ce', metalness: 0.95, roughness: 0.28 }), plastic = std('#16161a', 0.5);
+  const base = box(bw - 2 * t, bh - t, bd - 2 * t, plastic, c.x, y0 + (bh - t) / 2, c.z);
+  const winW = travel + lw + 0.5, winD = ld + 0.4;
+  const topPlate = new THREE.Shape(); topPlate.moveTo(-bw / 2, -bd / 2); topPlate.lineTo(bw / 2, -bd / 2); topPlate.lineTo(bw / 2, bd / 2); topPlate.lineTo(-bw / 2, bd / 2); topPlate.closePath();
+  const win = new THREE.Path(); win.moveTo(-winW / 2, -winD / 2); win.lineTo(-winW / 2, winD / 2); win.lineTo(winW / 2, winD / 2); win.lineTo(winW / 2, -winD / 2); win.closePath(); topPlate.holes.push(win);
+  const lid = slab(topPlate, t, steel, 0); lid.position.set(c.x, y0 + bh - t, c.z);
+  const shell: THREE.Object3D[] = [lid];
+  for (const s of [-1, 1]) {
+    shell.push(box(bw, bh - t - 0.5, t, steel, c.x, y0 + 0.5 + (bh - t - 0.5) / 2, c.z + s * (bd / 2 - t / 2)));                                  // 两个长边的侧板
+    shell.push(box(t, bh - t - 1.2, bd - 1.2, steel, c.x + s * (bw / 2 - t / 2), y0 + 1.2 + (bh - t - 1.2) / 2, c.z));                              // 两头的端板（短一截，露出底座）
+    for (const k of [-1, 1]) shell.push(box(1.3, 0.55, t + 0.02, steel, c.x + k * (bw / 2 - 1.6), y0 + 0.25, c.z + s * (bd / 2 - t / 2)));        // 卡爪
+  }
+  const well = box(winW - 0.05, 0.05, winD - 0.05, mat.blackMatte, c.x, y0 + bh - t - 0.3, c.z);
+  const lever = new THREE.Group(), stem = slab(roundRect(lw, ld, 0.18), lh + 0.5, plastic, 0.12); stem.position.y = -0.5; lever.add(stem);
+  lever.position.set(c.x, y0 + bh - t, c.z);
+  group.add(base, well, lever, ...shell);
+  for (const q of pins) flatPin(group, q, y0 + 0.3, def.mechanical.pin?.[0] ?? 0.7, def.mechanical.pin?.[1] ?? 0.3);
+  return { group, pickable: [lid, base, stem, ...shell.slice(1)], update: ({ attrs }) => { lever.position.x = c.x + (String(attrs.pos ?? 1) === '1' ? -travel / 2 : travel / 2); } };
 }
 
-/** AM312 迷你人体感应模块：小电路板上一个金属壳的热释电探头，外面罩着乳白色的菲涅尔透镜（一格一格的小透镜拼成的半球） */
+/** 菲涅尔透镜罩（底面中心在原点）：乳白色半透明的圆顶，表面一格一格的小透镜分成几圈错开排列，底下一圈直筒和一道卡边 */
+export function fresnelDome(r: number, h: number): THREE.Group {
+  const g = new THREE.Group(), skirt = Math.min(h * 0.32, 2.4), dome = h - skirt;
+  const rows = [10, 10, 7, 4], rowV = [0, 0.3, 0.56, 0.8, 0.93];              // 从底往上每圈几格、每圈占的高度（按纬度方向 0–1）
+  const draw = (c: CanvasRenderingContext2D, W: number, H: number, line: string, bg: string, lw: number) => {
+    c.fillStyle = bg; c.fillRect(0, 0, W, H); c.strokeStyle = line; c.lineWidth = lw;
+    rows.forEach((n, k) => { const y0 = H * (1 - rowV[k]), y1 = H * (1 - rowV[k + 1]); c.beginPath(); c.moveTo(0, y1); c.lineTo(W, y1); c.stroke(); for (let i = 0; i < n; i++) { const x = ((i + (k % 2) * 0.5) / n) * W; c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke(); } });
+  };
+  const bump = canvasTexture(1024, 512, (c, W, H) => { draw(c, W, H, '#000000', '#ffffff', 9); c.filter = 'blur(2px)'; c.drawImage(c.canvas, 0, 0); });
+  const map = canvasTexture(1024, 512, (c, W, H) => draw(c, W, H, 'rgba(120,118,108,.55)', '#f6f3ea', 5));
+  bump.colorSpace = THREE.NoColorSpace;
+  const lensM = new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 1.6, color: '#ffffff', roughness: 0.3, transmission: 0.18, thickness: 1, clearcoat: 0.35, clearcoatRoughness: 0.3 });
+  const lens = new THREE.Mesh(new THREE.SphereGeometry(r, 64, 28, 0, Math.PI * 2, 0, Math.PI / 2), lensM); lens.scale.y = dome / r; lens.position.y = skirt; g.add(lens);
+  const white = std('#f1eee5', 0.45);
+  g.add(cyl(r, skirt, white, 0, skirt / 2, 0, 56), cyl(r + 0.45, 0.5, white, 0, 0.25, 0, 56));
+  return g;
+}
+/** AM312 迷你人体感应模块：小圆角电路板朝上顶着一个乳白色的菲涅尔透镜罩，罩子底下是金属壳的热释电探头；排针从板子背面伸下来 */
 export function buildPir(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [pw, pd, pt] = def.mechanical.pcb, [dia, dh] = def.mechanical.dome, r = dia / 2, yb = top + 2.54;
-  const board = box(pw, pt, pd, std('#1d3f8f', 0.5), c.x, yb + pt / 2, c.z);
-  const collar = cyl(r, 2.2, std('#ecebe4', 0.5), c.x, yb + pt + 1.1, c.z, 40);
-  const lens = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), new THREE.MeshPhysicalMaterial({ color: '#f4f1e8', roughness: 0.32, transmission: 0.25, thickness: 1.2, flatShading: true, clearcoat: 0.4 }));     // 低面数的球：一格一格的小透镜
-  lens.scale.y = (dh - 2.2) / r; lens.position.set(c.x, yb + pt + 2.2, c.z);
-  group.add(board, collar, lens);
-  for (const q of pins) { group.add(box(2.44, 2.5, 2.44, mat.blackPlastic, q.x, top + 1.26, q.z), bar(V(q.x, top - 3, q.z), V(q.x, yb + pt + 0.3, q.z), 0.64, 0.64, mat.gold)); }
-  return { group, pickable: [board, collar, lens] };
+  const group = new THREE.Group(), c = center(pins), top = pins[0].y, [pw, pd, pt] = def.mechanical.pcb, [dia, dh] = def.mechanical.dome, yb = top + 2.54, off = def.mechanical.dome_offset ?? 0, zc = c.z + off;
+  const mask = def.mechanical.pcb_color ?? '#1d3f8f';
+  const face = canvasTexture(pw * 40, pd * 40, (g, W, H) => { g.fillStyle = mask; g.fillRect(0, 0, W, H); g.fillStyle = '#d9b650'; for (const q of pins) { g.beginPath(); g.arc(W / 2 + (q.x - c.x) * 40, H / 2 - off * 40, 0.95 * 40, 0, 7); g.fill(); } });
+  const board = slab(roundRect(pw, pd, Math.min(1.2, pw / 8)), pt, std('#' + new THREE.Color(mask).multiplyScalar(0.72).getHexString(), 0.6), 0); board.position.set(c.x, yb, zc);
+  const topFace = decal(pw - 0.5, pd - 0.5, face, yb + pt + 0.01, { rough: 0.45 }); topFace.position.x = c.x; topFace.position.z = zc;
+  const lens = fresnelDome(dia / 2, dh); lens.position.set(c.x, yb + pt, zc);
+  group.add(board, topFace, lens);
+  for (const q of pins) { group.add(box(2.44, 2.5, 2.44, mat.blackPlastic, q.x, top + 1.26, q.z), bar(V(q.x, top - 3, q.z), V(q.x, yb + pt * 0.5, q.z), 0.64, 0.64, mat.gold)); }
+  return { group, pickable: [board, ...lens.children] };
 }
 
 export const SHAPES: Record<string, (pins: THREE.Vector3[], def: any) => Built> = { trimpot: buildTrimpot, ldr: buildLdr, ntc: buildNtc, buzzer: buildBuzzer, slide: buildSlide, pir: buildPir };
