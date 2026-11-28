@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { V, mat, std, box, cyl, bar, rod, bentWire, roundRect, slab, canvasTexture, decal } from './common.ts';
 import { buildServo, buildHcsr04, buildDht11 } from './parts3.ts';
+import { buildGardenSensor, buildGardenPump } from './garden.ts';
 
 export type Live = { attrs: Record<string, any>; on?: boolean; /** 电路通着电没有（不传当作通着） */ powered?: boolean; phase: number; /** RGB 灯三个通道的亮度 0–1，和已经烧坏的通道 */ glow?: { r: number; g: number; b: number }; dead?: string[]; /** 电机的转速（弧度每秒，带方向） */ speed?: number; /** 舵机摇臂的角度 0–180 */ angle?: number };
 export type Built = { group: THREE.Group; pickable: THREE.Object3D[]; update?: (live: Live) => void };
@@ -215,4 +216,4 @@ export function buildRgb(pins: THREE.Vector3[], def: any): Built {
   } };
 }
 
-export const SHAPES: Record<string, (pins: THREE.Vector3[], def: any, attrs?: Record<string, any>) => Built> = { rgb: buildRgb, ecap: buildEcap, motor: buildMotor, servo: buildServo, hcsr04: buildHcsr04, dht11: buildDht11, trimpot: buildTrimpot, ldr: buildLdr, ntc: buildNtc, buzzer: buildBuzzer, slide: buildSlide, pir: buildPir };
+export const SHAPES: Record<string, (pins: THREE.Vector3[], def: any, attrs?: Record<string, any>) => Built> = { gardensensor: buildGardenSensor, gardenpump: buildGardenPump, rgb: buildRgb, ecap: buildEcap, motor: buildMotor, servo: buildServo, hcsr04: buildHcsr04, dht11: buildDht11, trimpot: buildTrimpot, ldr: buildLdr, ntc: buildNtc, buzzer: buildBuzzer, slide: buildSlide, pir: buildPir };

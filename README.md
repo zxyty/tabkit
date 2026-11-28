@@ -15,6 +15,10 @@
 
 ![Uno 上同时接舵机、超声波测距和 DHT11：第 2.5 秒把前面的东西从 20 厘米挪到 90 厘米，舵机跟着转过去](docs/images/timed.png)
 
+![自动浇花第 3 关：「干了就开、够了就关」浇过了头，时间轴上湿度冲出了要守的范围，右边按时间讲清每次浇水前后](docs/images/garden-auto.png)
+
+![自动浇花第 4 关：探头从土里掉出来以后原程序一直灌水，盆里积了水](docs/images/garden-fault.png)
+
 ![第 8 课的「手册」页：电位器引脚图（照手册重画）、手册页码和原文链接](docs/images/lesson8-sheet.png)
 
 ![自由搭建：自己放的按键、LED、电阻和导线，改过的程序，「第 1 秒按一下 btn1」的通电脚本；底下是逐信号的时间轴](docs/images/bench-esp32.png)
@@ -77,6 +81,14 @@
   - **仿真里能跑，不代表买得到。** 模型不检查这个元件在市面上有没有；它只给一个搜索词，页面上标明「不保证有」。每个自做元件带一条只有人能填的「实物情况」：还没核实（默认）、有现成货（必须写型号，可以附链接）、要自己拼（必须写零件清单）、只能仿真。找不到一模一样的实物时，一般是找功能相同的现成货并按实物改元件，或者用现成零件拼，不需要自己生产。
   - 需要通信协议、精确时序、电容电机之类的它会回答做不了（实测超声波模块就是这样回答的）。
   - **它做的东西可能是错的，格式检查和自检发现不了**。实测里：同一句「土壤湿度传感器模块」做了几次，有一次输出方向和常见实物相反（越湿电压越高）；干簧管那次「要核对」里写的绝缘电阻和说明书里实际填的数对不上。所以元件一直标着「AI 做的 · 未核对」，以实测读数为准，对照数据手册确认。
+- **项目课：自动浇花**（`lessons/09-garden-read` 到 `13-garden-online`，一个项目分 5 关，过关后点「下一关」，进度记在这台浏览器里）。每一关在上一关做好的接线和程序上往下做，开局都留着一个问题：
+  1. **读土壤湿度**：换算用的「干 / 湿」两个数是瞎填的，要照串口里的原始读数标定。
+  2. **让水泵转起来**：水泵直接接在引脚上，抽不动，引脚电流还超过上限；改用继电器。
+  3. **自动浇水**：「干了就开、够了就关」会浇过头，因为水渗下去要时间；改成浇一小口、等一等。
+  4. **出了意外**：探头从土里掉出来，读数像干透了，程序一直灌水；加一条「浇了没效果就停下报警」。
+  5. **断网也照样浇**：用不设超时的 `requests.post` 上报，路由器一断电整个程序卡住，花没人浇；给网络等待设期限。
+  - 背后是一个花盆模型（`packages/devices/src/garden.ts`）：水泵开着时水落在表面，再按一定速度渗到探头那一层，同时慢慢变干；湿度反过来改土壤传感器的输出。3D 里土色、叶子、积水跟着变，时间轴画湿度曲线、要守住的范围和水泵开着的时段，「为什么」里按时间列出每次浇水前后的湿度。
+  - **要知道的**：花盆里的时间为了教学加快了很多，变干、出水、渗水的速度是为了让现象看得清而定的，不是实测值；土壤传感器和水泵没有对照任何手册（面板里写明了）；没有模拟电感（实物的水泵要并续流二极管）、水箱抽干、虹吸。**还没有让真正的新手试过。**
 - **第 8 课：看懂数据手册**（`lessons/08-read-datasheet`）：一盏接错了三处的小夜灯，每一处都得翻手册才能解开——电位器哪只脚是滑动端、开发板引脚最高能接几伏、光敏电阻该配多大的固定电阻（元件盒里四个阻值只有一个能过关）。这种课右边多一个「手册」页：按问题分卡片，写明手册页码、原文链接和读的时候要注意什么；示意图是照手册里的数重新画的，不嵌厂家原页面。时间轴画出程序在比较的两个电压。测试用真固件跑：开局错在哪、只换电阻时 5V 会把引脚打坏、四个电阻各自的结果、光敏电阻偏到手册范围两头时仍能过关。**还没有让真正的新手试过这一课。**
 - **靠精确时间工作的器件：舵机、超声波测距、DHT11**（只在 Uno 上）：
   - Uno 是一个时钟周期一个时钟周期仿真的，所以引脚上的每次变化都带着精确的时刻，器件也能在指定的那一个周期改输入脚（`packages/devices/src/timed.ts`）。
@@ -186,7 +198,7 @@ pnpm dev          # 打开 http://127.0.0.1:5311/
 node apps/server/agent.mjs
 # Arduino 编译服务（可选，Uno 上改程序要用）：需要 gcc-avr、avr-libc、arduino-core-avr
 node apps/server/compile.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts packages/lessons-sdk/test/parts4.test.ts packages/circuit/test/dynamic.test.ts packages/lessons-sdk/test/timed.test.ts packages/lessons-sdk/test/lesson08.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts packages/lessons-sdk/test/parts2.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts packages/lessons-sdk/test/uno-i2c.test.ts packages/lessons-sdk/test/parts3.test.ts packages/lessons-sdk/test/parts4.test.ts packages/circuit/test/dynamic.test.ts packages/lessons-sdk/test/timed.test.ts packages/lessons-sdk/test/lesson08.test.ts packages/lessons-sdk/test/garden.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

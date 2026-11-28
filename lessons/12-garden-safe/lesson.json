@@ -1,0 +1,173 @@
+{
+  "id": "12-garden-safe",
+  "board": "esp32-c3-devkitm-1",
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "出了意外怎么办"
+  },
+  "project": {
+    "name": "自动浇花",
+    "stage": 4,
+    "of": 5
+  },
+  "learn": [
+    "传感器会撒谎",
+    "自动化要有保险：做了没效果就停下",
+    "停下来要让人知道"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "soil-sensor",
+      "count": 1
+    },
+    {
+      "part": "water-pump",
+      "count": 1
+    },
+    {
+      "part": "relay-5v",
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 16
+    }
+  ],
+  "promises": [
+    {
+      "id": "nofl",
+      "text": {
+        "zh-CN": "探头掉出来以后，水泵总共最多再开 1.5 秒"
+      }
+    },
+    {
+      "id": "alarm",
+      "text": {
+        "zh-CN": "停下来的时候打印一行带 alarm 的提醒"
+      }
+    },
+    {
+      "id": "dry",
+      "text": {
+        "zh-CN": "出事之前照常浇水（至少浇过一次）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "fault",
+      "name": {
+        "zh-CN": "24 秒：第 8 秒探头从土里掉了出来"
+      },
+      "run": 24,
+      "garden": {
+        "sensor": "soil1",
+        "pump": "pump1",
+        "moisture": 36,
+        "dry": 2,
+        "flow": 44,
+        "soak": 0.6
+      },
+      "steps": [
+        {
+          "at": 8,
+          "garden": {
+            "probe": "out"
+          },
+          "label": "探头掉了"
+        }
+      ],
+      "expect": [
+        {
+          "promise": "nofl",
+          "pump_limit": {
+            "from": 8,
+            "max": 1.5
+          }
+        },
+        {
+          "promise": "alarm",
+          "says": "alarm"
+        },
+        {
+          "promise": "dry",
+          "pump_burst": 1,
+          "at_least": 1
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后拖到第 8 秒以后：探头在哪？传感器读到多少？程序以为土是什么样的？它接下来一直在做什么？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "悬在空气里的探头读起来和干透的土一样。程序只看读数，分不出「土真的干」和「传感器出事了」。但有一个办法能发现不对：浇了水，读数应该会涨。连着两次浇了都不涨，就别再浇了，并且喊人来看。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "加一个计数：浇完等一会儿，读数没涨 3% 以上就记一次；连续两次就停止浇水并打印 alarm。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "while True:\n    soil = soil_percent()\n    print('soil', soil, '%')\n    if soil < 40:\n        pump.value(1)        # 浇一小口\n        time.sleep_ms(500)\n        pump.value(0)\n        time.sleep(3)        # 等水渗下去，再看读数\n    else:\n        time.sleep_ms(300)",
+            "replace": "fails = 0                    # 连续几次浇了水、读数却没涨\nwhile True:\n    soil = soil_percent()\n    print('soil', soil, '%')\n    if soil < 40 and fails < 2:\n        pump.value(1)\n        time.sleep_ms(500)\n        pump.value(0)\n        time.sleep(3)\n        if soil_percent() < soil + 3:    # 浇了水，读数应该涨\n            fails += 1\n        else:\n            fails = 0\n        if fails >= 2:\n            print('alarm: watering has no effect, check the sensor and the water tank')\n    else:\n        time.sleep_ms(300)"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这个保险不只能发现探头掉出来：水箱空了、软管脱落、水泵坏了，表现都是「浇了没效果」，一条规则全兜住。实物上还可以再加几道：每天最多浇几次、读数超出标定范围太多就当传感器故障、报警发到手机上。自动化的东西，要先想它出错时会怎样。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 4 关：它会出什么事"
+      },
+      "text": {
+        "zh-CN": "上一关的程序天气正常时很好用。但浇花装置一开就是几个月，没人盯着。这一关的情景里，第 8 秒探头会从土里掉出来。花盆里的时间为了教学加快了很多：仿真里 1 秒大约相当于现实里几个小时。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "先猜，再看"
+      },
+      "text": {
+        "zh-CN": "猜一猜：探头掉出来以后，程序会怎么做？点「通电运行」看结果，注意右边的花盆和时间轴上的蓝色段落。这一关要算 24 秒的仿真，会多等一小会儿。"
+      },
+      "view": "desk"
+    }
+  ]
+}

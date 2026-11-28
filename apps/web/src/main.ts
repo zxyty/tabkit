@@ -71,11 +71,13 @@ const scenario = (lesson as any).scenarios[0];
 
 const scene = createScene($('scene') as HTMLCanvasElement, { defs, onPick, onHover: (hole) => { if (!selected?.hole) scene.strip(hole); } });
 $('lessonTitle').textContent = T((lesson as any).title);
-$('lessonNo').textContent = BENCH ? '工程' : `第 ${+lessonKey.split('/').at(-2)!.slice(0, 2)} 课`;
+$('lessonNo').textContent = BENCH ? '工程' : lesson.project ? `${lesson.project.name} ${lesson.project.stage}/${lesson.project.of}` : `第 ${+lessonKey.split('/').at(-2)!.slice(0, 2)} 课`;
 document.body.classList.toggle('bench', BENCH);
 { const group = (label: string, ...kids: any[]) => { const g = el('optgroup', { label }); g.append(...kids); return g; };
+  const num2 = (k: string) => k.split('/').at(-2)!.slice(0, 2), done = doneLessons(), opt = (k: string, label: string) => el('option', { value: 'L' + num2(k), selected: !BENCH && k === lessonKey }, (done.has(LESSONS[k].id) ? '✓ ' : '') + label), keys = Object.keys(LESSONS).sort(), projects = [...new Set(keys.map((k) => LESSONS[k].project?.name).filter(Boolean))] as string[];
   ($('lessonPick') as HTMLSelectElement).replaceChildren(
-    group('课程', ...Object.keys(LESSONS).sort().map((k) => el('option', { value: 'L' + k.split('/').at(-2)!.slice(0, 2), selected: !BENCH && k === lessonKey }, `第 ${+k.split('/').at(-2)!.slice(0, 2)} 课 · ${T(LESSONS[k].title)}`))),
+    group('课程', ...keys.filter((k) => !LESSONS[k].project).map((k) => opt(k, `第 ${+num2(k)} 课 · ${T(LESSONS[k].title)}`))),
+    ...projects.map((name) => group(`项目：${name}`, ...keys.filter((k) => LESSONS[k].project?.name === name).map((k) => opt(k, `第 ${LESSONS[k].project.stage} 关 · ${T(LESSONS[k].title)}`)))),
     group('自由搭建：我的工程', ...listProjects().map((p) => el('option', { value: 'P' + p.id, selected: BENCH && p.id === project!.id }, p.name)), ...TEMPLATES.map((t) => el('option', { value: 'N' + t.id }, `＋ 新建：${t.name}`))));
   ($('lessonPick') as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; location.search = v[0] === 'L' ? `?lesson=${v.slice(1)}` : `?bench=${v[0] === 'N' ? newProject(v.slice(1), defs).id : v.slice(1)}`; }; }
 let xray = false;
@@ -122,7 +124,7 @@ async function start(): Promise<Run | null> {
   if (busy) return null;
   if (demo) exitDemo();
   busy = true; cancelArm(); render();
-  try { buildErr = null; run = await simulate(); cursor = 0; burned = new Set(); playing = true; if (!run.pass && !ai?.busy) setRight('why'); }
+  try { buildErr = null; run = await simulate(); cursor = 0; burned = new Set(); playing = true; if (run.pass && !BENCH && !demo) markDone(lesson.id); if (!run.pass && !ai?.busy) setRight('why'); }
   catch (e: any) { if (e.compile) { buildErr = e.compile; setRight('code'); } toast(e.compile ? e.message : '运行出错：' + e.message, 6000); }
   busy = false; render();
   return run;
@@ -225,6 +227,7 @@ function momentAt(t: number): Moment & { reading: any; damaged: any[] } {
   m.reading = atT(run.events.filter((e) => e.kind === 'reading') as any[], t);
   if (m.reading) Object.assign(m.amps, m.reading.i, wireAmps(m.reading.i)); (m as any).speed = m.reading?.w ?? {};
   { const servo: Record<string, any> = {}, ping: Record<string, any> = {}, dht: Record<string, any> = {}; for (const e of run.events as any[]) { if (e.t > t) break; if (e.kind === 'servo') servo[e.id] = e; else if (e.kind === 'ping') ping[e.id] = { ...e, n: (ping[e.id]?.n ?? 0) + 1 }; else if (e.kind === 'dht') dht[e.id] = { ...e, n: (dht[e.id]?.n ?? 0) + 1 }; } Object.assign(m as any, { servo, ping, dht }); }
+  if (scenario.garden) { let g: any = { moisture: scenario.garden.moisture ?? 45, surface: 0, pumping: false, probe: true, pumped: 0 }; for (const e of run.events as any[]) { if (e.t > t) break; if (e.kind === 'garden') g = e; } (m as any).garden = g; (m as any).routerOff = ((scenario.steps ?? []) as any[]).filter((q) => q.router && q.at <= t).at(-1)?.power === 'off'; const put2 = (id: string, a: any) => { if (id) m.attrs[id] = { ...(m.attrs[id] ?? {}), ...a }; }; put2(scenario.garden.sensor, { moisture: g.moisture, surface: g.surface, probe: g.probe ? 1 : 0 }); put2(scenario.garden.pump, { poured: g.pumped * (scenario.garden.flow ?? 18) }); }
   return m;
 }
 let lastFrame = performance.now();
@@ -240,6 +243,15 @@ function tick() {
 }
 
 // ── 左栏：承诺、元件盒、提示 ─────────────────────────────
+/** 过了的课记在这台设备上 */
+function doneLessons(): Set<string> { try { const x = JSON.parse(localStorage.getItem('tabkit.done.v1') ?? '[]'); return new Set(Array.isArray(x) ? x : []); } catch { return new Set(); } }
+function markDone(id: string) { try { const d = doneLessons(); d.add(id); localStorage.setItem('tabkit.done.v1', JSON.stringify([...d])); } catch { /* 存储用不了就不记 */ } }
+/** 项目课过关以后：几关过了几关，下一关在哪 */
+function nextStage() {
+  const P = lesson.project, mine = Object.keys(LESSONS).sort().filter((k) => LESSONS[k].project?.name === P.name), done = doneLessons(), next = mine.find((k) => LESSONS[k].project.stage === P.stage + 1);
+  return el('div', { class: 'stages' }, el('div', { class: 'stagedots' }, ...mine.map((k) => el('i', { class: (done.has(LESSONS[k].id) ? 'ok' : '') + (k === lessonKey ? ' now' : ''), title: T(LESSONS[k].title) }, String(LESSONS[k].project.stage)))),
+    next ? el('button', { class: 'primary', onclick: () => { location.search = `?lesson=${next.split('/').at(-2)!.slice(0, 2)}`; } }, `下一关：${T(LESSONS[next].title)}`) : el('p', {}, `「${P.name}」做完了。把同样的接线和程序搬到实物上之前，先读一遍每个元件面板里「和实物不同的地方」。`));
+}
 const checkOf = (id: string) => { const all = run?.checks.filter((x) => x.promise === id) ?? []; return all.find((c) => !c.pass) ?? all.at(-1); };
 function renderNav() {
   const P = (lesson as any).promises;
@@ -339,7 +351,7 @@ function renderWhy() {
     return;
   }
   if (run?.pass) { put(box, el('div', { class: 'okbox' }, el('h3', {}, '过关了'), ...(lesson as any).promises.map((p: any) => el('div', { class: 'okline' }, el('b', {}, '✓'), el('span', {}, T(p.text)), el('small', {}, [...new Set(run!.checks.filter((c) => c.promise === p.id).map((c) => c.detail))].join('；')))),
-    el('p', { class: 'dim' }, T(lesson.explain_pass) ?? ''))); return; }
+    el('p', { class: 'dim' }, T(lesson.explain_pass) ?? ''), lesson.project ? nextStage() : null)); return; }
   // 还没通电：预检
   if (pre.length) put(box, el('p', { class: 'sub' }, '还没通电，但按现在的接法可以先算一遍：'), ...pre.map((p) => { const unit = p.over.startsWith('v') ? 'V' : 'A';
     return el('div', { class: 'warn' }, el('b', {}, partName(p.id)), el('p', {}, `通电后会到 ${fmt(p.value, unit)}，它的上限是 ${fmt(p.rated, unit)}。`)); }), el('p', { class: 'dim' }, '想亲眼看看会怎样，就点「通电运行」——虚拟的元件烧了可以重来。'));
@@ -394,6 +406,11 @@ function liveReadout(m: ReturnType<typeof momentAt>) {
   else if (selected?.part) {
     const p = diagram.parts.find((x) => x.id === selected!.part)!, def = defs[p.type], c: any = net.comps.find((x) => x.id === p.id);
     if (c?.kind === 'diode') { const st = m.state[p.id]; rows.push(['状态', st === 'open' ? '烧断了' : st === 'short' ? '击穿了' : (m.light[p.id] ?? 0) > 0.05 ? '亮着' : '灭着', st ? 'bad' : '']); rows.push(['两端电压', fmt(r.v[c.a] - r.v[c.k], 'V')]); rows.push(['电流', fmt(r.i[p.id], 'A'), r.i[p.id] > def.ratings.if_max.value ? 'bad' : '']); }
+    else if (def.id === 'soil-sensor' || def.id === 'water-pump') {
+      const vAt = (pin: string) => r.v[net.netOf(`${p.id}:${pin}`)] ?? 0, g = (m as any).garden;
+      if (def.id === 'soil-sensor') { rows.push(['花盆里（探头那一层）', g ? `${Math.round(g.moisture)}%${g.probe ? '' : '（探头已经拔出来了）'}` : `${attrsOf(def, p).moisture}%`, g && !g.probe ? 'bad' : '']); rows.push(['AO 脚的电压', fmt(vAt('AO') - vAt('GND'), 'V')]); rows.push(['VCC 到 GND 的电压', fmt(vAt('VCC') - vAt('GND'), 'V')]); if (g && g.surface > 3) rows.push(['表面还有水没渗下去', '读数还会接着涨']); }
+      else { const v = vAt('POS') - vAt('NEG'), on = !!m.states[p.id]; rows.push(['状态', on ? '在抽水' : v > 0.3 ? '电压不够，抽不动' : '停着', !on && v > 0.3 ? 'bad' : '']); rows.push(['两端电压', fmt(v, 'V'), v > 0.3 && v < def.model.active.volts ? 'bad' : '']); rows.push(['电流', fmt(Math.abs(r.i[p.id] ?? 0), 'A')]); if (g) rows.push(['这次一共开了', `${g.pumped.toFixed(1)} 秒`]); }
+    }
     else if (def.model?.kind === 'timed') {
       const mm = def.model, vAt = (k: string) => r.v[net.netOf(`${p.id}:${mm.pins[k]}`)] ?? 0, supply = vAt('vcc') - vAt('gnd'), now = attrsOf(def, p), live = { ...now, ...(m.attrs[p.id] ?? {}) };
       const onUno = lesson.board === 'arduino-uno', sigKey = mm.device === 'servo' ? 'sig' : mm.device === 'hcsr04' ? 'trig' : 'data', sigNet = net.netOf(`${p.id}:${mm.pins[sigKey]}`), wired = net.comps.some((x: any) => x.kind === 'pin' && x.node === sigNet);
@@ -528,6 +545,7 @@ function drawScrub() {
   if (!run) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2 + 4}" fill="#6b6b74" font-size="13" text-anchor="middle">${W < 520 ? '通电以后这里是这次运行的过程' : '通电以后，这里是这次运行的过程（电流、按键、屏幕刷新），拖动可以回到任意时刻'}</text>`; return; }
   if (BENCH) { drawSignals(svg, W, H); return; }
   if (scenario.watch) { drawWatch(svg, W, H); return; }
+  if (scenario.garden) { drawGarden(svg, W, H); return; }
   const end = run.seconds, x = (t: number) => L + (t / end) * (W - L - R), led = Object.keys(run.lights)[0];
   if (!led && run.events.some((e) => e.kind === 'env')) {
     // 白线：传感器周围的实际温度；圆点：网关收到的温度（和实际对不上的是红色）；下面的小竖线：传感器被读了一次
@@ -593,6 +611,8 @@ function renderHead() {
   const chips: string[] = []; if (run && run.events.some((e) => e.kind === 'env')) { const got = (run.events as any[]).filter((e) => e.kind === 'wifi' && e.code === 'http-200' && e.body != null).length; chips.push(`传感器读了 <b>${run.events.filter((e) => e.kind === 'measure').length} 次</b>`, `网关收到 <b>${got} 条</b>`, `程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`); } else if (run && BENCH && !Object.keys(run.lights).length) { chips.push(`损坏 <b>${Object.values(run.state).filter((q) => q !== 'ok').length} 个</b>`, ...(hasCode ? [`程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`] : [])); } else if (run && !Object.keys(run.lights).length) { const fr = run.events.filter((e) => e.kind === 'screen') as any[], okBus = run.events.some((e) => e.kind === 'i2c' && e.ok); chips.push(`I2C <b>${okBus ? '找到屏幕' : '没找到屏幕'}</b>`, `屏幕刷新 <b>${fr.length} 次</b>`, `程序 <b>${run.serial.some((q) => q.error) ? '出错停下' : '在跑'}</b>`); } else if (run) { const led = Object.keys(run.lights)[0], rd = run.events.filter((e) => e.kind === 'reading') as any[], peak = Math.max(0, ...rd.map((e) => e.i[led] ?? 0)), presses = run.events.filter((e) => e.kind === 'press' && e.pressed).length; if (run.checks.some((c) => c.http)) { const hs = (run.events as any[]).filter((e) => e.kind === 'wifi' && /^http-\d/.test(e.code ?? '')); chips.push(`网关回答 <b>${hs.length ? [...new Set(hs.map((e) => e.code.slice(5)))].join('、') : '没问过'}</b>`); }
     if (run.checks.some((c) => c.wifi)) chips.push(`Wi-Fi <b>${run.checks.find((c) => c.wifi)!.pass ? '连上了' : '没连上'}</b>`);
     chips.push(`LED 最大电流 <b>${fmt(peak, 'A')}</b>`, scenario.watch ? `灯 <b>${Object.values(run.lights).some((l) => l.some(([, b]) => b > 0.05)) ? '亮过' : '一直没亮'}</b>` : presses ? `按了 <b>${presses} 次</b>` : run.checks.some((c) => c.glow) ? `LED <b>${(run.checks.find((c) => c.glow)!.amps ?? 0) > 1e-4 ? '亮着' : '没亮'}</b>` : `亮了 <b>${run.checks.find((c) => c.light)?.count ?? 0} 次</b>`, `损坏 <b>${Object.values(run.state).filter((s) => s !== 'ok').length} 个</b>`); }
+  // 浇花项目的标签：湿度范围、水泵开了多久
+  if (run && scenario.garden) { const g = run.events.filter((e) => e.kind === 'garden') as any[]; chips.length = 0; chips.push(`湿度 <b>${Math.round(Math.min(...g.map((e) => e.moisture)))}–${Math.round(Math.max(...g.map((e) => e.moisture)))}%</b>`, `水泵共开 <b>${(g.at(-1)?.pumped ?? 0).toFixed(1)} 秒</b>`, `损坏 <b>${Object.values(run.state).filter((q) => q !== 'ok').length} 个</b>`, ...(run.serial.some((q) => q.error) ? ['程序 <b>出错停下</b>'] : [])); }
   $('chips').innerHTML = chips.map((c) => `<span class="chip2">${c}</span>`).join(''); $('play').textContent = playing ? '❚❚' : '▶'; ($('play') as HTMLButtonElement).disabled = !run;
 }
 function render() { renderNav(); renderHead(); renderRight(); $('demobar').hidden = !demo; if (demo) $('demoText').textContent = `AI 老师的演示：${demo.say}`; }
@@ -775,6 +795,24 @@ function drawWatch(svg: SVGSVGElement, W: number, H: number) {
   for (const e of r.events as any[]) if (e.kind === 'damage') s += `<line x1="${x(e.t)}" x2="${x(e.t)}" y1="${Tp}" y2="${H - B}" stroke="#ff5f72" stroke-width="1.5"/><text x="${x(e.t) + 5}" y="${Tp + 10}" fill="#ff5f72" font-size="10.5" font-weight="700">引脚坏了</text>`;
   for (let k = 0; k <= 6; k++) s += `<text x="${x(end * k / 6)}" y="${H - 6}" fill="#6b6b74" font-size="10" text-anchor="${k === 0 ? 'start' : k === 6 ? 'end' : 'middle'}">${(end * k / 6).toFixed(0)}s</text>`;
   s += `<line x1="${x(cursor)}" x2="${x(cursor)}" y1="${Tp - 4}" y2="${H - B}" stroke="#fff" stroke-width="1.5"/><rect x="${Math.min(W - 46, Math.max(0, x(cursor) - 23))}" y="${H - B + 2}" width="46" height="15" rx="7" fill="#fff"/><text x="${Math.min(W - 23, Math.max(23, x(cursor)))}" y="${H - B + 13}" fill="#111" font-size="10" font-weight="700" text-anchor="middle">${cursor.toFixed(2)}s</text>`;
+  svg.innerHTML = s; (svg as any)._x = { L, R, W, end };
+}
+/** 浇花项目的时间轴：湿度曲线、要守住的范围（绿色带）、水泵开着的时间段（蓝色）、中途出的事 */
+function drawGarden(svg: SVGSVGElement, W: number, H: number) {
+  const r = run!, L = 34, R = 12, Tp = 18, B = 20, end = r.seconds, x = (t: number) => L + (t / end) * (W - L - R), y = (v: number) => Tp + (1 - v / 100) * (H - Tp - B);
+  const g = r.events.filter((e) => e.kind === 'garden') as any[], bands = (scenario.expect as any[]).filter((e) => e.soil_keep);
+  let s = '';
+  for (const b of bands) s += `<rect x="${x(b.from ?? 0)}" y="${y(b.soil_keep[1])}" width="${x(b.to ?? end) - x(b.from ?? 0)}" height="${y(b.soil_keep[0]) - y(b.soil_keep[1])}" fill="rgba(89,227,160,.13)" stroke="rgba(89,227,160,.45)" stroke-dasharray="4 3"/>`;
+  g.forEach((e, k) => { if (e.pumping) s += `<rect x="${x(e.t)}" y="${Tp}" width="${Math.max(1.5, x(g[k + 1]?.t ?? end) - x(e.t))}" height="${H - Tp - B}" fill="rgba(79,155,208,.28)"/>`; });
+  for (const v of [0, 50, 100]) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.07)"/><text x="${L - 4}" y="${y(v) + 3.5}" fill="#6b6b74" font-size="9.5" text-anchor="end">${v}%</text>`;
+  let d = '', prev: number | null = null; for (const e of g) { d += prev == null ? `M${x(e.t).toFixed(1)} ${y(e.moisture).toFixed(1)}` : `L${x(e.t).toFixed(1)} ${y(e.moisture).toFixed(1)}`; prev = e.moisture; } if (prev != null) d += `L${x(end)} ${y(prev)}`;
+  s += `<path d="${d}" fill="none" stroke="#8fd36a" stroke-width="2"/>`;
+  for (const st of (scenario.steps ?? []) as any[]) if (st.garden) s += `<line x1="${x(st.at)}" x2="${x(st.at)}" y1="${Tp}" y2="${H - B}" stroke="#ffb340" stroke-dasharray="3 3"/><text x="${x(st.at) + 4}" y="${Tp + 10}" fill="#ffb340" font-size="10">${esc(st.label ?? '')}</text>`;
+  for (const e of r.events as any[]) if (e.kind === 'damage') s += `<line x1="${x(e.t)}" x2="${x(e.t)}" y1="${Tp}" y2="${H - B}" stroke="#ff5f72" stroke-width="1.5"/><text x="${x(e.t) + 5}" y="${H - B - 6}" fill="#ff5f72" font-size="10.5" font-weight="700">烧了</text>`;
+  const now = g.filter((e) => e.t <= cursor + 1e-9).at(-1) ?? g[0];
+  s += `<text x="${L}" y="12" fill="#8fd36a" font-size="11" font-weight="600">土壤湿度 ${now ? Math.round(now.moisture) : '—'}%</text><text x="${L + (W < 520 ? 104 : 130)}" y="12" fill="#6fc2f2" font-size="11" font-weight="600">${now?.pumping ? '水泵开着' : '水泵停着'}</text>${bands.length && W >= 520 ? `<text x="${W - R}" y="12" fill="#59e3a0" font-size="10" text-anchor="end">绿框：要守住的范围</text>` : ''}`;
+  for (let k = 0; k <= 5; k++) s += `<text x="${x(end * k / 5)}" y="${H - 6}" fill="#6b6b74" font-size="10" text-anchor="${k === 0 ? 'start' : k === 5 ? 'end' : 'middle'}">${(end * k / 5).toFixed(0)}s</text>`;
+  s += `<line x1="${x(cursor)}" x2="${x(cursor)}" y1="${Tp - 4}" y2="${H - B}" stroke="#fff" stroke-width="1.5"/><rect x="${Math.min(W - 46, Math.max(0, x(cursor) - 23))}" y="${H - B + 2}" width="46" height="15" rx="7" fill="#fff"/><text x="${Math.min(W - 23, Math.max(23, x(cursor)))}" y="${H - B + 13}" fill="#111" font-size="10" font-weight="700" text-anchor="middle">${cursor.toFixed(1)}s</text>`;
   svg.innerHTML = s; (svg as any)._x = { L, R, W, end };
 }
 function drawSignals(svg: SVGSVGElement, W: number, H: number) {

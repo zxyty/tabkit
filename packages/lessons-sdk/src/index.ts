@@ -41,6 +41,11 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
   const diagram: Diagram = JSON.parse(JSON.stringify(given));
   const sim = new Sim({ diagram, defs, firmware });
   const preflight = sim.circuit.preflight();
+  if (scenario.garden) sim.setGarden(scenario.garden);
+  // { at, router: id, power: 'off' | 'on' } = 到这一刻路由器断电 / 来电
+  const power = (scenario.steps ?? []).filter((s: any) => s.router).sort((a: any, b: any) => a.at - b.at);
+  // { at, garden: { dry?, probe? } } = 到这一刻花盆出点事
+  const pokes = (scenario.steps ?? []).filter((s: any) => s.garden).sort((a: any, b: any) => a.at - b.at);
   // 会发光的东西：普通 LED 一颗一个；RGB 灯三个通道各算一个（id 是「元件#通道」）
   const lit = diagram.parts.filter((p) => defs[p.type]?.model?.light).flatMap((p) => (defs[p.type].model.kind === 'rgb' ? defs[p.type].model.channels.map((c: any) => `${p.id}#${c.id}`) : [p.id]));
   const lights: Run['lights'] = Object.fromEntries(lit.map((id) => [id, []])), last: Record<string, number> = {};
@@ -56,6 +61,8 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
   for (let k = 0; k < steps; k++) {
     while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; sim.press(a.id, a.pressed); }
     while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, e.value); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
+    while (pokes.length && pokes[0].at <= sim.t + 1e-9) sim.pokeGarden(pokes.shift()!.garden);
+    while (power.length && power[0].at <= sim.t + 1e-9) { const e = power.shift()!, a = sim.aps.find((q) => q.id === e.router); if (a) a.ap.off = e.power === 'off'; }
     while (typing.length && typing[0].at <= sim.t + 1e-9) sim.sendSerial(String(typing.shift()!.type).slice(0, 200) + '\n');
     sim.step();
     for (const id of lit) { const b = +sim.light(id).toFixed(2); if (b !== last[id]) { last[id] = b; lights[id].push([+sim.t.toFixed(4), b]); } }
@@ -118,6 +125,40 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const ons = lights[x.light]?.filter(([, b], i, a) => b > 0.05 && (i === 0 || a[i - 1][1] <= 0.05)).length ?? 0;
       return { ...x, pass: ons >= x.toggles[0] && ons <= x.toggles[1], count: ons, detail: `亮了 ${ons} 次（要求 ${x.toggles[0]}–${x.toggles[1]} 次）` };
     }
+    if (x.soil_keep || x.pump_burst != null || x.pump_limit || x.soil_says) {            // 浇花项目的几种检查
+      const g = sim.events.filter((e) => e.kind === 'garden') as any[]; if (!g.length) return { ...x, pass: false, detail: '这个情景里没有花盆' };
+      /** 水泵每次开着的时间段 */
+      const bursts: Array<[number, number]> = []; for (const e of g) { const open = bursts.length && bursts.at(-1)![1] === Infinity; if (e.pumping && !open) bursts.push([e.t, Infinity]); else if (!e.pumping && open) bursts.at(-1)![1] = e.t; }
+      if (bursts.length && bursts.at(-1)![1] === Infinity) bursts.at(-1)![1] = scenario.run;
+      const at = (t: number) => g.filter((e) => e.t <= t + 1e-9).at(-1) ?? g[0];
+      if (x.soil_keep) {
+        const from = x.from ?? 0, to = x.to ?? scenario.run, seen = [at(from), ...g.filter((e) => e.t > from && e.t <= to)], lo = Math.min(...seen.map((e) => e.moisture)), hi = Math.max(...seen.map((e) => e.moisture)), [a, b] = x.soil_keep;
+        const bad = seen.find((e) => e.moisture < a || e.moisture > b);
+        return { ...x, pass: !bad, min: lo, max: hi, badAt: bad?.t, detail: bad ? `第 ${Math.max(from, bad.t).toFixed(1)} 秒湿度到了 ${Math.round(bad.moisture)}%（要守在 ${a}–${b}%）；这段时间最低 ${Math.round(lo)}%、最高 ${Math.round(hi)}%` : `第 ${from}–${to} 秒湿度在 ${Math.round(lo)}%–${Math.round(hi)}% 之间` };
+      }
+      if (x.pump_burst != null) {
+        const longest = Math.max(0, ...bursts.map(([a, b]) => b - a)), n = bursts.length, enough = n >= (x.at_least ?? 1), few = x.at_most == null || n <= x.at_most;
+        return { ...x, pass: enough && few && longest <= x.pump_burst + 0.02, count: n, longest, detail: !n ? '水泵一次都没开过' : longest > x.pump_burst + 0.02 ? `水泵有一次连着开了 ${longest.toFixed(1)} 秒（每次最多 ${x.pump_burst} 秒）` : !few ? `水泵开了 ${n} 次，开开停停太频繁（最多 ${x.at_most} 次）` : !enough ? `水泵只开了 ${n} 次` : `水泵开了 ${n} 次，最长一次 ${longest.toFixed(1)} 秒` };
+      }
+      if (x.pump_limit) {
+        const from = x.pump_limit.from ?? 0, total = bursts.reduce((s, [a, b]) => s + Math.max(0, b - Math.max(a, from)), 0);
+        return { ...x, pass: total <= x.pump_limit.max + 0.02, total, detail: total <= x.pump_limit.max + 0.02 ? `第 ${from} 秒以后水泵一共开了 ${total.toFixed(1)} 秒` : `第 ${from} 秒以后水泵一共开了 ${total.toFixed(1)} 秒（最多 ${x.pump_limit.max} 秒）：水一直往外灌` };
+      }
+      // soil_says：在指定的几个时刻，程序打印的「soil NN%」要和那时探头感受到的湿度对得上
+      const said = sim.events.filter((e) => e.kind === 'serial' && !e.error).map((e: any) => ({ t: e.t, m: /soil\s+(-?\d+)\s*%/.exec(e.text) })).filter((q) => q.m).map((q) => ({ t: q.t, v: +q.m![1] }));
+      if (!said.length) return { ...x, pass: false, detail: '串口里没有出现过「soil 数字%」这样的行' };
+      const rows = (x.soil_says.at as number[]).map((t) => { const s = said.filter((q) => q.t <= t + 1e-9).at(-1), truth = at(t).probe ? at(t).moisture : 0; return { t, said: s?.v, truth }; }), wrong = rows.filter((r) => r.said == null || Math.abs(r.said - r.truth) > x.soil_says.tolerance);
+      return { ...x, pass: !wrong.length, rows, detail: wrong.length ? `第 ${wrong[0].t} 秒实际湿度约 ${Math.round(wrong[0].truth)}%，程序打印的是 ${wrong[0].said ?? '（还没打印）'}%` : `几次读数都对：${rows.map((r) => `实际 ${Math.round(r.truth)}% 打印 ${r.said}%`).join('，')}` };
+    }
+    if (x.soil_report) {                                                  // 网关收到了 soil=NN 的上报，而且和那一刻花盆里的湿度对得上
+      const { router, path, tolerance, at_least } = x.soil_report, g = sim.events.filter((e) => e.kind === 'garden') as any[], truth = (t: number) => (g.filter((e) => e.t <= t + 1e-9).at(-1) ?? g[0])?.moisture;
+      const got = reportsAt(router, path).map((r) => ({ t: r.t, v: +(/soil=(-?[\d.]+)/.exec(r.body)?.[1] ?? NaN), body: r.body })), good = got.filter((r) => !Number.isNaN(r.v)), wrong = good.filter((r) => Math.abs(r.v - truth(r.t)) > tolerance);
+      return { ...x, pass: good.length >= at_least && !wrong.length, count: good.length, detail: !got.length ? '网关一条上报都没收到' : !good.length ? `网关收到了数据，但里面没有「soil=数字」：${got[0].body}` : wrong.length ? `有 ${wrong.length} 条上报跟花盆里对不上：第 ${wrong[0].t.toFixed(1)} 秒报 ${wrong[0].v}%，那时约 ${Math.round(truth(wrong[0].t))}%` : good.length < at_least ? `网关只收到 ${good.length} 条（至少 ${at_least} 条）` : `网关收到 ${good.length} 条上报，数字和花盆里一致` };
+    }
+    if (x.current_max) {                                                   // 这一路的电流从头到尾没超过上限
+      const { id, amps } = x.current_max, peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs(e.i[id] ?? 0)));
+      return { ...x, pass: peak <= amps, peak, detail: peak <= amps ? `${nameOf(id)}最大电流 ${fmt(peak, 'A')}` : `${nameOf(id)}到过 ${fmt(peak, 'A')}，超过了 ${fmt(amps, 'A')}` };
+    }
     if (x.says != null) {                                                 // 串口里出现过这段字
       const hit = sim.events.find((e) => e.kind === 'serial' && !e.error && e.text.includes(String(x.says))) as any;
       return { ...x, pass: !!hit, detail: hit ? `第 ${hit.t.toFixed(1)} 秒串口打印了「${hit.text.slice(0, 40)}」` : !sim.events.some((e) => e.kind === 'serial') ? '串口一个字都没打印' : `串口里没有出现过「${x.says}」` };
@@ -137,6 +178,24 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
 
   // 证据链：每个损坏事件，从「哪个引脚输出了什么」到「后果」
   const chains: Chain[] = [];
+  // 浇花项目没过关：按时间摆出「水泵什么时候开、关的时候多湿、之后又到多少」和出事时刻
+  if (scenario.garden && !sim.events.some((e) => e.kind === 'damage')) {
+    const g = sim.events.filter((e) => e.kind === 'garden') as any[], at = (t: number) => g.filter((e) => e.t <= t + 1e-9).at(-1) ?? g[0];
+    const bursts: Array<[number, number]> = []; for (const e of g) { const open = bursts.length && bursts.at(-1)![1] === Infinity; if (e.pumping && !open) bursts.push([e.t, Infinity]); else if (!e.pumping && open) bursts.at(-1)![1] = e.t; }
+    const seen = new Set<string>();
+    for (const c of checks) {
+      if (c.pass || seen.has(c.promise) || !(c.soil_keep || c.pump_burst != null || c.pump_limit)) continue; seen.add(c.promise);
+      const steps: Step[] = [], events = ((scenario.steps ?? []) as any[]).filter((s) => s.label), badT = c.badAt != null ? Math.max(c.from ?? 0, c.badAt) : scenario.run;
+      const items: Step[] = events.map((s) => ({ t: s.at, lane: 'result', kind: 'note', text: `情景里这时出了事：${s.label}` }));
+      for (const [a, b] of bursts.slice(0, 6)) { const end = Math.min(b, scenario.run), after = Math.max(at(end).moisture, ...g.filter((e) => e.t > end && e.t <= end + 3).map((e) => e.moisture)); items.push({ t: a, lane: 'board', kind: 'path', text: `水泵开了 ${(end - a).toFixed(1)} 秒。开泵时湿度 ${Math.round(at(a).moisture)}%，关泵时 ${Math.round(at(end).moisture)}%${after > at(end).moisture + 4 ? `，关掉以后又自己涨到 ${Math.round(after)}%（表面的水在往下渗）` : ''}`, broken: c.pump_burst != null && end - a > c.pump_burst + 0.02, part: scenario.garden.pump } as Step); }
+      if (bursts.length > 6) items.push({ t: bursts[6][0], lane: 'board', kind: 'note', text: `后面水泵还开了 ${bursts.length - 6} 次` });
+      const last = sim.events.filter((e) => e.kind === 'serial').at(-1) as any;
+      if (last && last.t < scenario.run - 4) items.push({ t: last.t, lane: 'code', kind: 'broken', text: `串口最后一行停在第 ${last.t.toFixed(1)} 秒，之后到结束程序再没打印过任何东西：它卡在了某一行上`, data: last.text });
+      steps.push(...items.filter((s) => s.t <= scenario.run).sort((p, q) => p.t - q.t));
+      steps.push({ t: c.badAt != null ? badT : scenario.run - 0.05, lane: 'result', kind: 'broken', text: c.detail, end: true } as any);
+      chains.push({ promise: c.promise, steps });
+    }
+  }
   // 情景写了要盯着看哪几个点（watch）时：「某一刻灯该亮没亮」这类失败，把那一刻传感器的阻值、这几个点的电压和程序的比较摆出来
   if (scenario.watch && !sim.events.some((e) => e.kind === 'damage')) {
     const done = new Set<string>();

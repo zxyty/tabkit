@@ -1,0 +1,251 @@
+{
+  "id": "10-garden-pump",
+  "board": "esp32-c3-devkitm-1",
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "让水泵转起来"
+  },
+  "project": {
+    "name": "自动浇花",
+    "stage": 2,
+    "of": 5
+  },
+  "learn": [
+    "引脚能给的电流很有限",
+    "用继电器：小电流控制大电流",
+    "控制和供电分开走"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "soil-sensor",
+      "count": 1
+    },
+    {
+      "part": "water-pump",
+      "count": 1
+    },
+    {
+      "part": "relay-5v",
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 16
+    }
+  ],
+  "promises": [
+    {
+      "id": "runs",
+      "text": {
+        "zh-CN": "程序说开，水泵就抽水；说停就停"
+      }
+    },
+    {
+      "id": "pin",
+      "text": {
+        "zh-CN": "开发板引脚的电流不超过 20mA（给引脚留余量的常用上限）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "blink",
+      "name": {
+        "zh-CN": "程序让水泵开 1 秒、停 2 秒，反复"
+      },
+      "run": 6,
+      "garden": {
+        "sensor": "soil1",
+        "pump": "pump1",
+        "moisture": 40,
+        "dry": 0.5,
+        "flow": 8,
+        "soak": 0.9
+      },
+      "expect": [
+        {
+          "promise": "runs",
+          "active": "pump1",
+          "at": 0.6,
+          "is": true
+        },
+        {
+          "promise": "runs",
+          "active": "pump1",
+          "at": 2.2,
+          "is": false
+        },
+        {
+          "promise": "runs",
+          "active": "pump1",
+          "at": 3.6,
+          "is": true
+        },
+        {
+          "promise": "pin",
+          "current_max": {
+            "id": "esp:J3.10",
+            "amps": 0.02
+          }
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后点一下水泵，看「元件」页：两端电压是多少？它要几伏才抽得动？再看 GPIO5 这一路的电流。"
+      },
+      "part": "pump1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "引脚像一个很弱的电源：电流一大，电压就掉下去，水泵抽不动，引脚的电流也远超该给它的量。水泵的电要从 5V 走，引脚只负责「喊一声开」。元件盒里的继电器就是干这个的。"
+      },
+      "part": "pump1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "接法：继电器 VCC 接 5V、GND 接地、IN 接 GPIO5；5V 再接到公共端 COM；常开 NO 接水泵红线；水泵黑线接地。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "remove_wire",
+            "id": "d1"
+          },
+          {
+            "op": "remove_wire",
+            "id": "d2"
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "relay1",
+              "type": "relay-5v",
+              "at": {
+                "VCC": "bb:a23",
+                "GND": "bb:a24",
+                "IN": "bb:a25",
+                "NC": "bb:a27",
+                "COM": "bb:a28",
+                "NO": "bb:a29"
+              }
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k1",
+              "from": "bb:j5",
+              "to": "bb:c23",
+              "color": "#ff453a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k2",
+              "from": "bb:c24",
+              "to": "bb:a3",
+              "color": "#1c1c1e"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k3",
+              "from": "bb:c25",
+              "to": "bb:a8",
+              "color": "#30d158"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k4",
+              "from": "bb:j4",
+              "to": "bb:c28",
+              "color": "#ff9f0a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k5",
+              "from": "bb:c29",
+              "to": "bb:j26",
+              "color": "#0a84ff"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k6",
+              "from": "bb:j27",
+              "to": "bb:j17",
+              "color": "#1c1c1e"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "现在有两条分开的路：控制这一路，GPIO5 只给继电器的输入脚不到 1 毫安；动力这一路，电从 5V 经继电器的触点流进水泵，两百多毫安不经过开发板的引脚。实物上电机、水泵断电时还会产生一个很高的反向电压，要并一只二极管或者用带保护的模块——仿真里没有模拟这一点。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 2 关：浇水的手"
+      },
+      "text": {
+        "zh-CN": "这一关加上水泵：右边水箱里那个黑色的小东西，软管通到花盆上面。上一关的传感器接线保持原样。花盆里的时间为了教学加快了很多：仿真里 1 秒大约相当于现实里几个小时。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "现在的接法"
+      },
+      "text": {
+        "zh-CN": "水泵的红线直接接在 GPIO5 上，黑线接地——和点一颗 LED 的接法一模一样。程序让 GPIO5 开 1 秒、停 2 秒。先通电看看会怎样。"
+      },
+      "part": "pump1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。时间轴上蓝色的段落表示水泵在抽水——如果一段都没有，就是它根本没抽起来。"
+      },
+      "view": "desk"
+    }
+  ]
+}

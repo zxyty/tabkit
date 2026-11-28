@@ -1,0 +1,100 @@
+{
+  "$schema": "../../packages/parts-sdk/schema/part.schema.json",
+  "id": "soil-sensor",
+  "name": {
+    "zh-CN": "土壤湿度传感器模块（电容式，模拟输出）"
+  },
+  "short": {
+    "zh-CN": "土壤传感器"
+  },
+  "category": "input",
+  "shape": "gardensensor",
+  "pins": [
+    {
+      "id": "VCC",
+      "name": {
+        "zh-CN": "电源（3.3–5V）"
+      },
+      "col": 0
+    },
+    {
+      "id": "GND",
+      "name": {
+        "zh-CN": "地"
+      },
+      "col": 1
+    },
+    {
+      "id": "AO",
+      "name": {
+        "zh-CN": "模拟输出：越湿电压越低"
+      },
+      "col": 2
+    }
+  ],
+  "attrs": {
+    "moisture": {
+      "default": 45,
+      "unit": "%"
+    }
+  },
+  "controls": [
+    {
+      "attr": "moisture",
+      "label": "土壤湿度",
+      "kind": "range",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "unit": "%"
+    }
+  ],
+  "model": {
+    "kind": "divider",
+    "a": "VCC",
+    "w": "AO",
+    "b": "GND",
+    "params": {
+      "ohms": 20000
+    },
+    "min_ohms": 500,
+    "pos_by": {
+      "attr": "moisture",
+      "points": [
+        [
+          0,
+          0.85
+        ],
+        [
+          100,
+          0.35
+        ]
+      ]
+    }
+  },
+  "ratings": {
+    "v_supply": {
+      "value": 5.5,
+      "unit": "V",
+      "note": {
+        "zh-CN": "供电上限"
+      }
+    }
+  },
+  "docs": {
+    "zh-CN": "插在土里量干湿的传感器。三根线：电源、地、一根模拟输出。输出是一个电压，注意方向：土越湿，电压越低；干土和探头悬在空气里读数差不多。它给的不是百分数，要先标定：记下“最干时读到多少、最湿时读到多少”，程序再按这两个数换算。每一个模块、每一种土读出来的数都不一样，换了就要重新标定。"
+  },
+  "limits": {
+    "zh-CN": "没有对照任何手册：常见的电容式模块各家做法不同，输出范围差别很大。这里按“输出 = 电源电压的 85%（干）到 35%（湿）、中间按直线”算，是为了教学定的数；实物的曲线不是直线，还受土质、插多深、温度影响。它看到的“湿度”是花盆模型里探头那一层的值。"
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/garden.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "电容式土壤湿度传感器模块 模拟输出"
+    },
+    "price_cny": 4
+  },
+  "license": "Apache-2.0"
+}

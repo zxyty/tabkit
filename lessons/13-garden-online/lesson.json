@@ -1,0 +1,190 @@
+{
+  "id": "13-garden-online",
+  "board": "esp32-c3-devkitm-1",
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "看到数据，断网也照样浇"
+  },
+  "project": {
+    "name": "自动浇花",
+    "stage": 5,
+    "of": 5
+  },
+  "learn": [
+    "把读数发到网关",
+    "联网的代码会卡住整个程序",
+    "要紧的事不能等次要的事"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "soil-sensor",
+      "count": 1
+    },
+    {
+      "part": "water-pump",
+      "count": 1
+    },
+    {
+      "part": "relay-5v",
+      "count": 1
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 16
+    }
+  ],
+  "promises": [
+    {
+      "id": "report",
+      "text": {
+        "zh-CN": "路由器断电之前，网关收到湿度上报，数字和花盆里一致"
+      }
+    },
+    {
+      "id": "keep",
+      "text": {
+        "zh-CN": "路由器断电以后照样浇水：湿度一直在 30%–70%"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "blackout",
+      "name": {
+        "zh-CN": "24 秒：第 8 秒路由器断电，同时太阳变大"
+      },
+      "run": 24,
+      "garden": {
+        "sensor": "soil1",
+        "pump": "pump1",
+        "moisture": 41,
+        "dry": 2,
+        "flow": 44,
+        "soak": 0.6
+      },
+      "steps": [
+        {
+          "at": 8,
+          "router": "router",
+          "power": "off"
+        },
+        {
+          "at": 8,
+          "garden": {
+            "dry": 3.4
+          },
+          "label": "路由器断电"
+        }
+      ],
+      "expect": [
+        {
+          "promise": "report",
+          "soil_report": {
+            "router": "router",
+            "path": "/report",
+            "tolerance": 6,
+            "at_least": 2
+          }
+        },
+        {
+          "promise": "keep",
+          "soil_keep": [
+            30,
+            70
+          ],
+          "from": 3
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后看时间轴：第 8 秒以后还有蓝色的浇水段落吗？再打开「代码」页看串口：最后一行是什么时候打印的？程序是停了，还是卡在某一行不动了？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "requests.post 发出去以后会一直等对方回话。路由器断了电，永远等不到回话，程序就停在这一行，后面的浇水再也轮不到。网络上的任何等待都要有个期限。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "换一种发法：自己开一个 socket，设 0.5 秒超时，出错就打印一句，然后继续干正事。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "def report(soil):\n    r = requests.post('http://192.168.4.1/report', data='soil=%d' % soil)\n    r.close()",
+            "replace": "def report(soil):\n    s = socket.socket()\n    s.settimeout(0.5)                    # 最多等半秒，等不到就算了\n    try:\n        s.connect(('192.168.4.1', 80))\n        body = 'soil=%d' % soil\n        s.send(('POST /report HTTP/1.0\\r\\nContent-Length: %d\\r\\n\\r\\n%s' % (len(body), body)).encode())\n        s.recv(40)\n    except OSError as e:\n        print('report failed', e)\n    finally:\n        s.close()"
+          },
+          {
+            "find": "import network, requests\n",
+            "replace": "import network, socket\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "路由器断电以后，每次上报等半秒就放弃，浇水照常。实物上做联网的东西都要这样想：网是随时会断的，要紧的事（浇水、关阀门、报警声）不能排在“等网络回话”后面。这个浇花装置到这里做完了：量得准、浇得动、不浇过头、出故障会停、断网照样干活。搬到实物上时记得重新标定，水泵并一只续流二极管，水箱放得比花盆低、别让它虹吸。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 5 关：在别处看到它"
+      },
+      "text": {
+        "zh-CN": "最后一步：让它把湿度发给网关，这样不在花盆边上也能看到。后面那台白色的是路由器。程序在上一关的基础上加了联网和上报。花盆里的时间为了教学加快了很多：仿真里 1 秒大约相当于现实里几个小时。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "这一关会发生什么"
+      },
+      "text": {
+        "zh-CN": "第 8 秒路由器断电（停电、有人拔了插头，都常见）。花还需要浇。先看看现在的程序撑不撑得住。"
+      },
+      "tab": "code",
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。点路由器能看到网关收到了什么。这一关要算 24 秒的仿真，会多等一会儿。"
+      },
+      "view": "desk"
+    }
+  ]
+}

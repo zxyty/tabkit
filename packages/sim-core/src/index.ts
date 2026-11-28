@@ -9,6 +9,7 @@ import { Repl } from '../../mcu-esp32c3/src/repl.ts';
 import { Ssd1306 } from '../../devices/src/ssd1306.ts';
 import { Aht20 } from '../../devices/src/aht20.ts';
 import { WifiAp } from '../../devices/src/wifi-ap.ts';
+import { Garden, type GardenConfig } from '../../devices/src/garden.ts';
 import { Servo, HcSr04, Dht11 } from '../../devices/src/timed.ts';
 
 export type SimEvent =
@@ -25,6 +26,8 @@ export type SimEvent =
   | { t: number; kind: 'ping'; id: string; cm: number; us: number }
   /** DHT11 被读了一次：它给出去的数 */
   | { t: number; kind: 'dht'; id: string; temp: number; humidity: number }
+  /** 花盆现在的样子：探头那层的湿度、表面还没渗下去的水、水泵开着没、探头在不在土里 */
+  | { t: number; kind: 'garden'; moisture: number; surface: number; pumping: boolean; probe: boolean; pumped: number }
   /** 人往串口里打的字 */
   | { t: number; kind: 'serial-in'; text: string }
   /** 板子在 I2C 上寻址：ok = 有器件应答；没应答时 why 说明接线上的原因 */
@@ -213,6 +216,28 @@ export class Sim {
       const a = Math.round(e.servo.angle); if (a !== e.shown && e.servo.target != null) { e.shown = a; this.events.push({ t: this.t, kind: 'servo', id: e.id, angle: a, us: Math.round(e.servo.lastUs) }); }
     }
   }
+  /** 花盆（情景里写了 garden 才有）：水泵动没动决定浇没浇水，湿度反过来改土壤传感器的输出 */
+  garden: Garden | null = null; private gardenRig: { sensor?: string; pump?: string; applied: number; last: string; at: number } | null = null;
+  setGarden(c: Partial<GardenConfig> & { sensor?: string; pump?: string }) {
+    this.garden = new Garden(c); this.gardenRig = { sensor: c.sensor, pump: c.pump, applied: -999, last: '', at: -1 }; this.applyGarden(true); this.noteGarden(false);
+  }
+  private applyGarden(force = false) {
+    const g = this.garden!, rig = this.gardenRig!, p = this.diagram.parts.find((x) => x.id === rig.sensor), def = p && this.defs[p.type]; if (!p || !def) return;
+    const v = g.reading; if (!force && Math.abs(v - rig.applied) < 0.4) return;               // 变化够大才改电路里的阻值
+    rig.applied = v; (p.attrs ??= {}).moisture = +v.toFixed(1);
+    for (const [cid, ohms] of Object.entries(ohmsNow(p.id, def, attrsOf(def, p)))) { const c = this.circuit.comps.find((x) => x.id === cid) as Resistor | undefined; if (c) c.ohms = ohms; }
+    this.touch();
+  }
+  private noteGarden(pumping: boolean) {
+    const g = this.garden!, rig = this.gardenRig!, key = [Math.round(g.moisture * 2), Math.round(g.surface), pumping, g.probeIn].join();
+    if (key === rig.last) return; rig.last = key; this.events.push({ t: this.t, kind: 'garden', moisture: +g.moisture.toFixed(1), surface: +g.surface.toFixed(1), pumping, probe: g.probeIn, pumped: +g.pumped.toFixed(3) });
+  }
+  private tickGarden() {
+    const pumping = !!this.loads?.some((l) => l.id === this.gardenRig!.pump && l.on);
+    this.garden!.step(this.dt, pumping); this.applyGarden(); this.noteGarden(pumping);
+  }
+  /** 情景里对花盆动手脚：太阳变大（dry）、探头被拔出来或插回去（probe） */
+  pokeGarden(change: { dry?: number; probe?: 'in' | 'out'; moisture?: number }) { if (!this.garden) return; if (change.moisture != null) { this.garden.moisture = change.moisture; this.garden.surface = 0; } if (change.dry != null) this.garden.dry = change.dry; if (change.probe) this.garden.probeIn = change.probe === 'in'; this.applyGarden(true); this.noteGarden(false); }
   private touch() { this.circuit.touch(); this.floating = null; }
   private rand() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 8) / 16777216; }
   solution(): Solution { return this.circuit.solve(); }
@@ -316,7 +341,7 @@ export class Sim {
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
-    this.watchLoads(s); this.watchRelays(s); if (this.timed.length) this.tickTimed();
+    this.watchLoads(s); this.watchRelays(s); if (this.timed.length) this.tickTimed(); if (this.garden) this.tickGarden();
     // 电机转没转（转速超过每秒 20 弧度，约每分钟 190 转，才算转起来）
     const w = this.circuit.omega; for (const [id, v] of Object.entries(w)) { const on = Math.abs(v) > 20; if (on !== !!this.spinning[id]) { this.spinning[id] = on; this.events.push({ t: this.t, kind: 'state', id, on }); } }
     // 电流或者节点电压变了都记一条：电位器、传感器分压这类，调节时总电流不变，只有电压在变。悬空节点的电压没有意义，不算

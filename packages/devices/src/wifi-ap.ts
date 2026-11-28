@@ -104,13 +104,17 @@ export class WifiAp {
     return [...ts, 100, 0, this.password ? 0x11 : 0x01, 0x04, 0, name.length, ...name, ...this.rates, 3, 1, this.channel, 42, 1, 0, ...(this.password ? this.rsn : []), ...this.moreRates];
   }
   /** 时间走到 t 秒：到点就发信标（每 102.4 毫秒一次；板子在别的信道上扫描时听不到） */
+  /** 路由器断电了：不再发信标，收到什么都不回（板子那边只会发现对方没声音了） */
+  off = false;
   tick(t: number) {
+    if (this.off) return;
     this.time = t;
     if (t >= this.nextBeacon) { this.nextBeacon = t + 0.1024; if (!this.heardOn || this.heardOn === this.channel) this.send(this.mgmt(8, BROADCAST, [...this.describe(), 5, 4, 0, 1, 0, 0])); }
   }
 
   /** 板子发来一帧 */
   receive(frame: Uint8Array) {
+    if (this.off) return;
     const type = (frame[0] >> 2) & 3, subtype = frame[0] >> 4, from = frame.slice(10, 16);
     if (type === 0) {
       const body = frame.subarray(24);

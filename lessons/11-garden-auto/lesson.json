@@ -1,0 +1,175 @@
+{
+  "id": "11-garden-auto",
+  "board": "esp32-c3-devkitm-1",
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "自动浇水"
+  },
+  "project": {
+    "name": "自动浇花",
+    "stage": 3,
+    "of": 5
+  },
+  "learn": [
+    "闭环：量一量，再决定做什么",
+    "水渗下去要时间，读数会晚到",
+    "浇一小口，等一等，再量"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "soil-sensor",
+      "count": 1
+    },
+    {
+      "part": "water-pump",
+      "count": 1
+    },
+    {
+      "part": "relay-5v",
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 16
+    }
+  ],
+  "promises": [
+    {
+      "id": "keep",
+      "text": {
+        "zh-CN": "第 3 秒以后湿度一直在 30%–70% 之间"
+      }
+    },
+    {
+      "id": "gentle",
+      "text": {
+        "zh-CN": "水泵每次最多开 1 秒，20 秒里最多开 6 次"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "day",
+      "name": {
+        "zh-CN": "20 秒：开头偏干，第 10 秒太阳变大、土干得更快"
+      },
+      "run": 20,
+      "garden": {
+        "sensor": "soil1",
+        "pump": "pump1",
+        "moisture": 36,
+        "dry": 2,
+        "flow": 44,
+        "soak": 0.6
+      },
+      "steps": [
+        {
+          "at": 10,
+          "garden": {
+            "dry": 3.4
+          },
+          "label": "太阳变大"
+        }
+      ],
+      "expect": [
+        {
+          "promise": "keep",
+          "soil_keep": [
+            30,
+            70
+          ],
+          "from": 3
+        },
+        {
+          "promise": "gentle",
+          "pump_burst": 1,
+          "at_least": 2,
+          "at_most": 6
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后看时间轴：水泵关掉以后，湿度线是马上停住，还是接着往上走？拖到水泵刚关的那一刻，点花盆里的传感器看看「表面还有水没渗下去」。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "水浇在表面，要过一会儿才渗到探头那么深。等读数够了才关，表面那些水还会继续渗下去，就浇过头了。办法是别一直开着：浇一小口，停下来等一等，再量。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "改成：低于 40% 时开泵 0.5 秒，然后等 3 秒再读。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "while True:\n    soil = soil_percent()\n    if soil < 45:\n        pump.value(1)        # 干了就开\n    else:\n        pump.value(0)        # 够了就关\n    print('soil', soil, '%')\n    time.sleep_ms(200)",
+            "replace": "while True:\n    soil = soil_percent()\n    print('soil', soil, '%')\n    if soil < 40:\n        pump.value(1)        # 浇一小口\n        time.sleep_ms(500)\n        pump.value(0)\n        time.sleep(3)        # 等水渗下去，再看读数\n    else:\n        time.sleep_ms(300)"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "时间轴上能看到一小段一小段的浇水：每次浇完湿度还会慢慢涨一会儿，程序等它涨完再决定要不要再浇。实物也一样，只是时间尺度长得多：浇一次之后等十几分钟到几个小时再量。两个数（多干开始浇、一次浇多少）要按花和盆来调。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 3 关：让它自己决定"
+      },
+      "text": {
+        "zh-CN": "传感器能量干湿，继电器能开关水泵，现在把两头连起来：土干了就浇。接线已经是上一关做好的样子，这一关只改程序。花盆里的时间为了教学加快了很多：仿真里 1 秒大约相当于现实里几个小时。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "最直接的写法"
+      },
+      "text": {
+        "zh-CN": "程序里现在是：低于 45% 就开泵，否则关掉。看上去没毛病。目标是第 3 秒以后湿度一直在 30%–70% 之间（时间轴上的绿框）。"
+      },
+      "tab": "code",
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」，看绿线有没有跑出绿框。这一关要算 20 秒的仿真，会多等一小会儿。"
+      },
+      "view": "desk"
+    }
+  ]
+}

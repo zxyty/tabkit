@@ -157,7 +157,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       const def = opts.defs[p.type];
       if (def?.model?.kind === 'wifi-ap') {
         // 路由器：放在面包板右后方的桌面上。白色机身、两根天线、正面一排指示灯；天线顶上的圆环是「电波」，有帧在飞的时候才出现
-        const b0 = [...BBS.values()][0], bw = def.mechanical.body[0], at = new THREE.Vector3(b0.x + BB.w / 2 + 22 + bw / 2, 0, b0.z - 12);
+        const b0 = [...BBS.values()][0], bw = def.mechanical.body[0], withGarden = diagram.parts.some((q) => q.type === 'soil-sensor' || q.type === 'water-pump'), at = new THREE.Vector3(b0.x + BB.w / 2 + 22 + bw / 2, 0, b0.z - 12);
+        if (withGarden) at.set(b0.x - 6, 0, b0.z - 92);                    // 右边摆着花盆，路由器挪到后面
         const m = buildRouter(def, String(p.attrs?.ssid ?? def.attrs.ssid.default), !!(p.attrs?.password ?? def.attrs.password?.default));
         m.group.position.copy(at); m.group.rotation.y = -0.32; m.group.userData.part = p.id;
         dyn.add(shadow(m.group)); routers.push({ rings: m.rings, leds: m.lights, at });
@@ -218,7 +219,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     if (uno) { uno.led.L.emissiveIntensity = moment.pins['uno:D13'] ? 3.5 : 0; uno.led.ON.emissiveIntensity = powered ? 2.5 : 0; }
     if (esp) esp.led.power.emissiveIntensity = powered ? 2.5 : 0;
     for (const r of routers) {
-      r.leds.forEach((m, k) => { m.emissiveIntensity = !powered ? 0 : k === 0 ? 2.2 : k === 1 ? (moment.air ? (Math.sin(phase * 40) > 0 ? 2.6 : 0.2) : 1.2) : 0; });
+      r.leds.forEach((m, k) => { m.emissiveIntensity = !powered || (moment as any).routerOff ? 0 : k === 0 ? 2.2 : k === 1 ? (moment.air ? (Math.sin(phase * 40) > 0 ? 2.6 : 0.2) : 1.2) : 0; });
       r.rings.forEach((ring, k) => { const u = (phase * 0.9 + k / 3) % 1; ring.visible = !!moment.air; ring.scale.setScalar(0.4 + u * 4.2); (ring.material as THREE.MeshBasicMaterial).opacity = moment.air ? 0.75 * (1 - u) : 0; });
     }
     for (const [id, l] of Object.entries(live)) l.update({ attrs: { ...l.base, ...(moment.attrs?.[id] ?? {}) }, on: !!moment.states?.[id], powered, phase, glow: { r: moment.light[id + '#r'] ?? 0, g: moment.light[id + '#g'] ?? 0, b: moment.light[id + '#b'] ?? 0 }, speed: (moment as any).speed?.[id] ?? 0, angle: (moment as any).servo?.[id]?.angle, dead: ['r', 'g', 'b'].filter((k) => moment.state[id + '#' + k] === 'open' || moment.state[id + '#' + k] === 'short') });
@@ -290,7 +291,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     if (uno && VIEWS[name]) { camera.position.copy(VIEWS[name][0]); controls.target.copy(VIEWS[name][1]); return; }
     // 没有 Uno：按面包板（和电池盒）占的范围取景
     const xs = [...BBS.values()].map((b) => b.x), zs = [...BBS.values()].map((b) => b.z), hasBat = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'battery'), hasAp = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'wifi-ap');
-    const x0 = Math.min(...xs) - BB.w / 2 - (hasBat ? 78 : 0), x1 = Math.max(...xs) + BB.w / 2 + (hasAp ? 98 : 0), z0 = Math.min(...zs) - BB.d / 2, z1 = Math.max(...zs) + BB.d / 2 + (hasBat ? 8 : 0);
+    const hasGarden = diagram.parts.some((p) => p.type === 'soil-sensor' || p.type === 'water-pump');          // 花盆和水箱摆在面包板右边，路由器在这种场景里挪到了后面
+    const x0 = Math.min(...xs) - BB.w / 2 - (hasBat ? 78 : 0), x1 = Math.max(...xs) + BB.w / 2 + (hasGarden ? 76 : hasAp ? 98 : 0), z0 = Math.min(...zs) - BB.d / 2 - (hasGarden && hasAp ? 70 : 0), z1 = Math.max(...zs) + BB.d / 2 + (hasBat ? 8 : hasGarden ? 26 : 0);
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, k = Math.max(hasBat ? 0.85 : 1, (x1 - x0 + 16) / 104, (z1 - z0) / 66) * (camera.aspect < 1 ? 1.02 : 1);
     if (name === 'top') { camera.position.set(cx, 235 * k, cz + 1); controls.target.set(cx, 0, cz); }
     else if (name === 'close') { const b = [...BBS.values()][0]; camera.position.set(b.x, 128 * (camera.aspect < 1 ? 1.5 : 1), b.z + 34); controls.target.set(b.x, TOP, b.z + 14); }      // 讲解用：凑近了从上往下看第一块面包板，画面下方留给讲解卡片
