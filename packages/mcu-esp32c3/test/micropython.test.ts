@@ -139,7 +139,7 @@ test('I2C：扫描总线找到 0x3C 的屏幕，整屏 1024 字节写进去和�
   for (let y = 0; y < 8; y++) console.log('   ' + Array.from({ length: 80 }, (_, x) => (oled.pixel(x, y) ? '#' : '.')).join(''));
 });
 
-test('Wi-Fi：乐鑫的协议栈能启动（射频校准、MAC 初始化），扫描跑得完；没有模拟空中信号，所以扫不到网络', { skip }, () => {
+test('Wi-Fi：乐鑫的协议栈能启动（射频校准、MAC 初始化）；周围没有热点时扫描结果是空的', { skip }, () => {
   const soc = new Esp32C3({ rom, flash: fw }), repl = new Repl(soc);
   assert.ok(repl.boot());
   const up = repl.exec('import network, binascii\nw = network.WLAN(network.STA_IF)\nprint(w.active(True), w.active(), binascii.hexlify(w.config("mac")).decode())', 5);

@@ -14,6 +14,8 @@ const lines: Record<string, string> = { uart0: '', usb: '' }, only = arg('--port
 soc.onUart = (b, port) => { if (only && only !== port) return; if (b === 10) { console.log(`[${port} ${soc.time.toFixed(4)}s] ${lines[port]}`); lines[port] = ''; } else if (b !== 13) lines[port] += b >= 32 && b < 127 ? String.fromCharCode(b) : `\\x${b.toString(16).padStart(2, '0')}`; };
 const unknown = new Map<string, number>();
 if (has('--unknown')) soc.onUnknown = (k, a, v) => { const key = `${k} 0x${a.toString(16)}`; if (!unknown.has(key) && has('--verbose')) console.log(`   寄存器 ${key}${k === 'w' ? ` = 0x${(v >>> 0).toString(16)}` : ''}   @ ${sym(soc.cpu.pc)} pc=0x${soc.cpu.pc.toString(16)}`); unknown.set(key, (unknown.get(key) ?? 0) + 1); };
+// --trace 0x60033,0x60034 [--trace-from 秒]：这几页寄存器的每次读写都打出来（连续重复的合并计数）
+if (arg('--trace')) { const pages = new Set(arg('--trace')!.split(',').map((x) => +x)), from = +arg('--trace-from', '0')!; let last = '', rpt = 0, n = 0; soc.onTrace = (k, a, v) => { if (!pages.has(a >>> 12) || soc.time < from || n > 20000) return; const line = `${k} 0x${a.toString(16)} ${k === 'w' ? '=' : '→'} 0x${(v >>> 0).toString(16)} @0x${soc.cpu.pc.toString(16)}`; if (line === last) { rpt++; return; } if (rpt) console.log(`      （重复 ${rpt} 次）`); rpt = 0; last = line; n++; console.log(`   T ${soc.time.toFixed(4)} ${line} ${sym(soc.cpu.pc)}`); }; }
 let faults = 0;
 soc.cpu.onFault = (cause, pc, info) => { if (faults++ < 12 || has('--trace-faults')) console.log(`   异常 cause=${cause} pc=0x${pc.toString(16)} ${sym(pc)} info=0x${(info >>> 0).toString(16)} ra=0x${(soc.cpu.x[1] >>> 0).toString(16)} ${sym(soc.cpu.x[1] >>> 0)}`); return false; };
 const total = +arg('--seconds', '1')!, sendAt = +arg('--at', '-1')!, text = arg('--send');

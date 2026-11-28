@@ -1,0 +1,124 @@
+// 一台虚拟的 Wi-Fi 热点（开放网络，不加密），自带一个很小的局域网：按 802.11 的帧格式跟板子上的协议栈说话。
+// 会的：信标、探测响应（板子扫描得到它）、认证、关联（板子连得上）、ARP、DHCP（板子拿得到地址）、回应 ping。
+// 不会的：加密（WPA2）、省电缓存、速率和重传、漫游；局域网里除了网关没有别的机器，也不通外网。
+const mac = (s: string) => Uint8Array.from(s.split(':').map((x) => parseInt(x, 16)));
+const BROADCAST = Uint8Array.of(255, 255, 255, 255, 255, 255);
+const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+const macText = (m: Uint8Array) => Array.from(m, (x) => x.toString(16).padStart(2, '0')).join(':');
+const u16 = (n: number) => [(n >> 8) & 255, n & 255];
+function checksum(b: ArrayLike<number>): number { let s = 0; for (let i = 0; i < b.length; i += 2) s += (b[i] << 8) | (b[i + 1] ?? 0); while (s >> 16) s = (s & 0xffff) + (s >> 16); return ~s & 0xffff; }
+
+export interface ApEvent { t: number; dir: 'rx' | 'tx' | 'note'; what: string }
+
+export class WifiAp {
+  ssid: string; bssid: Uint8Array; channel: number;
+  /** 网关（就是热点自己）的地址，和发给板子的地址 */
+  ip = [192, 168, 4, 1]; lease = [192, 168, 4, 2];
+  /** 把一帧发到空中（由使用的人接到板子的 wifiRx 上） */
+  send: (frame: Uint8Array) => void = () => {};
+  /** 收发记录（调试、讲解用） */
+  log: ApEvent[] = [];
+  onEvent: ((e: ApEvent) => void) | null = null;
+  /** 已经关联上的设备的 MAC */
+  station: Uint8Array | null = null;
+  /** 板子现在在哪个信道上听（从它发的探测请求里知道；不知道就当它听得到） */
+  heardOn = 0;
+  /** 收到的发给别的地址的 IP 包交给它（以后接 HTTP、MQTT 之类的服务） */
+  onIp: ((packet: Uint8Array) => void) | null = null;
+  private seq = 0; private nextBeacon = 0; private time = 0;
+
+  constructor(o: { ssid: string; bssid?: string; channel?: number }) { this.ssid = o.ssid; this.bssid = mac(o.bssid ?? '02:54:4b:00:00:01'); this.channel = o.channel ?? 6; }
+
+  private note(dir: ApEvent['dir'], what: string) { const e = { t: this.time, dir, what }; this.log.push(e); this.onEvent?.(e); }
+  private mgmt(subtype: number, to: Uint8Array, body: number[]): Uint8Array {
+    const s = (this.seq++ & 0xfff) << 4;
+    return Uint8Array.from([subtype << 4, 0, 0, 0, ...to, ...this.bssid, ...this.bssid, s & 0xff, s >> 8, ...body]);
+  }
+  private rates = [1, 8, 0x82, 0x84, 0x8b, 0x96, 0x0c, 0x12, 0x18, 0x24];
+  private moreRates = [50, 4, 0x30, 0x48, 0x60, 0x6c];
+  /** 信标和探测响应的内容：时间戳、信标间隔、能力、网络名、支持的速率、信道 */
+  private describe(): number[] {
+    const us = BigInt(Math.floor(this.time * 1e6)), ts = Array.from({ length: 8 }, (_, i) => Number((us >> BigInt(8 * i)) & 0xffn)), name = [...new TextEncoder().encode(this.ssid)];
+    return [...ts, 100, 0, 0x01, 0x04, 0, name.length, ...name, ...this.rates, 3, 1, this.channel, 42, 1, 0, ...this.moreRates];
+  }
+  /** 时间走到 t 秒：到点就发信标（每 102.4 毫秒一次；板子在别的信道上扫描时听不到） */
+  tick(t: number) {
+    this.time = t;
+    if (t >= this.nextBeacon) { this.nextBeacon = t + 0.1024; if (!this.heardOn || this.heardOn === this.channel) this.send(this.mgmt(8, BROADCAST, [...this.describe(), 5, 4, 0, 1, 0, 0])); }
+  }
+
+  /** 板子发来一帧 */
+  receive(frame: Uint8Array) {
+    const type = (frame[0] >> 2) & 3, subtype = frame[0] >> 4, from = frame.slice(10, 16);
+    if (type === 0) {
+      const body = frame.subarray(24);
+      if (subtype === 4) {                                               // 探测请求：「有谁在？」
+        let want = '', ch = 0;
+        for (let i = 0; i + 1 < body.length; i += 2 + body[i + 1]) { if (body[i] === 0) want = new TextDecoder().decode(body.subarray(i + 2, i + 2 + body[i + 1])); if (body[i] === 3) ch = body[i + 2]; }
+        if (ch) this.heardOn = ch;
+        if (ch && ch !== this.channel) return;                           // 它在别的信道上喊，这台热点听不到
+        this.note('rx', `探测请求${want ? `（找 ${want}）` : '（找所有网络）'}，信道 ${ch || '?'}`);
+        if (!want || want === this.ssid) { this.send(this.mgmt(5, from, this.describe())); this.note('tx', `探测响应：我是 ${this.ssid}`); }
+      } else if (subtype === 11) {                                       // 认证（开放网络只是走个过场）
+        const algo = body[0] | (body[1] << 8), step = body[2] | (body[3] << 8);
+        this.heardOn = this.channel;
+        this.note('rx', `认证请求（${algo === 0 ? '开放' : '算法 ' + algo}，第 ${step} 步）`);
+        this.send(this.mgmt(11, from, [0, 0, 2, 0, algo === 0 ? 0 : 13, 0])); this.note('tx', algo === 0 ? '认证通过' : '认证拒绝：只支持开放网络');
+      } else if (subtype === 0 || subtype === 2) {                       // 关联请求 / 重新关联
+        this.note('rx', '关联请求');
+        this.station = from;
+        this.send(this.mgmt(subtype + 1, from, [0x01, 0x04, 0, 0, 0x01, 0xc0, ...this.rates, ...this.moreRates])); this.note('tx', `关联成功：${macText(from)} 连上了`);
+      } else if (subtype === 10 || subtype === 12) { if (this.station && same(this.station, from)) this.station = null; this.note('rx', '断开连接'); }
+      else this.note('rx', `管理帧（子类型 ${subtype}），没处理`);
+      return;
+    }
+    if (type !== 2 || !(frame[1] & 1)) return;                           // 只管发往热点的数据帧
+    if (subtype & 4) return;                                             // 空数据帧（省电通知），不用管
+    const hdr = 24 + (subtype & 8 ? 2 : 0), src = frame.slice(10, 16), dst = frame.slice(16, 22), llc = frame.subarray(hdr, hdr + 8), etherType = (llc[6] << 8) | llc[7];
+    if (llc[0] !== 0xaa || llc[1] !== 0xaa) return;
+    this.ether(src, dst, etherType, frame.subarray(hdr + 8));
+  }
+  /** 发一个数据帧给板子（来自 src 这个 MAC） */
+  private data(to: Uint8Array, src: Uint8Array, etherType: number, payload: ArrayLike<number>) {
+    const s = (this.seq++ & 0xfff) << 4;
+    this.send(Uint8Array.from([0x08, 0x02, 0, 0, ...to, ...this.bssid, ...src, s & 0xff, s >> 8, 0xaa, 0xaa, 3, 0, 0, 0, ...u16(etherType), ...Array.from(payload)]));
+  }
+
+  // ── 局域网：只有网关一台机器 ──
+  private ether(src: Uint8Array, dst: Uint8Array, etherType: number, p: Uint8Array) {
+    if (etherType === 0x0806) {                                          // ARP：「谁是 192.168.4.1？」
+      const op = (p[6] << 8) | p[7], target = Array.from(p.subarray(24, 28)), sender = Array.from(p.subarray(14, 18));
+      if (op !== 1) return;
+      this.note('rx', `ARP：谁是 ${target.join('.')}？`);
+      if (target.every((x, i) => x === this.ip[i])) { this.data(src, this.bssid, 0x0806, [0, 1, 8, 0, 6, 4, 0, 2, ...this.bssid, ...this.ip, ...src, ...sender]); this.note('tx', `ARP：${this.ip.join('.')} 是我（${macText(this.bssid)}）`); }
+      return;
+    }
+    if (etherType !== 0x0800) return;
+    const ihl = (p[0] & 15) * 4, proto = p[9], to = Array.from(p.subarray(16, 20)), l4 = p.subarray(ihl, (p[2] << 8) | p[3]);
+    if (proto === 17 && ((l4[2] << 8) | l4[3]) === 67) return this.dhcp(src, l4.subarray(8));
+    if (proto === 1 && l4[0] === 8 && to.every((x, i) => x === this.ip[i])) {    // ping 网关
+      const reply = [0, 0, 0, 0, ...Array.from(l4.subarray(4))], c = checksum(reply); reply[2] = c >> 8; reply[3] = c & 255;
+      this.note('rx', 'ping 请求'); this.data(src, this.bssid, 0x0800, this.ipv4(1, this.ip, Array.from(p.subarray(12, 16)), reply)); this.note('tx', 'ping 回应');
+      return;
+    }
+    this.onIp?.(p);
+  }
+  private ipv4(proto: number, from: number[], to: number[], payload: number[]): number[] {
+    const h = [0x45, 0, ...u16(20 + payload.length), 0, 0, 0, 0, 64, proto, 0, 0, ...from, ...to], c = checksum(h); h[10] = c >> 8; h[11] = c & 255;
+    return [...h, ...payload];
+  }
+  private dhcp(client: Uint8Array, m: Uint8Array) {
+    let kind = 0; for (let i = 240; i < m.length && m[i] !== 255; i += 2 + m[i + 1]) { if (m[i] === 0) { i--; continue; } if (m[i] === 53) kind = m[i + 2]; }
+    if (kind !== 1 && kind !== 3) return;
+    this.note('rx', kind === 1 ? 'DHCP：有没有人能给我一个地址？' : `DHCP：我要用 ${this.lease.join('.')}`);
+    const reply = new Array(240).fill(0);
+    reply[0] = 2; reply[1] = 1; reply[2] = 6; for (let i = 4; i < 8; i++) reply[i] = m[i];        // 应答、以太网、事务号照抄
+    reply[10] = m[10]; reply[11] = m[11];
+    this.lease.forEach((x, i) => (reply[16 + i] = x)); this.ip.forEach((x, i) => (reply[20 + i] = x)); client.forEach((x, i) => (reply[28 + i] = x));
+    reply[236] = 99; reply[237] = 130; reply[238] = 83; reply[239] = 99;
+    reply.push(53, 1, kind === 1 ? 2 : 5, 54, 4, ...this.ip, 51, 4, 0, 1, 0x51, 0x80, 1, 4, 255, 255, 255, 0, 3, 4, ...this.ip, 6, 4, ...this.ip, 255);
+    const udp = [...u16(67), ...u16(68), ...u16(8 + reply.length), 0, 0, ...reply];
+    this.data(client, this.bssid, 0x0800, this.ipv4(17, this.ip, [255, 255, 255, 255], udp));
+    this.note('tx', kind === 1 ? `DHCP：可以用 ${this.lease.join('.')}` : `DHCP：${this.lease.join('.')} 归你了，网关 ${this.ip.join('.')}`);
+  }
+}

@@ -4,7 +4,7 @@
 import { Memory, RV32, type Mmio } from './rv32.ts';
 
 const KB = 1024, PAGE = 64 * KB;
-export const SRC = { I2C0: 29, GPIO: 16, UART0: 21, UART1: 22, USB_SERIAL_JTAG: 26, TG0_T0: 32, TG0_WDT: 33, TG1_T0: 34, TG1_WDT: 35, SYSTIMER0: 37, SYSTIMER1: 38, SYSTIMER2: 39, FROM_CPU0: 50 } as const;
+export const SRC = { WIFI_MAC: 0, I2C0: 29, GPIO: 16, UART0: 21, UART1: 22, USB_SERIAL_JTAG: 26, TG0_T0: 32, TG0_WDT: 33, TG1_T0: 34, TG1_WDT: 35, SYSTIMER0: 37, SYSTIMER1: 38, SYSTIMER2: 39, FROM_CPU0: 50 } as const;
 
 /** 从 ELF 里按物理地址取出要装载的段 */
 export function elfSegments(elf: Uint8Array): Array<{ paddr: number; vaddr: number; data: Uint8Array; memsz: number }> {
@@ -88,6 +88,44 @@ export class Esp32C3 {
   onUart: (byte: number, port: 'uart0' | 'usb') => void = () => {};
   onPin: (p: PinState) => void = () => {};
   /** 调试：没专门实现的寄存器被读 / 写时调用 */
+  /** 调试用：每一次外设寄存器读写都报一下 */
+  onTrace: ((kind: 'r' | 'w', addr: number, value: number) => void) | null = null;
+  // ── Wi-Fi MAC（0x60033000）──────────────────────────────
+  // 乐鑫没有公开这块寄存器。这里的布局是对着固件的读写一步步试出来的，和已经被逆向过的老款 ESP32 同构：
+  // 接收：固件把一串 DMA 描述符（长度字、缓冲区指针、下一个）的头写进 0x088，硬件收到一帧就填进「所有权在硬件」的那个描述符，
+  //       缓冲区里先是 48 字节的接收信息（信号强度、信道、时间戳、长度），后面是 802.11 帧；然后置中断状态 0xc3c，固件写 0xc40 清。
+  // 发送：固件把描述符地址的低 20 位写进发送槽的寄存器，最高两位置 1 就发；发完置「发送完成」中断和 0xcb0 里这个槽的位，固件写 0xcac 清。
+  // 没有模拟的：信道（发什么都收得到）、速率、重传、冲突、功率。
+  wifi = { intRaw: 0, txDone: 0, rxNext: 0, rxLast: 0, dropped: 0, sent: 0, received: 0 };
+  /** 板子发出了一帧 802.11（不含帧尾的校验） */
+  onWifiTx: ((frame: Uint8Array) => void) | null = null;
+  private wifiTx(plcp0: number, slot: number) {
+    const m = this.mem, parts: number[] = [];
+    for (let d = (0x3fc00000 | (plcp0 & 0xfffff)) >>> 0, n = 0; d && n < 16; n++) {
+      const w = m.read32(d) >>> 0, len = (w >>> 12) & 0xfff, buf = m.read32(d + 4) >>> 0;
+      for (let i = 0; i < len; i++) parts.push(m.read8(buf + i));
+      if (w & (1 << 30)) break; d = m.read32(d + 8) >>> 0;
+    }
+    this.wifi.sent++; this.wifi.intRaw |= 0x80; this.wifi.txDone |= 1 << slot; this.raise(SRC.WIFI_MAC, true);
+    this.onWifiTx?.(Uint8Array.from(parts.slice(0, Math.max(0, parts.length - 4))));
+  }
+  /** 空中来了一帧 802.11（不含校验）：放进固件准备好的接收缓冲区，触发接收中断。接收没开或者缓冲区满了返回 false。 */
+  wifiRx(frame: Uint8Array, o: { rssi?: number; channel?: number } = {}): boolean {
+    const m = this.mem; if (!this.wifi.rxNext && this.wifi.rxLast) this.wifi.rxNext = m.read32(this.wifi.rxLast + 8) >>> 0;
+    const d = this.wifi.rxNext;
+    if (!(this.peek(0x60033084) >>> 31) || !d) { this.wifi.dropped++; return false; }
+    const w = m.read32(d) >>> 0, size = w & 0xfff, buf = m.read32(d + 4) >>> 0, len = 48 + frame.length + 4;
+    if (!(w >>> 31) || len > size) { this.wifi.dropped++; return false; }
+    for (let i = 0; i < 48; i += 4) m.write32(buf + i, 0);
+    m.write32(buf, ((o.rssi ?? -45) & 0xff) | (0x0b << 8) | (((frame.length + 4) & 0xfff) << 16) | (1 << 28) | (1 << 30));   // 信号强度、速率、长度、「目的地址是我」「是我连的那个网络」 m.write32(buf + 8, ((o.channel ?? 6) & 15) << 8);
+    m.write32(buf + 12, Math.floor(this.time * 1e6) | 0); m.write32(buf + 20, -96 & 0xff); m.write32(buf + 44, (frame.length + 4) & 0xfff);
+    for (let i = 0; i < frame.length; i++) m.write8(buf + 48 + i, frame[i]);
+    for (let i = 0; i < 4; i++) m.write8(buf + 48 + frame.length + i, 0);
+    m.write32(d, size | (len << 12) | (1 << 30));                    // 长度、这一帧到此为止、所有权还给固件
+    this.wifi.rxLast = d; this.wifi.rxNext = m.read32(d + 8) >>> 0; this.wifi.received++;
+    this.wifi.intRaw |= 0x1000024; this.raise(SRC.WIFI_MAC, true);
+    return true;
+  }
   onUnknown: ((kind: 'r' | 'w', addr: number, value: number) => void) | null = null;
   /** 装载时值得知道的情况（比如 ROM 数据哪一块没对上） */
   notes: string[] = [];
@@ -316,8 +354,8 @@ export class Esp32C3 {
 
   // ── 外设寄存器 ──────────────────────────────────────────
   private mmio: Mmio = {
-    read: (addr, size) => { const a = addr & ~3, v = this.read32(a); return size === 4 ? v : (v >>> ((addr & 3) * 8)) & (size === 1 ? 0xff : 0xffff); },
-    write: (addr, size, value) => { const a = addr & ~3; if (size === 4) return this.write32(a, value); const sh = (addr & 3) * 8, mask = (size === 1 ? 0xff : 0xffff) << sh; this.write32(a, (this.peek(a) & ~mask) | ((value << sh) & mask)); },
+    read: (addr, size) => { const a = addr & ~3, v = this.read32(a); this.onTrace?.('r', a, v); return size === 4 ? v : (v >>> ((addr & 3) * 8)) & (size === 1 ? 0xff : 0xffff); },
+    write: (addr, size, value) => { const a = addr & ~3; if (this.onTrace) this.onTrace('w', a, size === 4 ? value : (this.peek(a) & ~((size === 1 ? 0xff : 0xffff) << ((addr & 3) * 8))) | ((value << ((addr & 3) * 8)) & ((size === 1 ? 0xff : 0xffff) << ((addr & 3) * 8)))); if (size === 4) return this.write32(a, value); const sh = (addr & 3) * 8, mask = (size === 1 ? 0xff : 0xffff) << sh; this.write32(a, (this.peek(a) & ~mask) | ((value << sh) & mask)); },
   };
   private peek(a: number) { return this.reg.get(a) ?? 0; }
   private read32(a: number): number {
@@ -371,7 +409,7 @@ export class Esp32C3 {
         if (o === 0x8d4 || o === 0x8cc) return 0;                                               // CMD：读写瞬间完成
         break;
       case 0x6000e: return a === 0x6000e050 ? this.peek(a) | (7 << 24) : (this.peek(a) | (1 << 24)) & ~(1 << 25);   // 模拟 I2C 主机：状态机空闲、不忙；PLL 校准已完成
-      case 0x60033: if (o === 0xd14) { const v = this.peek(a); return v & 2 ? v | 1 : v; } break;   // Wi-Fi MAC：让它停就立刻「停好了」
+      case 0x60033: if (o === 0xc3c) return this.wifi.intRaw; if (o === 0xcb0) return this.wifi.txDone; if (o === 0x08c) return this.wifi.rxNext; if (o === 0x090) return this.wifi.rxLast; if (o === 0xd14) { const v = this.peek(a); return v & 2 ? v | 1 : v; } break;   // Wi-Fi MAC：让它停就立刻「停好了」
       case 0x60006: { const d = RF_DONE[o]; if (d) return this.peek(a) | d; break; }              // 射频前端：各项校准的「完成」位立刻为 1
       case 0x6001f: case 0x60020: {                                                             // 定时器组 0 / 1
         const g = this.tg[page === 0x6001f ? 0 : 1];
@@ -504,6 +542,13 @@ export class Esp32C3 {
         if (o === 0x00) { this.onUart(v & 0xff, 'usb'); return; }
         if (o === 0x04) return;
         if (o === 0x10) { this.usbj.intEna = v; this.updateSerialIrq(); return; } if (o === 0x14) { this.usbj.intRaw &= ~v; this.updateSerialIrq(); return; }
+        break;
+      case 0x60033:
+        if (o === 0xcac) { this.wifi.txDone &= ~v; return; }
+        if (o === 0xc40) { this.wifi.intRaw &= ~v; this.raise(SRC.WIFI_MAC, this.wifi.intRaw !== 0); return; }
+        if (o === 0x084 && (v & 1)) { if (!this.wifi.rxNext && this.wifi.rxLast) this.wifi.rxNext = this.mem.read32(this.wifi.rxLast + 8) >>> 0; this.reg.set(a, v & ~1); return; }   // 固件往链表尾上接了新的缓冲区，让硬件重新看一眼；立刻完成
+        if (o === 0x088) this.wifi.rxNext = v >>> 0;                                                // 接收描述符链表的头
+        if (o >= 0xcc0 && o <= 0xd08 && (0xd08 - o) % 12 === 0 && (v >>> 30) === 3) { this.reg.set(a, v); this.wifiTx(v, (0xd08 - o) / 12); return; }   // 发送：每个发送槽一个寄存器，最高两位写 1 = 发
         break;
       case 0x600c0: if (o >= 0x28 && o <= 0x34) { this.reg.set(a, v); this.raise(SRC.FROM_CPU0 + ((o - 0x28) >> 2), !!(v & 1)); return; } break;   // 软件中断
       case 0x600c2:
