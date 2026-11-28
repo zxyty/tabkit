@@ -1,0 +1,27 @@
+[
+ {
+  "name": "1-new",
+  "js": "return { bench: tk.bench, name: tk.project.name, parts: tk.diagram.parts.map(p => p.id), box: document.querySelectorAll('#box .boxitem').length };",
+  "wait": 2500
+ },
+ {
+  "name": "2-built",
+  "js": "tk.arm({kind:'part', type:'resistor', attrs:{ohms:220}}); tk.pick({hole:'bb:d20'}); tk.arm({kind:'part', type:'led-5mm', attrs:{color:'green'}}); tk.pick({hole:'bb:c24'}); tk.arm({kind:'newwire', color:'#ff9f0a'}); tk.pick({hole:'bb:a8'}); tk.pick({hole:'bb:a20'}); tk.pick({hole:'bb:a25'}); tk.pick({hole:'bb:a6'}); document.getElementById('armCancel').click(); return { parts: tk.diagram.parts.map(p => p.id + '@' + Object.values(p.at ?? {}).slice(0, 2).join('/')).slice(1), wires: tk.diagram.wires.map(w => w.from + '→' + w.to) };",
+  "wait": 1200
+ },
+ {
+  "name": "3-run",
+  "js": "await tk.start(); tk.setCursor(1.2); const saved = JSON.parse(localStorage['tabkit.projects.v1'])[tk.project.id]; return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail), ledChanges: tk.run.lights[Object.keys(tk.run.lights)[0]].length, savedParts: saved.diagram.parts.length, savedWires: saved.diagram.wires.length };",
+  "wait": 1500
+ },
+ {
+  "name": "4-button-script",
+  "js": "tk.arm({kind:'part', type:'button-6mm', attrs:{}}); tk.pick({hole:'bb:e27'}); tk.arm({kind:'newwire', color:'#0a84ff'}); tk.pick({hole:'bb:a7'}); tk.pick({hole:'bb:a27'}); tk.pick({hole:'bb:a29'}); tk.pick({hole:'bb:a3'}); document.getElementById('armCancel').click(); tk.setCode(['from machine import Pin','import time','led = Pin(5, Pin.OUT)','btn = Pin(4, Pin.IN, Pin.PULL_UP)','while True:','    led.value(0 if btn.value() else 1)','    time.sleep_ms(10)',''].join(String.fromCharCode(10))); [...document.querySelectorAll('#scriptBox button')].find(b => b.textContent.includes('btn1')).click(); await tk.start(); tk.setCursor(1.15); return { steps: tk.project.steps, pass: tk.run.pass, on: tk.run.lights[Object.keys(tk.run.lights)[0]].filter(x => x[1] > 0.05).map(x => x[0]) };",
+  "wait": 1500
+ },
+ {
+  "name": "5-undo",
+  "js": "const n = tk.diagram.wires.length; document.getElementById('reset').click(); document.getElementById('reset').click(); return { before: n, after: tk.diagram.wires.length, code: tk.code.split(String.fromCharCode(10))[0] };",
+  "wait": 800
+ }
+]

@@ -95,12 +95,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
 
   // 面包板：白色塑料体 + 孔（实例化的小方孔）+ 电源轨色线 + 行列标记 + 里面的金属片（透视时才看得见）
   let holes: string[] = [], holeIM: THREE.InstancedMesh = null as any;
+  /** Uno 排母上的每个孔也能点（接线用），和面包板的孔放在同一组里 */
+  let unoPins: string[] = [];
   const bbGroup = new THREE.Group(); scene.add(bbGroup);
   const strips = new Map<string, THREE.Mesh>(); let xrayOn = false, hot: string | null = null;
   const copper = () => new THREE.MeshStandardMaterial({ color: '#f0a23c', metalness: 0.55, roughness: 0.35, emissive: '#ff9a1f', emissiveIntensity: 0.25, transparent: true, opacity: 0.78, depthWrite: false });
   function paintStrips() { for (const [k, m] of strips) { const on = k === hot; m.visible = xrayOn || on; const mat = m.material as THREE.MeshStandardMaterial; mat.emissiveIntensity = on ? 2.4 : 0.25; mat.opacity = on ? 1 : 0.7; mat.color.set(on ? '#ffd27a' : '#f0a23c'); m.scale.set(on ? 1.5 : 1, on ? 3 : 1, 1); m.renderOrder = on ? 6 : 3; (mat as any).depthTest = !on; } }
   function buildBoards() {
-    bbGroup.clear(); strips.clear(); holes = allHoles();
+    bbGroup.clear(); strips.clear(); holes = [...allHoles(), ...unoPins];
     for (const [id, at] of BBS) {
       const board = buildBreadboard(); board.position.set(at.x, 0, at.z); bbGroup.add(shadow(board));
       // 金属片：中间每列上下各一条（5 个孔），电源轨每条一整根
@@ -109,7 +111,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     }
     holeIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1.02, 0.06, 1.02), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75 }), holes.length);
     const m = new THREE.Matrix4();
-    holes.forEach((h, i) => { const p = terminalPos(h)!; m.setPosition(p.x, TOP - 0.005, p.z); holeIM.setMatrixAt(i, m); holeIM.setColorAt(i, new THREE.Color('#201f1b')); });
+    holes.forEach((h, i) => { const p = terminalPos(h)!; m.setPosition(p.x, p.y - 0.005, p.z); holeIM.setMatrixAt(i, m); holeIM.setColorAt(i, new THREE.Color('#201f1b')); });
     bbGroup.add(holeIM); paintStrips();
   }
   buildBoards();
@@ -144,6 +146,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
         if (hole) { if (esp) boards.remove(esp.group); esp = buildC3DevKitM1(); esp.group.rotation.y = -Math.PI / 2; esp.group.position.set(hole.x - j315.y, TOP, hole.z - j315.x); esp.group.userData.part = p.id; boards.add(shadow(esp.group)); espAt = new THREE.Vector3(hole.x + C3_SIZE.d / 2, TOP + 6, hole.z - C3_SIZE.w / 2 + 1.27); }
       }
     }
+    if (uno && !unoPins.length) { unoPins = Object.keys(UNO_PINS).filter((k) => k !== 'NC').map((k) => 'uno:' + k); buildBoards(); }
     if (first) view('desk');
     for (const p of d.parts) {
       const def = opts.defs[p.type];

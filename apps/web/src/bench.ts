@@ -1,0 +1,113 @@
+// 自由搭建的「工程」：不跟着课程走，自己摆元件、接线、写程序、通电。
+// 工程存在这台设备的浏览器里（localStorage），可以导出成一个 JSON 文件带走、再导入。
+import type { Diagram, PartDef } from '../../../packages/board/src/index.ts';
+
+export type ScriptStep = { at: number; press?: string; for?: number; set?: string; temp?: number; humidity?: number };
+export type Project = {
+  id: string; name: string; updated: number;
+  diagram: Diagram;
+  /** 板子上的程序（没有开发板就是 null） */
+  code: string | null;
+  /** 通电脚本：通电几秒，中途做哪些动作 */
+  seconds: number; steps: ScriptStep[];
+};
+
+const KEY = 'tabkit.projects.v1';
+const read = (): Record<string, Project> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } };
+const write = (all: Record<string, Project>): boolean => { try { localStorage.setItem(KEY, JSON.stringify(all)); return true; } catch { return false; } };
+
+export const listProjects = (): Project[] => Object.values(read()).sort((a, b) => b.updated - a.updated);
+export const loadProject = (id: string): Project | null => read()[id] ?? null;
+/** 存不进去（浏览器禁用了存储、或者满了）返回 false */
+export function saveProject(p: Project): boolean { const all = read(); all[p.id] = { ...p, updated: Date.now() }; return write(all); }
+export function deleteProject(id: string) { const all = read(); delete all[id]; write(all); }
+const newId = () => 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+
+export const DEFAULT_CODE = {
+  micropython: `# 板子上的程序（MicroPython）。改完点「用这份代码」，再通电
+from machine import Pin
+import time
+
+led = Pin(5, Pin.OUT)
+while True:
+    led.value(not led.value())
+    time.sleep_ms(500)
+`,
+  arduino: `// 板子上的程序（Arduino）。改完点「用这份代码」，会先编译，再通电
+void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}
+`,
+};
+
+/** ESP32-C3-DevKitM-1 插在面包板上的位置：两排针分别落在 b 行和 i 行，USB 口朝左 */
+export function espPlacement(def: PartDef, c0 = 3): Record<string, string> {
+  const at: Record<string, string> = {};
+  for (const p of def.pins) { const [hdr, n] = String(p.id).split('.'); at[p.id] = `bb:${hdr === 'J1' ? 'i' : 'b'}${c0 + 15 - +n}`; }
+  return at;
+}
+
+export const TEMPLATES: Array<{ id: string; name: string; about: string; make: (defs: Record<string, PartDef>) => Pick<Project, 'diagram' | 'code'> }> = [
+  { id: 'esp32', name: 'ESP32 + 面包板', about: '写 MicroPython，能连 Wi-Fi', make: (defs) => ({ diagram: { parts: [{ id: 'bb', type: 'breadboard-half' }, { id: 'esp', type: 'esp32-c3-devkitm-1', at: espPlacement(defs['esp32-c3-devkitm-1']) }], wires: [] }, code: DEFAULT_CODE.micropython }) },
+  { id: 'uno', name: 'Arduino Uno + 面包板', about: '写 Arduino 程序，5V', make: () => ({ diagram: { parts: [{ id: 'uno', type: 'arduino-uno' }, { id: 'bb', type: 'breadboard-half' }], wires: [] }, code: DEFAULT_CODE.arduino }) },
+  { id: 'battery', name: '电池盒 + 面包板', about: '不写程序，只搭电路', make: () => ({ diagram: { parts: [{ id: 'bb', type: 'breadboard-half' }, { id: 'bat', type: 'battery-3aa', at: { POS: 'bb:bp.1', NEG: 'bb:bn.1' } }], wires: [] }, code: null }) },
+  { id: 'blank', name: '只有面包板', about: '从零开始', make: () => ({ diagram: { parts: [{ id: 'bb', type: 'breadboard-half' }], wires: [] }, code: null }) },
+];
+export function newProject(template: string, defs: Record<string, PartDef>, name?: string): Project {
+  const t = TEMPLATES.find((x) => x.id === template) ?? TEMPLATES[0], n = listProjects().length + 1;
+  const p: Project = { id: newId(), name: name ?? `我的工程 ${n}`, updated: Date.now(), seconds: 5, steps: [], ...t.make(defs) };
+  saveProject(p); return p;
+}
+/** 导入别处导出的工程文件：只认识的字段才留下 */
+export function importProject(text: string): Project {
+  const j = JSON.parse(text);
+  if (!j || !Array.isArray(j.diagram?.parts) || !Array.isArray(j.diagram?.wires)) throw new Error('这不是 Tabkit 的工程文件');
+  const p: Project = { id: newId(), name: String(j.name ?? '导入的工程').slice(0, 60), updated: Date.now(), diagram: { parts: j.diagram.parts, wires: j.diagram.wires }, code: typeof j.code === 'string' ? j.code : null, seconds: Math.max(1, Math.min(60, +j.seconds || 5)), steps: Array.isArray(j.steps) ? j.steps : [] };
+  saveProject(p); return p;
+}
+export const exportProject = (p: Project) => JSON.stringify({ tabkit: 1, name: p.name, diagram: p.diagram, code: p.code, seconds: p.seconds, steps: p.steps }, null, 2);
+
+export const boardOf = (d: Diagram): 'esp32-c3-devkitm-1' | 'arduino-uno' | null => (d.parts.some((p) => p.type.startsWith('esp32')) ? 'esp32-c3-devkitm-1' : d.parts.some((p) => p.type === 'arduino-uno') ? 'arduino-uno' : null);
+
+/** 把工程包装成和一节课一样的结构，页面其余部分就不用分两套写 */
+export function benchLesson(p: Project) {
+  const board = boardOf(p.diagram), esp = board?.startsWith('esp32');
+  return {
+    id: 'bench', bench: true, title: { 'zh-CN': p.name }, board, hints: [],
+    box: [{ part: 'resistor', count: 99 }, { part: 'led-5mm', count: 99 }, { part: 'button-6mm', count: 99 }, { part: 'oled-ssd1306', count: 9 }, { part: 'aht20', count: 9 }, { part: 'battery-3aa', count: 1 }, { part: 'wifi-router', count: 1 }],
+    start: board ? { code: esp ? { micropython: './main.py' } : { arduino: './sketch.ino' } } : {},
+    promises: [{ id: 'safe', text: { 'zh-CN': '什么都不损坏' } }, ...(esp ? [{ id: 'alive', text: { 'zh-CN': '程序没有出错停下' } }] : [])],
+    scenarios: [{ id: 'script', name: { 'zh-CN': `通电 ${p.seconds} 秒` }, run: p.seconds, steps: p.steps, expect: [{ promise: 'safe', damaged: [] }, ...(esp ? [{ promise: 'alive', damaged: [], running: true }] : [])] }],
+  };
+}
+
+/** 把一个元件放到面包板上：点的那个孔是第一只脚，其余的脚按元件的形状落在哪些孔。放不了返回原因 */
+export function footprint(def: PartDef, hole: string): Record<string, string> | string {
+  const m = /^(bb\d*):([a-j])(\d+)$/.exec(hole); if (!m) return '元件要插在中间的孔里（a–j 行）';
+  const [, bb, row, c] = m, col = +c, kind = def.model?.kind, at = (r: string, k: number) => `${bb}:${r}${col + k}`;
+  const fits = (n: number) => col + n <= 30;
+  if (kind === 'diode') return fits(1) ? { [def.model.a]: hole, [def.model.k]: at(row, 1) } : '右边放不下另一只脚，换个孔';
+  if (kind === 'resistor') return fits(4) ? { [def.model.a]: hole, [def.model.b]: at(row, 4) } : '右边放不下另一只脚（要隔 4 个孔），换个孔';
+  if (kind === 'switch') return fits(2) ? { '1a': at('e', 0), '1b': at('f', 0), '2a': at('e', 2), '2b': at('f', 2) } : '右边放不下，换个孔';
+  if (kind === 'i2c') { const pins = def.pins.map((p: any) => p.id as string); return fits(pins.length - 1) ? Object.fromEntries(pins.map((id: string, k: number) => [id, at(row, k)])) : '右边放不下这一排针，换个孔'; }
+  return '这个元件不是插在面包板上的';
+}
+/** 放的时候给人看的一句话 */
+export function placeHint(def: PartDef): string {
+  const kind = def.model?.kind;
+  return kind === 'diode' ? '点一个孔放 LED 的长脚（短脚在右边一个孔）' : kind === 'resistor' ? '点一个孔放电阻的一只脚（另一只脚在右边第 4 个孔）' : kind === 'switch' ? '点一个孔：按键会跨在中间的槽上，占这一列和右边隔一列' : kind === 'i2c' ? `点一个孔放最左边那只脚（${def.pins[0].id}），其余 ${def.pins.length - 1} 只脚往右排；模块朝你这边平躺` : '点一个孔';
+}
+/** 给新元件起一个没用过的名字：r1、led2、btn1… */
+export function freshId(d: Diagram, type: string): string {
+  const base = ({ resistor: 'r', 'led-5mm': 'led', 'button-6mm': 'btn', 'oled-ssd1306': 'oled', aht20: 'sensor', 'battery-3aa': 'bat', 'wifi-router': 'router', wire: 'w' } as Record<string, string>)[type] ?? type.replace(/[^a-z]/g, '').slice(0, 4);
+  const used = new Set([...d.parts.map((p) => p.id), ...d.wires.map((w) => w.id)]);
+  if ((type === 'battery-3aa' || type === 'wifi-router') && !used.has(base)) return base;
+  for (let n = 1; ; n++) if (!used.has(base + n)) return base + n;
+}

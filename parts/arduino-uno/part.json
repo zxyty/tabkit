@@ -190,6 +190,56 @@
         "zh-CN": "地"
       },
       "ground": true
+    },
+    {
+      "id": "GND3",
+      "name": {
+        "zh-CN": "地（数字排针一侧，AREF 旁边）"
+      },
+      "label": "GND",
+      "ground": true
+    },
+    {
+      "id": "VIN",
+      "name": {
+        "zh-CN": "外接电源输入（仿真里没有接）"
+      },
+      "unused": true
+    },
+    {
+      "id": "IOREF",
+      "name": {
+        "zh-CN": "引脚电压参考（仿真里没有接）"
+      },
+      "unused": true
+    },
+    {
+      "id": "AREF",
+      "name": {
+        "zh-CN": "模拟参考电压（仿真里没有接，analogRead 固定按 5V）"
+      },
+      "unused": true
+    },
+    {
+      "id": "RESET",
+      "name": {
+        "zh-CN": "复位（仿真里没有接）"
+      },
+      "unused": true
+    },
+    {
+      "id": "SDA",
+      "name": {
+        "zh-CN": "和 A4 是同一只脚（仿真里没有接）"
+      },
+      "unused": true
+    },
+    {
+      "id": "SCL",
+      "name": {
+        "zh-CN": "和 A5 是同一只脚（仿真里没有接）"
+      },
+      "unused": true
     }
   ],
   "gpio": {
@@ -214,7 +264,20 @@
           "zh-CN": "引脚输出 {i}，是上限 {i_max} 的两倍，内部驱动管烧坏，这个引脚以后输出不了高电平"
         }
       }
-    ]
+    ],
+    "pull": {
+      "up_ohms": 35000,
+      "note": {
+        "zh-CN": "内部上拉 20–50kΩ（数据手册），这里取 35kΩ"
+      }
+    },
+    "thresholds": {
+      "vih": 3,
+      "vil": 1.5,
+      "note": {
+        "zh-CN": "5V 供电时输入高电平至少 0.6 × VCC、低电平至多 0.3 × VCC（数据手册）"
+      }
+    }
   },
   "visual": {
     "model3d": "./model.ts"

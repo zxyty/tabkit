@@ -137,3 +137,15 @@ h3 { margin: 0 0 6px; font-size: 14px; } h4 { margin: 14px 0 6px; font-size: 11.
   .center > .guide { position: static; width: auto; flex: none; }
   .hud .title small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 }
+
+/* 自由搭建 */
+.field { height: 30px; min-width: 0; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line2); background: rgba(255,255,255,.04); color: inherit; font: inherit; font-size: 12.5px; }
+.field:focus { outline: 2px solid rgba(255,255,255,.35); outline-offset: 1px; } select.field { padding-right: 2px; } .field.num { width: 58px; text-align: right; }
+.projectbox .field { width: 100%; margin-bottom: 8px; font-weight: 600; } .btnrow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.scriptbox .srow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; padding: 3px 0; } .scriptbox .x { margin-left: auto; width: 26px; height: 26px; border-radius: 13px; border: 0; background: transparent; color: var(--mute); font-size: 16px; }
+.boxrow { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 96px; gap: 6px; align-items: stretch; } .boxrow .field { height: auto; }
+.boardpick { grid-column: 1 / -1; padding: 8px 4px 0; border-top: 1px solid var(--line2); margin-top: 4px; } .boardpick small { display: block; }
+.frow { display: grid; grid-template-columns: 84px 1fr; gap: 8px; align-items: center; padding: 3px 0; font-size: 12.5px; }
+.ico.wire { background: linear-gradient(90deg, #ff453a, #ffd60a); border-radius: 99px; height: 5px; align-self: center; } .ico.aht20 { background: #4a2a86; border-radius: 3px; } .ico.oled-ssd1306 { background: #10397f; border-radius: 3px; box-shadow: inset 0 -5px 0 #05070a; } .ico.button-6mm { background: #17171a; border-radius: 3px; box-shadow: inset 0 0 0 2px #b9bec7; } .ico.battery-3aa { background: linear-gradient(90deg, #1f6f49 70%, #d8a531 70%); border-radius: 3px; } .ico.wifi-router { background: #eceef1; border-radius: 3px; }
+body.bench #scrub { height: 168px; }
+@media (max-width: 760px) { body.bench #scrub { height: 150px; } .boxrow { grid-template-columns: 1fr 88px; } }

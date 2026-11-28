@@ -1,0 +1,21 @@
+// 编译服务：页面把 Arduino 草图发过来，这里编成固件发回去。
+//   node apps/server/compile.mjs      监听 127.0.0.1:5313（PORT 可改），页面开发服务器把 /compile 转发过来
+// 只编译、不运行提交的代码；限制见 arduino.mjs。对外开放之前，建议再放进容器或单独的低权限账号里跑。
+import http from 'node:http';
+import { compile, available, LIMITS } from './arduino.mjs';
+
+const json = (res, code, o) => res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }).end(JSON.stringify(o));
+const PORT = +(process.env.PORT ?? 5313);
+http.createServer(async (req, res) => {
+  try {
+    const p = new URL(req.url, 'http://x').pathname;
+    if (p === '/compile/info') return json(res, 200, { arduino: available(), limits: LIMITS });
+    if (p === '/compile/arduino' && req.method === 'POST') {
+      const chunks = []; let n = 0;
+      for await (const c of req) { n += c.length; if (n > LIMITS.sourceBytes * 2) return json(res, 413, { ok: false, errors: [], text: '草图太大了' }); chunks.push(c); }
+      let body; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return json(res, 400, { ok: false, errors: [], text: '请求不是 JSON' }); }
+      return json(res, 200, await compile(body.source));
+    }
+    json(res, 404, { error: 'not found' });
+  } catch (e) { try { json(res, 500, { ok: false, errors: [], text: String(e?.message ?? e).slice(0, 200) }); } catch {} }
+}).listen(PORT, '127.0.0.1', () => console.log(`编译服务在 127.0.0.1:${PORT}，Arduino 工具链${available() ? '可用' : '没装'}`));

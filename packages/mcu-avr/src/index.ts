@@ -1,5 +1,5 @@
 // Arduino Uno（ATmega328P，16MHz），封装 avr8js：跑真的 .hex 固件，把引脚变化报出来。
-import { CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig, AVRTimer, timer0Config, timer1Config, timer2Config, AVRUSART, usart0Config, PinState } from 'avr8js';
+import { CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig, AVRTimer, timer0Config, timer1Config, timer2Config, AVRUSART, usart0Config, PinState, AVRADC, adcConfig } from 'avr8js';
 
 export type PinChange = { pin: string; mode: 'out' | 'in'; level: 0 | 1; pullup: boolean };
 export const F_CPU = 16_000_000;
@@ -20,6 +20,9 @@ export class Uno {
   pins: Record<string, PinChange> = {};
   onPin: (p: PinChange) => void = () => {};
   private ports: Array<[AVRIOPort, (bit: number) => string | null]>;
+  private adc: AVRADC;
+  /** 每只输出脚最近几次翻转的时刻（周期数）和翻转后的电平：用来认出 analogWrite 的 PWM */
+  private edges: Record<string, Array<[number, 0 | 1]>> = {};
 
   constructor(hex: string) {
     this.cpu = new CPU(new Uint16Array(0x8000));
@@ -28,6 +31,7 @@ export class Uno {
     new AVRTimer(this.cpu, timer0Config); new AVRTimer(this.cpu, timer1Config); new AVRTimer(this.cpu, timer2Config);
     const usart = new AVRUSART(this.cpu, usart0Config, F_CPU);
     usart.onByteTransmit = (v) => { this.serial += String.fromCharCode(v); };
+    this.adc = new AVRADC(this.cpu, adcConfig);
     this.ports = [[d, (i) => `D${i}`], [b, (i) => (i <= 5 ? `D${i + 8}` : null)], [c, (i) => (i <= 5 ? `A${i}` : null)]];
     for (const [port, name] of this.ports) {
       const read = () => { for (let i = 0; i < 8; i++) { const pin = name(i); if (pin) this.update(pin, port.pinState(i)); } };
@@ -40,8 +44,24 @@ export class Uno {
     const cur = this.pins[pin];
     if (cur && cur.mode === next.mode && cur.level === next.level && cur.pullup === next.pullup) return;
     this.pins[pin] = next;
+    if (cur && cur.mode === 'out' && next.mode === 'out') { const e = (this.edges[pin] ??= []); e.push([this.cpu.cycles, next.level]); if (e.length > 9) e.shift(); } else delete this.edges[pin];
     if (cur) this.onPin(next);
   }
+
+  /** 外面的电路把一只输入脚拉高 / 拉低（digitalRead 读到的就是它） */
+  setInput(pin: string, high: boolean) { for (const [port, name] of this.ports) for (let i = 0; i < 8; i++) if (name(i) === pin) port.setPin(i, high); }
+  /** 模拟输入脚 A0–A5 上的电压（伏），analogRead 按 5V 参考换算成 0–1023 */
+  setAnalog(channel: number, volts: number) { this.adc.channelValues[channel] = Math.max(0, Math.min(5, volts)); }
+  /** 这只脚是不是正在输出 PWM（analogWrite）：最近 12 毫秒里翻转了 4 次以上就算。返回占空比 0–1 和频率 */
+  pwm(pin: string): { duty: number; freq: number } | null {
+    const e = this.edges[pin]; if (!e || e.length < 5 || this.cpu.cycles - e[e.length - 5][0] > 0.012 * F_CPU) return null;
+    const n = 3, first = e.length - n; let high = 0;                                              // 只看最近一个完整周期：换占空比时不会把新旧波形平均到一起
+    for (let i = first; i < e.length - 1; i++) if (e[i][1]) high += e[i + 1][0] - e[i][0];
+    const span = e[e.length - 1][0] - e[first][0];
+    return span > 0 ? { duty: high / span, freq: F_CPU / (span / ((n - 1) / 2)) } : null;
+  }
+  /** 取走串口上新出来的字 */
+  takeSerial(): string { const s = this.serial; this.serial = ''; return s; }
 
   /** 已经跑过的仿真时间（秒） */
   get time() { return this.cpu.cycles / F_CPU; }

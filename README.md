@@ -5,6 +5,10 @@
 零基础的人从「点亮一颗 LED」走到「几块板子联网、带外壳、能出 PCB」：在 3D 桌面上把元件插到面包板上、写代码、跑真的固件。
 接错、烧坏、跑不通时，它会指着那根线、那个引脚、那一行代码告诉你**为什么**，再带你修好。
 
+![自由搭建：自己放的按键、LED、电阻和导线，改过的程序，「第 1 秒按一下 btn1」的通电脚本；底下是逐信号的时间轴](docs/images/bench-esp32.png)
+
+![自由搭建里的 Uno：页面里写的 Arduino 程序现编成固件，analogWrite 逐级调亮，串口打印出来](docs/images/bench-uno.png)
+
 ![第 0 课：讲解时把面包板「看穿」，橙色的是孔下面的金属片，亮起来的是第 12 列 a–e 那一条](docs/images/lesson00-guide.png)
 
 ![第 0 课修好以后：电池、电阻、LED 在面包板上连成回路，LED 亮着，电流 11mA](docs/images/lesson00-lit.png)
@@ -46,6 +50,16 @@
 （这些图都是无头 Chromium 打开页面跑出来的真实画面，没有显卡，3D 是软件渲染。）
 
 ## 现在能做什么
+
+- **自由搭建**（`?bench`，或者在顶上的下拉里选「新建」）：不跟课程走，自己从空桌面搭。
+  - 工程存在这台设备的浏览器里，每改一步自动存；可以导出成一个 JSON 文件、再导入。四个起点：ESP32 + 面包板、Arduino Uno + 面包板、电池盒 + 面包板、只有面包板。
+  - 元件盒里的东西不限量：导线（选颜色，点两个孔；Uno 排母上的每个孔也能点）、电阻（选阻值）、LED（选颜色）、按键、OLED 屏、温湿度传感器、电池盒、路由器、再拼面包板。点元件可以改参数（阻值、颜色、路由器的网络名和密码、网关页面的内容）或者拿走。有撤销。
+  - 程序直接在页面里改：ESP32 是 MicroPython；Uno 是 Arduino，由编译服务现编成固件，编不过会列出行号并标红。
+  - 通电脚本：通电几秒、第几秒按哪个按键、第几秒温度变成多少，每次通电照着做一遍，所以结果可以重复。
+  - 时间轴是逐信号的：每颗 LED 的亮度、程序用到的每只引脚的输出和输入（PWM 显示占空比，悬空的输入标红）、按键按下的时段、损坏和程序出错的时刻。
+  - 每次通电自动检查两件事：有没有元件损坏、程序有没有出错停下。自己定「应该发生什么」的检查还没有。
+- **Arduino 编译服务**（`apps/server/compile.mjs`）：页面把草图发过去，服务器用 avr-gcc 和 Arduino 核心库编成 Uno 的固件发回来（核心库预先编成静态库，一份草图几十毫秒）。和 Arduino IDE 一样会自动补函数声明。只编译不运行；草图不能引用服务器上的文件（`#include` 只许 `<库名>`，拒绝 `.incbin` 之类），限制大小、时间和并发。现在只有核心库，Wire、SPI、Servo 这些库还没带上。对外开放之前建议再放进容器里。
+- **Uno 上自己写的程序**：数字输出、数字输入（含内部上拉，悬空会读到噪声）、`analogRead`（A0–A5，按 5V 参考）、`Serial` 输出、`analogWrite`（按量到的占空比算平均电流）都接到了电路上。没有的：I2C、SPI、`Serial` 输入、外部中断以外的定时细节没有专门验证。
 
 - **第 0 课「面包板：不用焊接搭电路」**（默认打开的就是它）：给完全没碰过的人。没有开发板也没有程序，只有电池盒、电阻、LED。
   - 先是六步讲解：面包板是干什么的 → 把板子「看穿」，看孔下面的金属片 → 中间每列 5 个孔是一条 → 两边电源轨是一整排 → 电流要绕一圈 → 轮到你。每一步工作台跟着换镜头、亮起对应的金属片。
@@ -127,7 +141,9 @@ pnpm install
 pnpm dev          # 打开 http://127.0.0.1:5311/
 # AI 老师（可选）：把密钥放在 ~/.deepseek.key，或用 LLM_KEY_FILE / LLM_BASE / LLM_MODEL 指到别的 OpenAI 兼容接口
 node apps/server/agent.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+# Arduino 编译服务（可选，Uno 上改程序要用）：需要 gcc-avr、avr-libc、arduino-core-avr
+node apps/server/compile.mjs
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/lessons-sdk/test/lesson07.test.ts packages/lessons-sdk/test/uno-free.test.ts apps/server/test/arduino.test.mjs packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

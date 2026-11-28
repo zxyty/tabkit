@@ -48,6 +48,8 @@ export class Sim {
   board: Uno | null = null;
   esp: { soc: Esp32C3; repl: Repl; t0: number; pinOf: Map<number, Pin>; used: Set<number>; bus: Set<number>; inputs: Map<string, { level: 0 | 1; floating: boolean; until: number }>; thresholds: { vih: number; vil: number } } | null = null;
   boardId: string | null = null;
+  /** Uno 上程序碰过的引脚（没碰过的保持高阻，不算「悬空的输入」） */
+  private unoUsed = new Set<string>(); private unoDuty = new Map<string, { v: number | undefined; n: number }>(); private unoIn = new Map<string, { level: 0 | 1; floating: boolean; until: number }>();
   /** 能感受环境的器件（现在只有温湿度传感器） */
   sensors = new Map<string, Aht20>();
   /** 空中的热点（接线图里的路由器元件） */
@@ -70,9 +72,11 @@ export class Sim {
     const pinComp = (id: string) => this.circuit.comps.find((x) => x.id === id) as Pin | undefined;
     if ('hex' in firmware) {
       this.board = new Uno(firmware.hex);
-      const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; c.mode = mode; c.level = level; this.touch(); this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level }); };
-      for (const p of Object.values(this.board.pins)) if (p.mode === 'out') apply(p.pin, p.mode, p.level);
-      this.board.onPin = (p) => apply(p.pin, p.mode, p.level);
+      const uno = this.board;
+      // 输出 PWM 的脚每毫秒翻转好几次：不逐次记，只在占空比变了的时候记一条（见 step 里的 unoPwm）
+      const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1, pullup = false) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; const pull = mode === 'in' && pullup ? 'up' : null; this.unoUsed.add(pin); c.mode = mode; c.level = level; c.pull = pull; if (mode === 'in') { c.duty = undefined; if (!this.unoIn.has(pin)) uno.setInput(pin, pullup); } this.touch(); if (c.duty == null || mode === 'in') this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level, pull }); };
+      for (const p of Object.values(uno.pins)) if (p.mode === 'out') apply(p.pin, p.mode, p.level);
+      uno.onPin = (p) => apply(p.pin, p.mode, p.level, p.pullup);
     } else {
       // 上电，等 MicroPython 起来，再像 mpremote 那样把程序交给它跑；情景时间从程序开始跑的那一刻算起
       const soc = new Esp32C3({ rom: firmware.rom, flash: firmware.flash }), repl = new Repl(soc);
@@ -82,6 +86,7 @@ export class Sim {
       this.esp = { soc, repl, t0: 0, pinOf, used: new Set(), bus: new Set(), inputs: new Map(), thresholds: defs[b.type].gpio.thresholds ?? { vih: 2.475, vil: 0.825 } };
       soc.onPin = (p) => {
         const c = pinOf.get(p.gpio); if (!c) return;
+        if (!p.output && p.pullup && c.pull !== 'up' && !this.esp!.inputs.has(c.id)) soc.setInput(p.gpio, 1);      // 刚设成带上拉的输入：电路求解之前先当它是高，免得程序头几毫秒读到一个假的低电平
         this.esp!.used.add(p.gpio);                      // 程序配置过的引脚才参与电路；没碰过的脚保持高阻，不算「悬空的输入」
         const mode = p.output ? 'out' : 'in', pull = p.output ? null : p.pullup ? 'up' : p.pulldown ? 'down' : null, rout = DRIVE_OHMS[p.drive] ?? 33;
         if (p.i2c) this.esp!.bus.add(p.gpio); else this.esp!.bus.delete(p.gpio);
@@ -189,6 +194,27 @@ export class Sim {
       st.level = level; st.floating = floating; e.inputs.set(c.id, st);
     }
   }
+  /** Uno：PWM 占空比进电路；电路里的电压回到输入脚（高于 3V 算高、低于 1.5V 算低，中间保持）和模拟输入；串口输出按行记下来 */
+  private unoSync(s: Solution) {
+    const uno = this.board!, id = this.boardId!; this.floating ??= this.circuit.floatingNodes();
+    for (const pin of this.unoUsed) {
+      const c = this.circuit.comps.find((x) => x.id === `${id}:${pin}`) as Pin | undefined; if (!c) continue;
+      if (c.mode === 'out') {
+        const pw = uno.pwm(pin), seen = pw ? Math.round(pw.duty * 100) / 100 : undefined, was = this.unoDuty.get(pin), count = was && was.v === seen ? was.n + 1 : 1, steady = count >= 3; this.unoDuty.set(pin, { v: seen, n: count });
+        const duty = steady ? seen : c.duty;                                  // 连着三毫秒量到同一个占空比才算数（换占空比的那一下，新旧波形混在一起）
+        if (duty !== c.duty) { c.duty = duty; if (duty != null) c.level = 1; else c.level = uno.pins[pin].level; this.touch(); this.events.push({ t: this.t, kind: 'pin', id: c.id, mode: 'out', level: c.level, pwm: pw ? { duty: duty!, freq: Math.round(pw.freq) } : undefined }); }
+        this.unoIn.delete(pin); continue;
+      }
+      const v = s.v[c.node] ?? 0, st = this.unoIn.get(pin) ?? { level: 0 as 0 | 1, floating: false, until: 0 }, floating = this.floating.has(c.node) && !c.pull, fresh = !this.unoIn.has(pin);
+      if (floating !== st.floating) { this.events.push({ t: this.t, kind: 'floating', id: c.id, floating }); st.until = 0; }
+      let level = st.level;
+      if (floating) { if (this.t >= st.until) { level = this.rand() < 0.5 ? 0 : 1; st.until = this.t + 0.004 + this.rand() * 0.05; } } else if (v >= 3) level = 1; else if (v <= 1.5) level = 0;
+      if (level !== st.level || fresh) { uno.setInput(pin, !!level); this.events.push({ t: this.t, kind: 'input', id: c.id, level, floating, volts: +v.toFixed(3) }); }
+      st.level = level; st.floating = floating; this.unoIn.set(pin, st);
+    }
+    for (let ch = 0; ch < 6; ch++) { const c = this.circuit.comps.find((x) => x.id === `${id}:A${ch}`) as Pin | undefined; if (c) uno.setAnalog(ch, s.v[c.node] ?? 0); }
+    for (const ch of uno.takeSerial()) { if (ch === '\n') this.flushSerial(); else if (ch !== '\r') this.serialLine += ch; }
+  }
   private drainSerial() {
     for (const ch of this.esp!.repl.take()) {
       if (ch === '\x04') { this.flushSerial(); this.serialErr = true; continue; }
@@ -201,6 +227,7 @@ export class Sim {
     if (this.esp) { this.esp.soc.run(this.esp.t0 + this.t + this.dt - this.esp.soc.time); for (const a of this.aps) a.ap.tick(this.t); this.drainSerial(); } else this.board?.runUntil(this.t + this.dt);
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
+    else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
     const key = Object.values(s.i).map((x) => x.toFixed(5)).join(',');
     if (key !== this.lastReading) { this.lastReading = key; this.events.push({ t: this.t, kind: 'reading', i: { ...s.i }, v: { ...s.v } }); }
     const broke = this.circuit.step(this.dt);

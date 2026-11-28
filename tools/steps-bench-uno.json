@@ -1,0 +1,23 @@
+[
+ {
+  "name": "1-to-uno",
+  "js": "[...document.querySelectorAll('.boardpick button')].find(b => b.textContent.includes('Uno')).click(); return 1;",
+  "shot": false,
+  "wait": 5000
+ },
+ {
+  "name": "2-uno",
+  "js": "for (let i = 0; i < 40 && !(window.tk && tk.lesson.board === 'arduino-uno'); i++) await new Promise(r => setTimeout(r, 300)); return { board: tk.lesson.board, parts: tk.diagram.parts.map(p => p.id), file: document.querySelector('[data-rt=code]').hidden };",
+  "wait": 1500
+ },
+ {
+  "name": "3-wire-run",
+  "js": "tk.arm({kind:'part', type:'resistor', attrs:{ohms:220}}); tk.pick({hole:'bb:c5'}); tk.arm({kind:'part', type:'led-5mm', attrs:{color:'yellow'}}); tk.pick({hole:'bb:d9'}); tk.arm({kind:'newwire', color:'#ff453a'}); tk.pick({hole:'uno:D9'}); tk.pick({hole:'bb:a5'}); tk.pick({hole:'bb:a10'}); tk.pick({hole:'uno:GND'}); document.getElementById('armCancel').click(); tk.setCode([\"void setup() { pinMode(9, OUTPUT); Serial.begin(9600); }\",\"void loop() {\",\"  for (int v = 0; v <= 255; v += 51) { analogWrite(9, v); Serial.println(v); delay(400); }\",\"}\",\"\"].join(String.fromCharCode(10))); await tk.start(); tk.setCursor(1.5); tk.setRight('code'); return { pass: tk.run.pass, serial: tk.run.serial.slice(0, 4).map(s => s.text), pwm: tk.run.events.filter(e => e.kind === 'pin' && e.pwm).map(e => e.pwm.duty).slice(0, 5), note: document.querySelector('#code .dim')?.textContent };",
+  "wait": 1500
+ },
+ {
+  "name": "4-compile-error",
+  "js": "tk.setCode([\"void setup() { pinMode(9, OUTPUT) }\",\"void loop() { digitalWrit(9, HIGH); }\",\"\"].join(String.fromCharCode(10))); await tk.start(); return { ran: !!tk.run, box: document.querySelector('#code .warn')?.textContent, hl: document.querySelectorAll('#code .hl').length };",
+  "wait": 1200
+ }
+]

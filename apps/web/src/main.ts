@@ -2,6 +2,7 @@
 // 用 ?lesson=02 选课（默认第 1 课）。
 import { createScene, terminalPos, layoutBoards, boardIds, stripOf, type Moment } from './scene.ts';
 import { setupAI } from './ai.ts';
+import { listProjects, loadProject, saveProject, deleteProject, newProject, importProject, exportProject, benchLesson, footprint, placeHint, freshId, espPlacement, DEFAULT_CODE, TEMPLATES, type Project } from './bench.ts';
 import { buildNetlist, type Diagram, type PartDef } from '../../../packages/board/src/index.ts';
 import { Circuit, fmt } from '../../../packages/circuit/src/index.ts';
 import { applyOps, type Op, type Run, type Step, type Firmware } from '../../../packages/lessons-sdk/src/index.ts';
@@ -9,26 +10,42 @@ import { applyOps, type Op, type Run, type Step, type Firmware } from '../../../
 const LESSONS = import.meta.glob('../../../lessons/*/lesson.json', { eager: true, import: 'default' }) as Record<string, any>;
 const STARTS = import.meta.glob('../../../lessons/*/start.json', { eager: true, import: 'default' }) as Record<string, any>;
 const RAW = import.meta.glob('../../../lessons/*/*.{ino,hex,py}', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
-const wanted = new URLSearchParams(location.search).get('lesson') ?? '00';
+const defs = Object.fromEntries(Object.entries(import.meta.glob('../../../parts/*/part.json', { eager: true, import: 'default' })).map(([, d]: any) => [d.id, d])) as Record<string, PartDef>;
+const params = new URLSearchParams(location.search);
+/** 自由搭建：?bench=工程号。不跟课程走，工程存在浏览器里 */
+const BENCH = params.has('bench');
+let project: Project | null = null;
+if (BENCH) { project = loadProject(params.get('bench')!) ?? listProjects()[0] ?? newProject('esp32', defs); if (project.id !== params.get('bench')) history.replaceState(null, '', `?bench=${project.id}`); }
+const wanted = params.get('lesson') ?? '00';
 const lessonKey = Object.keys(LESSONS).sort().find((k) => k.split('/').at(-2)!.startsWith(wanted)) ?? Object.keys(LESSONS).sort()[0];
-const lessonDir = lessonKey.slice(0, lessonKey.lastIndexOf('/') + 1), lesson = LESSONS[lessonKey], startDiagram = STARTS[lessonDir + 'start.json'];
+const lessonDir = lessonKey.slice(0, lessonKey.lastIndexOf('/') + 1), lesson = BENCH ? benchLesson(project!) : LESSONS[lessonKey], startDiagram = BENCH ? project!.diagram : STARTS[lessonDir + 'start.json'];
 const isEsp = String(lesson.board).startsWith('esp32');
 /** 有的课没有开发板也没有程序（第 0 课：电池、电阻、LED） */
 const hasBoard = !!lesson.board, hasCode = !!lesson.start.code;
-const codeFile = hasCode ? String(lesson.start.code.micropython ?? lesson.start.code.arduino).replace('./', '') : '', startCode = hasCode ? RAW[lessonDir + codeFile] : '';
-const hex = lesson.start.firmware?.arduino ? RAW[lessonDir + String(lesson.start.firmware.arduino).replace('./', '')] : null;
-/** 现在的程序。MicroPython 的课可以在「代码」里改；Arduino 的课暂时只读（还没有编译服务）。 */
+const codeFile = !hasCode ? '' : BENCH ? (isEsp ? 'main.py' : 'sketch.ino') : String(lesson.start.code.micropython ?? lesson.start.code.arduino).replace('./', '');
+const startCode = !hasCode ? '' : BENCH ? project!.code ?? (isEsp ? DEFAULT_CODE.micropython : DEFAULT_CODE.arduino) : RAW[lessonDir + codeFile];
+/** 现在的程序，可以在「代码」里改：MicroPython 直接传给板子；Arduino 先交给编译服务编成固件 */
 let source = startCode;
+/** Arduino：手上这份固件是哪份源码编出来的（课程自带一份编好的，没改程序就不用再编） */
+let built: { source: string; hex: string } | null = !BENCH && lesson.start.firmware?.arduino ? { source: startCode, hex: RAW[lessonDir + String(lesson.start.firmware.arduino).replace('./', '')] } : null;
+let buildNote = '', buildErr: null | { text: string; errors: Array<{ line: number; text: string }> } = null;
+async function build(src: string): Promise<string> {
+  if (built?.source === src) return built.hex;
+  const r = await fetch('/compile/arduino', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: src }) }).then((x) => x.json()).catch(() => ({ ok: false, errors: [], text: '连不上编译服务（服务器上的 apps/server/compile.mjs 没在跑）' }));
+  if (!r.ok) { const e: any = new Error('编译没通过：' + (r.errors?.[0] ? `第 ${r.errors[0].line} 行，${r.errors[0].text}` : String(r.text).split('\n')[0])); e.compile = { text: r.text, errors: r.errors ?? [] }; throw e; }
+  built = { source: src, hex: r.hex }; buildNote = `编译通过：程序占 ${r.flash} 字节（Uno 上限 32256），全局变量占 ${r.ram} 字节（上限 2048）${r.warning ? '。' + r.warning : ''}`;
+  return r.hex;
+}
 // ESP32 要用的芯片 ROM 和官方 MicroPython 固件，由开发服务器从 out/esp32c3/ 提供（不在仓库里，见 tools/get-esp32c3.sh）
 let espFiles: { rom: Uint8Array; flash: Uint8Array } | null = null, espMissing = '';
 if (isEsp) {
   try { const [rom, flash] = await Promise.all(['esp32c3_rev3_rom.elf', 'micropython.bin'].map(async (f) => { const r = await fetch('/fw/' + f); if (!r.ok) throw new Error(f); return new Uint8Array(await r.arrayBuffer()); })); espFiles = { rom, flash }; }
   catch (e: any) { espMissing = `服务器上没有 ${e.message}：先在仓库里运行 tools/get-esp32c3.sh`; }
 }
-const extraFiles = Object.fromEntries(Object.entries((lesson.start.files ?? {}) as Record<string, string>).map(([name, p]) => [name, RAW[lessonDir + p.replace('./', '')]]));
-const firmwareNow = (): Firmware | undefined => (!hasBoard ? undefined : isEsp ? { rom: espFiles!.rom, flash: espFiles!.flash, code: source, source, file: codeFile, files: extraFiles } : { hex: hex!, source, file: codeFile });
+/** 要先传到板子文件系统里的驱动库。课程里写明了带哪些；自由搭建时板上有哪种模块就带哪种的驱动 */
+const libFiles = (d: Diagram): Record<string, string> => (!BENCH ? Object.fromEntries(Object.entries((lesson.start.files ?? {}) as Record<string, string>).map(([name, p]) => [name, RAW[lessonDir + p.replace('./', '')]]))
+  : Object.fromEntries(Object.entries({ 'ssd1306.py': ['oled-ssd1306', '03-esp32-oled/ssd1306.py'], 'aht20.py': ['aht20', '07-esp32-sensor/aht20.py'] }).filter(([, [type]]) => d.parts.some((p) => p.type === type)).map(([name, [, file]]) => [name, RAW[Object.keys(RAW).find((k) => k.endsWith(file))!]])));
 
-const defs = Object.fromEntries(Object.entries(import.meta.glob('../../../parts/*/part.json', { eager: true, import: 'default' })).map(([, d]: any) => [d.id, d])) as Record<string, PartDef>;
 const $ = (id: string) => document.getElementById(id)!;
 const el = (tag: string, attrs: Record<string, any> = {}, ...kids: any[]) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) (e as any)[k] = v; else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v); } for (const k of kids) if (k != null) e.append(k); return e; };
 const esc = (s: any) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -43,7 +60,7 @@ function toast(text: string, ms = 3200) { const t = $('toast'); t.textContent = 
 let diagram: Diagram = structuredClone(startDiagram) as Diagram;
 let run: Run | null = null, busy = false, cursor = 0, playing = false, burned = new Set<string>();
 let selected: { part?: string; wire?: string; hole?: string } | null = null;
-let arming: null | { kind: 'wire'; wire: string; end: 'from' | 'to' } | { kind: 'part'; type: string; attrs: Record<string, any> } = null;
+let arming: null | { kind: 'wire'; wire: string; end: 'from' | 'to' } | { kind: 'part'; type: string; attrs: Record<string, any> } | { kind: 'newwire'; color: string; from?: string } = null;
 let hintLevel = 0, rightTab = 'why', uid = 1;
 // AI 老师的演示：工作台上暂时放着它改过的副本，学生自己的电路存在 mine 里，点「回到我的电路」换回来
 let demo: null | { say: string; mine: { diagram: Diagram; run: Run | null } } = null;
@@ -51,9 +68,13 @@ const scenario = (lesson as any).scenarios[0];
 
 const scene = createScene($('scene') as HTMLCanvasElement, { defs, onPick, onHover: (hole) => { if (!selected?.hole) scene.strip(hole); } });
 $('lessonTitle').textContent = T((lesson as any).title);
-$('lessonNo').textContent = `第 ${+lessonKey.split('/').at(-2)!.slice(0, 2)} 课`;
-($('lessonPick') as HTMLSelectElement).replaceChildren(...Object.keys(LESSONS).sort().map((k) => el('option', { value: k.split('/').at(-2)!.slice(0, 2), selected: k === lessonKey }, `第 ${+k.split('/').at(-2)!.slice(0, 2)} 课 · ${T(LESSONS[k].title)}`)));
-($('lessonPick') as HTMLSelectElement).onchange = (e) => { location.search = `?lesson=${(e.target as HTMLSelectElement).value}`; };
+$('lessonNo').textContent = BENCH ? '工程' : `第 ${+lessonKey.split('/').at(-2)!.slice(0, 2)} 课`;
+document.body.classList.toggle('bench', BENCH);
+{ const group = (label: string, ...kids: any[]) => { const g = el('optgroup', { label }); g.append(...kids); return g; };
+  ($('lessonPick') as HTMLSelectElement).replaceChildren(
+    group('课程', ...Object.keys(LESSONS).sort().map((k) => el('option', { value: 'L' + k.split('/').at(-2)!.slice(0, 2), selected: !BENCH && k === lessonKey }, `第 ${+k.split('/').at(-2)!.slice(0, 2)} 课 · ${T(LESSONS[k].title)}`))),
+    group('自由搭建：我的工程', ...listProjects().map((p) => el('option', { value: 'P' + p.id, selected: BENCH && p.id === project!.id }, p.name)), ...TEMPLATES.map((t) => el('option', { value: 'N' + t.id }, `＋ 新建：${t.name}`))));
+  ($('lessonPick') as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; location.search = v[0] === 'L' ? `?lesson=${v.slice(1)}` : `?bench=${v[0] === 'N' ? newProject(v.slice(1), defs).id : v.slice(1)}`; }; }
 let xray = false;
 function setXray(on: boolean) { xray = on; scene.xray(on); $('xrayBtn')?.setAttribute('aria-pressed', String(on)); }
 function setView(v: string) { scene.view(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.v === v))); }
@@ -84,12 +105,13 @@ function wireAmps(i: Record<string, number>) {
 // ── 运行：后台线程跑完整个情景，再回放 ───────────────────
 const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
 let jobId = 0;
-function simulate(d: Diagram = diagram, code?: string): Promise<Run> {
+async function simulate(d: Diagram = diagram, code?: string): Promise<Run> {
+  if (isEsp && !espFiles) throw new Error(espMissing);
+  const src = code ?? source;
+  const fw: Firmware | undefined = !hasBoard ? undefined : isEsp ? { rom: espFiles!.rom, flash: espFiles!.flash, code: src, source: src, file: codeFile, files: libFiles(d) } : { hex: await build(src), source: src, file: codeFile };
   return new Promise((resolve, reject) => {
-    if (isEsp && !espFiles) { reject(new Error(espMissing)); return; }
     const id = ++jobId, on = ({ data }: MessageEvent) => { if (data.id !== id) return; worker.removeEventListener('message', on); data.error ? reject(new Error(data.error)) : resolve(data.run); };
     worker.addEventListener('message', on);
-    const fw = firmwareNow(); if (fw && code != null && 'code' in fw) { fw.code = code; fw.source = code; }
     worker.postMessage({ id, job: { lesson, scenario, diagram: d, defs, firmware: fw } });
   });
 }
@@ -97,8 +119,8 @@ async function start(): Promise<Run | null> {
   if (busy) return null;
   if (demo) exitDemo();
   busy = true; cancelArm(); render();
-  try { run = await simulate(); cursor = 0; burned = new Set(); playing = true; if (!run.pass && !ai?.busy) setRight('why'); }
-  catch (e: any) { toast('运行出错：' + e.message, 6000); }
+  try { buildErr = null; run = await simulate(); cursor = 0; burned = new Set(); playing = true; if (!run.pass && !ai?.busy) setRight('why'); }
+  catch (e: any) { if (e.compile) { buildErr = e.compile; setRight('code'); } toast(e.compile ? e.message : '运行出错：' + e.message, 6000); }
   busy = false; render();
   return run;
 }
@@ -172,7 +194,10 @@ async function enterDemo(ops: Op[], say: string): Promise<Run> {
 }
 function exitDemo() { if (!demo) return; diagram = demo.mine.diagram; run = demo.mine.run; demo = null; cursor = 0; playing = false; burned = new Set(run ? momentAt(0).damaged.map((d) => d.id) : []); relink(); render(); }
 $('run').onclick = start;
-$('reset').onclick = () => { diagram = structuredClone(startDiagram) as Diagram; source = startCode; run = null; cursor = 0; playing = false; hintLevel = 0; selected = null; relink(); render(); };
+const undo: Array<{ diagram: Diagram; source: string }> = [];
+if (BENCH) { $('reset').textContent = '撤销'; $('reset').title = '撤销上一步改动'; }
+$('reset').onclick = () => {
+  if (BENCH) { const u = undo.pop(); if (!u) { toast('没有可以撤销的了'); return; } diagram = u.diagram; source = u.source; run = null; cursor = 0; playing = false; selected = null; cancelArm(); persist(); relink(); render(); return; } diagram = structuredClone(startDiagram) as Diagram; source = startCode; run = null; cursor = 0; playing = false; hintLevel = 0; selected = null; relink(); render(); };
 $('play').onclick = () => { if (!run) return; if (cursor >= run.seconds - 0.01) { cursor = 0; burned = new Set(); } playing = !playing; render(); };
 
 // 光标所在时刻的样子
@@ -218,6 +243,7 @@ function renderNav() {
   $('kept').textContent = run ? `${kept} / ${n}` : `— / ${n}`; $('keptSub').textContent = busy ? '正在通电…' : !run ? '还没通电' : run.pass ? '过关了' : `${n - kept} 条没守住`;
   $('score').className = 'score' + (run ? (run.pass ? ' good' : ' bad') : '');
   ($('run') as HTMLButtonElement).disabled = busy; $('run').textContent = busy ? '通电中…' : run ? '再通电一次' : '通电运行';
+  if (BENCH) { renderBenchNav(); return; }
   // 元件盒里只放能自己动手插的两脚元件（电阻、LED）；同一种元件不同参数分开算
   const same = (p: Diagram['parts'][number], b: any) => p.type === b.part && Object.entries(b.attrs ?? {}).every(([k, v]) => (p.attrs?.[k] ?? v) === v);
   put($('box'), ...(lesson as any).box.filter((b: any) => ['diode', 'resistor'].includes(defs[b.part]?.model?.kind)).map((b: any) => {
@@ -243,7 +269,7 @@ function occupied() { const s = new Set<string>(); for (const p of diagram.parts
 function arm(a: NonNullable<typeof arming>) {
   if (demo) { toast('现在是 AI 老师的演示，先点「回到我的电路」'); return; }
   arming = a; scene.armHoles(true, new Set(), occupied());
-  $('armbar').hidden = false; $('armText').textContent = a.kind === 'wire' ? '点一个孔，把这头插过去' : `点一个孔放${a.type === 'resistor' ? '电阻的一只脚（另一只脚在右边第 4 个孔）' : ' LED 的长脚（短脚在右边一个孔）'}`;
+  $('armbar').hidden = false; $('armText').textContent = a.kind === 'wire' ? '点一个孔，把这头插过去' : a.kind === 'newwire' ? (a.from ? '再点另一个孔，线就接好了' : '点导线的第一个孔（面包板的孔，或者开发板上的针脚）') : placeHint(defs[a.type]);
   selected = a.kind === 'wire' ? selected : null; scene.strip(null);
   renderNav();
 }
@@ -251,20 +277,27 @@ function cancelArm() { arming = null; scene.armHoles(false); $('armbar').hidden 
 $('armCancel').onclick = () => { cancelArm(); renderNav(); };
 function edit(ops: Op[], say?: string) {
   if (demo) exitDemo();
+  const before = diagram;
   try { diagram = applyOps(diagram, ops); } catch (e: any) { toast(e.message); return; }
+  undo.push({ diagram: before, source }); if (undo.length > 60) undo.shift(); persist();
   run = null; cursor = 0; playing = false; cancelArm(); relink(); render(); if (say) toast(say);
 }
 function onPick(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) {
   if (busy) return;
   if (arming && hit?.hole) {
-    const mm = /^(bb\d*):([a-j])(\d+)$/.exec(hit.hole), m = mm && [mm[0], mm[2], mm[3]], busyHoles = occupied();
+    const busyHoles = occupied();
     if (busyHoles.has(hit.hole)) { toast('这个孔已经插了东西'); return; }
     if (arming.kind === 'wire') { edit([{ op: 'move_wire', wire: arming.wire, end: arming.end, to: hit.hole }]); return; }
-    if (!m) { toast('元件要插在中间的孔里（a–j 行）'); return; }
-    const def = defs[arming.type], span = arming.type === 'resistor' ? 4 : 1, other = `${mm![1]}:${m[1]}${+m[2] + span}`;
-    if (+m[2] + span > 30 || busyHoles.has(other)) { toast('右边放不下另一只脚，换个孔'); return; }
-    const id = `${arming.type === 'resistor' ? 'r' : 'led'}${++uid}`, pins = def.pins.map((p: any) => p.id);
-    edit([{ op: 'add_part', part: { id, type: arming.type, attrs: { ...arming.attrs }, at: { [pins[0]]: hit.hole, [pins[1]]: other } } }]);
+    if (arming.kind === 'newwire') {
+      if (!arming.from) { arming = { ...arming, from: hit.hole }; scene.armHoles(true, new Set(), new Set([...busyHoles, hit.hole])); $('armText').textContent = '再点另一个孔，线就接好了'; return; }
+      const again = { kind: 'newwire' as const, color: arming.color };
+      edit([{ op: 'add_wire', wire: { id: freshId(diagram, 'wire'), from: arming.from, to: hit.hole, color: arming.color } }]); arm(again);      // 接完一根，接着接下一根
+      return;
+    }
+    const def = defs[arming.type], at = footprint(def, hit.hole);
+    if (typeof at === 'string') { toast(at); return; }
+    if (Object.values(at).some((h) => busyHoles.has(h))) { toast('旁边要用到的孔已经被占了，换个位置'); return; }
+    edit([{ op: 'add_part', part: { id: freshId(diagram, arming.type), type: arming.type, attrs: { ...arming.attrs }, at } }]);
     return;
   }
   if (hit?.hole) { selected = { hole: hit.hole }; scene.select(null); scene.strip(hit.hole); setRight('part'); return; }
@@ -281,7 +314,7 @@ document.querySelectorAll<HTMLElement>('[data-rt]').forEach((b) => { b.onclick =
 const LANE: Record<string, [string, string]> = { air: ['空中', '#59e3a0'], code: ['程序', '#a993ff'], circuit: ['电路', '#6fd2f5'], board: ['开发板', '#f5b14c'], result: ['结果', '#ff5f72'] };
 function chainNow(): Step[] | null { if (!run || run.pass) return null; return [...run.chains].sort((a, b) => b.steps.length - a.steps.length)[0]?.steps ?? null; }
 /** 换程序（MicroPython 的课）：上一次通电的结果作废 */
-function setCode(code: string) { if (code === source) return; source = code; run = null; cursor = 0; playing = false; hotLine = null; render(); }
+function setCode(code: string) { if (code === source) return; undo.push({ diagram, source }); source = code; buildErr = null; buildNote = ''; persist(); run = null; cursor = 0; playing = false; hotLine = null; render(); }
 function renderWhy() {
   const box = $('why'), steps = chainNow();
   if (steps) {
@@ -323,6 +356,7 @@ function renderPart() {
   if (!p) { put(box, el('p', { class: 'dim' }, '点工作台上的元件或导线，这里会显示它是什么、每只脚干什么、能承受多少，以及光标那一刻它身上的电压和电流。')); return; }
   const def = defs[p.type], gp = def.gpio;
   put(box, el('h3', {}, T(def.name)), def.docs && typeof def.docs === 'object' ? el('p', { class: 'dim' }, T(def.docs)) : null,
+    BENCH ? attrEditor(p, def) : null,
     def.model?.screen ? el('canvas', { id: 'screenView', class: 'screenview', width: 128, height: 64 }) : null,
     def.model?.device === 'aht20' ? envSliders(p, def) : null,
     el('div', { class: 'kv', id: 'live' }),
@@ -330,7 +364,8 @@ function renderPart() {
     def.ratings || gp ? el('div', {}, el('h4', {}, '能承受多少'), ...Object.entries((def.ratings ?? gp.ratings) as Record<string, any>).map(([, r]) => el('div', { class: 'row' }, el('span', {}, T(r.note)), el('small', { class: 'mono' }, fmt(r.value, r.unit))))) : null,
     def.buy ? el('p', { class: 'dim buy' }, `实物：搜「${T(def.buy.search)}」，约 ¥${def.buy.price_cny}`) : null,
     def.limits ? el('p', { class: 'dim' }, T(def.limits)) : null,
-    def.model && !def.mcu && def.model.kind !== 'battery' && def.model.kind !== 'wifi-ap' ? el('button', { class: 'small danger', onclick: () => { selected = null; edit([{ op: 'remove_part', id: p.id }]); } }, '从面包板上拿掉') : null);
+    def.model && !def.mcu && (BENCH || (def.model.kind !== 'battery' && def.model.kind !== 'wifi-ap')) ? el('button', { class: 'small danger', onclick: () => { selected = null; edit([{ op: 'remove_part', id: p.id }, ...diagram.wires.filter((w) => w.from.startsWith(p.id + ':') || w.to.startsWith(p.id + ':')).map((w) => ({ op: 'remove_wire' as const, id: w.id }))]); } }, p.at ? '从面包板上拿掉' : '从桌上拿走') : null,
+    BENCH && def.mcu ? el('button', { class: 'small danger', onclick: () => setBoard(null) }, '拿走这块开发板（接在它上面的线也一起拿走）') : null);
 }
 function liveReadout(m: ReturnType<typeof momentAt>) {
   const box = document.getElementById('live'); if (!box || rightTab !== 'part') return;
@@ -394,16 +429,16 @@ function envSliders(p: Diagram['parts'][number], def: any) {
 }
 function renderCode() {
   if (!hasCode) { put($('code')); return; }
-  const hots = new Set([hotLine, ...(chainNow() ?? []).map((s) => s.line)].filter((n): n is number => !!n));
+  const hots = new Set([hotLine, ...(buildErr?.errors ?? []).map((e) => e.line), ...(chainNow() ?? []).map((s) => s.line)].filter((n): n is number => !!n));
   const listing = el('pre', { class: 'src mono' }, ...source.replace(/\n$/, '').split('\n').map((l, i) => el('div', { class: hots.has(i + 1) ? 'hl' : '' }, el('span', { class: 'ln' }, String(i + 1)), l || ' ')));
   const serial = run?.serial.length ? el('div', {}, el('h4', {}, '串口输出（print 的内容和报错）'), el('pre', { class: 'src mono serial' }, ...run.serial.slice(-60).map((s) => el('div', { class: s.error ? 'err' : '' }, el('span', { class: 'ln' }, s.t.toFixed(1)), s.text)))) : null;
-  if (!isEsp) { put($('code'), el('p', { class: 'sub' }, `${codeFile}：这就是板子上在跑的程序（编译成真的 AVR 固件）。这一课先不用改它。`), listing, serial); return; }
   // MicroPython：直接改，下次通电就跑新的（真的板子上也是把 main.py 传上去）
   const box = $('code'), editing = box.dataset.editing === '1';
   const area = el('textarea', { class: 'src mono editor', spellcheck: 'false', 'aria-label': codeFile }) as HTMLTextAreaElement; area.value = source;
   area.addEventListener('keydown', (e) => { if (e.key === 'Tab') { e.preventDefault(); const s = area.selectionStart; area.setRangeText('    ', s, area.selectionEnd, 'end'); } });
   const save = () => { box.dataset.editing = ''; setCode(area.value.replace(/\r\n/g, '\n')); renderCode(); };
-  put(box, el('p', { class: 'sub' }, `${codeFile}：板子上跑的 MicroPython 程序。${editing ? '改完点「用这份代码」，再通电。' : '红色标出的是证据链指到的行。'}`),
+  const errBox = buildErr ? el('div', { class: 'warn' }, el('b', {}, '编译没通过'), ...(buildErr.errors.length ? buildErr.errors.slice(0, 6).map((e) => el('p', {}, `第 ${e.line} 行：${e.text}`)) : [el('p', {}, buildErr.text.slice(0, 300))])) : buildNote && !isEsp ? el('p', { class: 'dim' }, buildNote) : null;
+  put(box, el('p', { class: 'sub' }, `${codeFile}：板子上跑的 ${isEsp ? 'MicroPython' : 'Arduino'} 程序。${editing ? `改完点「用这份代码」，再通电${isEsp ? '' : '（会先编译成固件）'}。` : '红色标出的是证据链或报错指到的行。'}`), errBox,
     el('div', { class: 'codebar' }, ...(editing ? [el('button', { class: 'small primary', onclick: save }, '用这份代码'), el('button', { class: 'small', onclick: () => { box.dataset.editing = ''; renderCode(); } }, '不改了')] : [el('button', { class: 'small', disabled: busy, onclick: () => { box.dataset.editing = '1'; renderCode(); (box.querySelector('textarea') as HTMLTextAreaElement)?.focus(); } }, '改代码'), source !== startCode ? el('button', { class: 'small', disabled: busy, onclick: () => setCode(startCode) }, '恢复成一开始的') : null])),
     editing ? area : listing, serial);
 }
@@ -414,6 +449,7 @@ function drawScrub() {
   const svg = $('scrub') as unknown as SVGSVGElement, W = svg.clientWidth || 600, H = svg.clientHeight || 110, L = 44, R = 14, Tp = 10, B = 22;
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   if (!run) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2 + 4}" fill="#6b6b74" font-size="13" text-anchor="middle">${W < 520 ? '通电以后这里是这次运行的过程' : '通电以后，这里是这次运行的过程（电流、按键、屏幕刷新），拖动可以回到任意时刻'}</text>`; return; }
+  if (BENCH) { drawSignals(svg, W, H); return; }
   const end = run.seconds, x = (t: number) => L + (t / end) * (W - L - R), led = Object.keys(run.lights)[0];
   if (!led && run.events.some((e) => e.kind === 'env')) {
     // 白线：传感器周围的实际温度；圆点：网关收到的温度（和实际对不上的是红色）；下面的小竖线：传感器被读了一次
@@ -487,7 +523,7 @@ $('demoBack').onclick = exitDemo;
 // ── AI 老师 ─────────────────────────────────────────────
 let hotLine: number | null = null;
 const ai = setupAI({
-  lesson, defs, code: () => source, codeFile, editable: isEsp,
+  lesson, defs, code: () => source, codeFile, editable: hasCode,
   dryRunCode: (code) => simulate(demo?.mine.diagram ?? diagram, code), setCode: (code) => { if (demo) exitDemo(); setCode(code); setRight('code'); },
   mine:() => { const d = demo?.mine.diagram ?? diagram, n = demo ? buildNetlist(d, defs) : net; let p = pre; if (demo) { try { p = new Circuit(structuredClone(n.comps)).preflight(); } catch { p = []; } } return { diagram: d, run: demo ? demo.mine.run : run, net: n, pre: p }; },
   shown: () => ({ run, net, cursor }),
@@ -505,6 +541,116 @@ const ai = setupAI({
   },
 });
 function flashTab(name: string) { const b = document.querySelector<HTMLElement>(`[data-rt="${name}"]`); if (!b || rightTab === name) return; b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 2400); }
+
+// ── 自由搭建 ─────────────────────────────────────────────
+/** 把现在的样子存进工程（每改一步都存） */
+function persist() {
+  if (!BENCH || !project || demo) return;
+  project = { ...project, diagram, code: hasCode ? source : null, seconds: scenario.run, steps: scenario.steps ?? [] };
+  if (!saveProject(project)) toast('这个浏览器存不了工程（可能禁用了存储）。用「导出」把它存成文件');
+}
+/** 换开发板要重新载入页面（芯片的仿真是开页面时准备的） */
+function setBoard(type: string | null) {
+  const mcu = diagram.parts.filter((p) => defs[p.type]?.mcu).map((p) => p.id), gone = (t: string) => mcu.some((id) => t.startsWith(id + ':'));
+  const esp = type === 'esp32-c3-devkitm-1', at = esp ? espPlacement(defs[type!]) : undefined, taken = occupied();
+  if (at && Object.values(at).some((h) => taken.has(h) && !mcu.some((id) => Object.values(diagram.parts.find((p) => p.id === id)!.at ?? {}).includes(h)))) { toast('ESP32 要插在第 3–17 列的 b 行和 i 行，那里现在有东西，先挪开'); return; }
+  diagram = { parts: [...diagram.parts.filter((p) => !mcu.includes(p.id)), ...(type ? [{ id: esp ? 'esp' : 'uno', type, ...(at ? { at } : {}) }] : [])], wires: diagram.wires.filter((w) => !gone(w.from) && !gone(w.to)) };
+  project = { ...project!, diagram, code: type ? (esp ? DEFAULT_CODE.micropython : DEFAULT_CODE.arduino) : null, seconds: scenario.run, steps: scenario.steps ?? [] };
+  saveProject(project); location.reload();
+}
+const picked = { ohms: 220, color: 'red', wire: '#ff453a' };
+const WIRE_COLORS: Array<[string, string]> = [['#ff453a', '红'], ['#1c1c1e', '黑'], ['#ffd60a', '黄'], ['#30d158', '绿'], ['#0a84ff', '蓝'], ['#ff9f0a', '橙'], ['#f2f2f7', '白']];
+function renderBenchNav() {
+  const P = project!, board = lesson.board as string | null;
+  $('navTitle').textContent = '每次通电都检查'; $('goal').textContent = `${T(scenario.name)}${(scenario.steps ?? []).length ? `，中途 ${scenario.steps.length} 个动作` : ''}。`;
+  ($('benchSec') as HTMLElement).hidden = false; ($('hints').closest('section') as HTMLElement).hidden = true;
+  // 工程：名字、导出导入、删除
+  const name = el('input', { class: 'field', value: P.name, 'aria-label': '工程名字', maxlength: 60 }) as HTMLInputElement;
+  name.onchange = () => { project = { ...project!, name: name.value.trim() || '没起名的工程' }; saveProject(project); $('lessonTitle').textContent = project.name; };
+  const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true }) as HTMLInputElement;
+  file.onchange = async () => { const f = file.files?.[0]; if (!f) return; try { location.search = `?bench=${importProject(await f.text()).id}`; } catch (e: any) { toast('导入不了：' + e.message); } };
+  const del = el('button', { class: 'small danger', onclick: () => { if (del.dataset.sure) { deleteProject(P.id); location.search = '?bench'; } else { del.dataset.sure = '1'; del.textContent = '再点一次，真的删掉'; } } }, '删除');
+  put($('projectBox'), name, el('div', { class: 'btnrow' },
+    el('button', { class: 'small', onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([exportProject(project!)], { type: 'application/json' })), download: `${project!.name}.tabkit.json` }); a.click(); } }, '导出'),
+    el('button', { class: 'small', onclick: () => file.click() }, '导入'), del, file),
+    el('p', { class: 'dim' }, '每改一步都自动存在这个浏览器里。换设备或者想备份，用「导出」。'));
+  // 通电脚本
+  const steps = (scenario.steps ?? []) as any[], buttons = diagram.parts.filter((p) => defs[p.type]?.model?.kind === 'switch'), sensors = diagram.parts.filter((p) => defs[p.type]?.model?.device === 'aht20');
+  const script = (seconds: number, list: any[]) => { scenario.run = Math.max(1, Math.min(60, seconds || 5)); scenario.steps = list.filter((q) => q.at < scenario.run).sort((a, b) => a.at - b.at); scenario.name = { 'zh-CN': `通电 ${scenario.run} 秒` }; run = null; cursor = 0; persist(); render(); };
+  const num = (value: number, on: (v: number) => void, attrs: any = {}) => { const i = el('input', { class: 'field num', type: 'number', value, step: 0.1, min: 0, ...attrs }) as HTMLInputElement; i.onchange = () => on(+i.value); return i; };
+  put($('scriptBox'), el('div', { class: 'srow' }, '通电', num(scenario.run, (v) => script(v, steps), { step: 1, min: 1, max: 60, 'aria-label': '通电多少秒' }), '秒'),
+    ...steps.map((st, k) => el('div', { class: 'srow' }, '第', num(st.at, (v) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, at: v } : q))), { 'aria-label': '第几秒' }), '秒',
+      st.press ? el('span', {}, `按一下 ${st.press}`) : el('span', {}, `${st.set} 周围变成`), st.set ? num(st.temp, (v) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, temp: v } : q))), { step: 0.5, min: -20, max: 60, 'aria-label': '温度' }) : null, st.set ? '℃' : null,
+      el('button', { class: 'x', 'aria-label': '删掉这一步', onclick: () => script(scenario.run, steps.filter((_, n) => n !== k)) }, '×'))),
+    el('div', { class: 'btnrow' }, ...buttons.map((b) => el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1 + steps.filter((q) => q.press).length), press: b.id, for: 0.3 }]) }, `＋ 按 ${b.id}`)),
+      ...sensors.map((q) => el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 2), set: q.id, temp: 30, humidity: 50 }]) }, `＋ 改 ${q.id} 的温度`))),
+    !buttons.length && !sensors.length ? el('p', { class: 'dim' }, '板上有按键或温湿度传感器时，这里可以安排「第几秒按一下」「第几秒温度变成多少」，每次通电照着做一遍。') : null);
+  // 元件盒：想放多少放多少
+  const armed = (type: string) => arming?.kind === 'part' && arming.type === type;
+  const item = (ico: string, label: string, sub: string, on: boolean, onclick: () => void, disabled = false) => el('button', { class: 'boxitem' + (on ? ' on' : ''), disabled: busy || disabled, onclick }, el('i', { class: 'ico ' + ico }), el('span', {}, label), el('small', {}, sub));
+  const choose = (value: any, options: Array<[any, string]>, on: (v: string) => void, label: string) => { const sel = el('select', { class: 'field', 'aria-label': label }, ...options.map(([v, t]) => el('option', { value: v, selected: String(v) === String(value) }, t))) as HTMLSelectElement; sel.onchange = () => on(sel.value); return sel; };
+  const has = (kind: string) => diagram.parts.some((p) => defs[p.type]?.model?.kind === kind), extra = diagram.parts.filter((p) => defs[p.type]?.breadboard).slice(1), lastBb = extra.at(-1), inUse = (id: string) => [...occupied()].some((h) => h.startsWith(id + ':'));
+  const colors = Object.keys(defs['led-5mm'].variants.color), CN: Record<string, string> = { red: '红', green: '绿', yellow: '黄', blue: '蓝', white: '白' };
+  put($('box'),
+    el('div', { class: 'boxrow' }, item('wire', '导线', '点两个孔', arming?.kind === 'newwire', () => arm({ kind: 'newwire', color: picked.wire })), choose(picked.wire, WIRE_COLORS, (v) => { picked.wire = v; arm({ kind: 'newwire', color: v }); }, '导线颜色')),
+    el('div', { class: 'boxrow' }, item('resistor', '电阻', '跨 4 个孔', armed('resistor'), () => arm({ kind: 'part', type: 'resistor', attrs: { ohms: picked.ohms } })), choose(picked.ohms, [100, 220, 330, 470, 1000, 2200, 4700, 10000, 47000, 100000].map((o) => [o, fmt(o, 'Ω')]), (v) => { picked.ohms = +v; arm({ kind: 'part', type: 'resistor', attrs: { ohms: +v } }); }, '阻值')),
+    el('div', { class: 'boxrow' }, item('led-5mm', 'LED', '长脚在左', armed('led-5mm'), () => arm({ kind: 'part', type: 'led-5mm', attrs: { color: picked.color } })), choose(picked.color, colors.map((c) => [c, CN[c] ?? c]), (v) => { picked.color = v; arm({ kind: 'part', type: 'led-5mm', attrs: { color: v } }); }, 'LED 颜色')),
+    item('button-6mm', '按键', '跨在中槽上', armed('button-6mm'), () => arm({ kind: 'part', type: 'button-6mm', attrs: {} })),
+    item('oled-ssd1306', 'OLED 屏', 'I2C，4 只脚', armed('oled-ssd1306'), () => arm({ kind: 'part', type: 'oled-ssd1306', attrs: {} })),
+    item('aht20', '温湿度传感器', 'I2C，4 只脚', armed('aht20'), () => arm({ kind: 'part', type: 'aht20', attrs: {} })),
+    item('battery-3aa', '电池盒 4.5V', has('battery') ? '已经有了' : '接到下面的电源轨', false, () => { const t = occupied(); if (t.has('bb:bp.1') || t.has('bb:bn.1')) { toast('电池盒的两根线要插在最下面电源轨的第 1 个孔，那里现在有东西'); return; } edit([{ op: 'add_part', part: { id: freshId(diagram, 'battery-3aa'), type: 'battery-3aa', at: { POS: 'bb:bp.1', NEG: 'bb:bn.1' } } }], '电池盒放好了：红线在下面红色电源轨，黑线在蓝色电源轨'); }, has('battery')),
+    item('wifi-router', '路由器', has('wifi-ap') ? '已经有了' : isEsp ? '给 ESP32 连 Wi-Fi' : '要有 ESP32 才用得上', false, () => edit([{ op: 'add_part', part: { id: freshId(diagram, 'wifi-router'), type: 'wifi-router' } }], '路由器放在桌子右边了，点它可以改名字和密码'), has('wifi-ap')),
+    el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2, onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
+    lastBb && !inUse(lastBb.id) ? el('button', { class: 'boxitem wide plain', disabled: busy, onclick: () => { edit([{ op: 'remove_part', id: lastBb.id }]); setView('desk'); } }, '把最后拼的那块拿走') : null,
+    el('div', { class: 'boardpick' }, el('small', {}, board ? `开发板：${T(defs[board].name)}` : '没有开发板（只有电路，不写程序）'),
+      el('div', { class: 'btnrow' }, board !== 'esp32-c3-devkitm-1' ? el('button', { class: 'small', disabled: busy, onclick: () => setBoard('esp32-c3-devkitm-1') }, board ? '换成 ESP32' : '＋ ESP32') : null, board !== 'arduino-uno' ? el('button', { class: 'small', disabled: busy, onclick: () => setBoard('arduino-uno') }, board ? '换成 Uno' : '＋ Arduino Uno') : null),
+      board ? el('small', { class: 'dim' }, '换开发板会换成那块板子的示例程序，接在旧板子上的线会拿掉。') : null));
+}
+/** 自由搭建时，元件的参数可以直接改 */
+function attrEditor(p: Diagram['parts'][number], def: any) {
+  const set = (attr: string, value: any, say?: string) => edit([{ op: 'set_attr', id: p.id, attr, value }], say);
+  const sel = (value: any, options: Array<[any, string]>, on: (v: string) => void, label: string) => { const x = el('select', { class: 'field', 'aria-label': label, disabled: busy }, ...options.map(([v, t]) => el('option', { value: v, selected: String(v) === String(value) }, t))) as HTMLSelectElement; x.onchange = () => on(x.value); return x; };
+  const text = (value: string, on: (v: string) => void, label: string, attrs: any = {}) => { const x = el('input', { class: 'field', value, 'aria-label': label, disabled: busy, ...attrs }) as HTMLInputElement; x.onchange = () => on(x.value); return x; };
+  const row = (label: string, control: any) => el('label', { class: 'frow' }, el('span', {}, label), control);
+  const kind = def.model?.kind;
+  if (kind === 'resistor') return el('div', { class: 'envbox' }, row('阻值', sel(p.attrs?.ohms ?? 220, [100, 220, 330, 470, 1000, 2200, 4700, 10000, 47000, 100000].map((o) => [o, fmt(o, 'Ω')]), (v) => set('ohms', +v), '阻值')));
+  if (kind === 'diode') return el('div', { class: 'envbox' }, row('颜色', sel(p.attrs?.color ?? 'red', Object.keys(def.variants.color).map((c) => [c, ({ red: '红', green: '绿', yellow: '黄', blue: '蓝', white: '白' } as any)[c] ?? c]), (v) => set('color', v), '颜色')));
+  if (kind === 'wifi-ap') { const pages = { ...(def.attrs.pages?.default ?? {}), ...(p.attrs?.pages ?? {}) } as Record<string, string>;
+    return el('div', { class: 'envbox' }, row('网络名', text(String(p.attrs?.ssid ?? def.attrs.ssid.default), (v) => set('ssid', v.trim().slice(0, 32) || 'Tabkit-Lab'), '网络名', { maxlength: 32 })),
+      row('密码', text(String(p.attrs?.password ?? ''), (v) => { if (v && (v.length < 8 || v.length > 63)) { toast('WPA2 的密码要 8 到 63 位'); renderPart(); return; } set('password', v); }, '密码', { placeholder: '留空 = 开放网络', maxlength: 63 })),
+      row('/lamp 的内容', sel(pages['/lamp'] ?? 'on', [['on', 'on'], ['off', 'off']], (v) => set('pages', { ...pages, '/lamp': v }), '网关上 /lamp 的内容'))); }
+  return null;
+}
+/** 自由搭建的时间轴：像逻辑分析仪那样，一行一个信号 */
+function drawSignals(svg: SVGSVGElement, W: number, H: number) {
+  const r = run!, end = r.seconds, L = W < 520 ? 62 : 96, R = 12, Tp = 6, B = 20, x = (t: number) => L + (Math.max(0, Math.min(end, t)) / end) * (W - L - R);
+  type Lane = { label: string; color: string; pts: Array<[number, number]>; note?: string };
+  const lanes: Lane[] = [];
+  for (const [id, series] of Object.entries(r.lights)) lanes.push({ label: `${id} 亮度`, color: '#ffb340', pts: series as any });
+  const pinName = (id: string) => (net.owner[id]?.pin ?? id.split(':')[1]).replace(/^IO/, 'GPIO');
+  const byPin = new Map<string, { out: Array<[number, number]>; in: Array<[number, number]>; pwm?: string; floating?: boolean }>();
+  for (const e of r.events as any[]) {
+    if (e.kind === 'pin') { const q = byPin.get(e.id) ?? { out: [], in: [] }; if (e.mode === 'out') { q.out.push([e.t, e.pwm ? e.pwm.duty : e.level]); if (e.pwm) q.pwm = `PWM ${Math.round(e.pwm.duty * 100)}%`; } byPin.set(e.id, q); }
+    else if (e.kind === 'input') { const q = byPin.get(e.id) ?? { out: [], in: [] }; q.in.push([e.t, e.level]); q.floating ||= e.floating; byPin.set(e.id, q); }
+  }
+  for (const [id, q] of byPin) { if (q.out.length) lanes.push({ label: `${pinName(id)} 输出`, color: '#6fd2f5', pts: q.out, note: q.pwm }); if (q.in.length) lanes.push({ label: `${pinName(id)} 输入`, color: q.floating ? '#ff5f72' : '#a993ff', pts: q.in, note: q.floating ? '悬空' : undefined }); }
+  const presses = (r.events as any[]).filter((e) => e.kind === 'press'), shown = lanes.slice(0, H > 150 ? 8 : 5), h = shown.length ? Math.min(26, (H - Tp - B) / shown.length) : 0;
+  let s = '';
+  for (let k = 0; k < presses.length; k++) if (presses[k].pressed) { const off = presses.slice(k + 1).find((p: any) => p.id === presses[k].id && !p.pressed)?.t ?? end; s += `<rect x="${x(presses[k].t)}" y="${Tp}" width="${Math.max(2, x(off) - x(presses[k].t))}" height="${H - Tp - B}" fill="rgba(10,132,255,.16)"/><text x="${x(presses[k].t) + 3}" y="${H - B - 3}" fill="#6ab0ff" font-size="9.5">按 ${presses[k].id}</text>`; }
+  shown.forEach((lane, k) => {
+    const top = Tp + k * h + 3, bot = Tp + (k + 1) * h - 3, y = (v: number) => bot - Math.max(0, Math.min(1, v)) * (bot - top);
+    let d = `M${x(0)} ${y(0)}`, prev = 0; for (const [t, v] of lane.pts) { d += `L${x(t).toFixed(1)} ${y(prev).toFixed(1)}L${x(t).toFixed(1)} ${y(v).toFixed(1)}`; prev = v; } d += `L${x(end)} ${y(prev)}`;
+    s += `<text x="${L - 6}" y="${(top + bot) / 2 + 3.5}" fill="#9a9aa4" font-size="10" text-anchor="end">${esc(lane.label)}</text><line x1="${L}" x2="${W - R}" y1="${bot + 3}" y2="${bot + 3}" stroke="rgba(255,255,255,.05)"/><path d="${d}L${x(end)} ${y(0)}L${x(0)} ${y(0)}Z" fill="${lane.color}" opacity=".13"/><path d="${d}" fill="none" stroke="${lane.color}" stroke-width="1.6"/>${lane.note ? `<text x="${W - R - 3}" y="${top + 9}" fill="${lane.color}" font-size="9.5" text-anchor="end">${esc(lane.note)}</text>` : ''}`;
+  });
+  if (!shown.length) s += `<text x="${W / 2}" y="${H / 2}" fill="#6b6b74" font-size="12" text-anchor="middle">这次通电没有哪只引脚或哪颗灯动过</text>`;
+  if (lanes.length > shown.length) s += `<text x="${W - R}" y="${H - B - 3}" fill="#6b6b74" font-size="9.5" text-anchor="end">还有 ${lanes.length - shown.length} 个信号没显示</text>`;
+  for (const e of r.events as any[]) if (e.kind === 'damage') s += `<line x1="${x(e.t)}" x2="${x(e.t)}" y1="${Tp}" y2="${H - B}" stroke="#ff5f72" stroke-width="1.5"/><text x="${x(e.t) + 5}" y="${Tp + 9}" fill="#ff5f72" font-size="10.5" font-weight="700">${esc(e.id)} 损坏</text>`;
+  const crash = r.serial.find((q) => q.error); if (crash) s += `<line x1="${x(crash.t)}" x2="${x(crash.t)}" y1="${Tp}" y2="${H - B}" stroke="#ff5f72" stroke-dasharray="3 3"/><text x="${x(crash.t) + 5}" y="${H - B - 14}" fill="#ff5f72" font-size="10">程序出错</text>`;
+  for (let k = 0; k <= 5; k++) s += `<text x="${x(end * k / 5)}" y="${H - 6}" fill="#6b6b74" font-size="10" text-anchor="${k === 0 ? 'start' : k === 5 ? 'end' : 'middle'}">${(end * k / 5).toFixed(end < 10 ? 1 : 0)}s</text>`;
+  const cx = x(cursor), lx = Math.max(L + 28, Math.min(W - 28, cx));
+  s += `<line x1="${cx}" x2="${cx}" y1="${Tp}" y2="${H - B}" stroke="#fff" stroke-width="1.2"/><rect x="${lx - 28}" y="${H - B + 2}" width="56" height="16" rx="8" fill="#fff"/><text x="${lx}" y="${H - B + 14}" fill="#0c0c0e" font-size="10.5" font-weight="700" text-anchor="middle">${cursor.toFixed(2)}s</text>`;
+  svg.innerHTML = s; (svg as any)._x = { L, R, W, end };
+}
 
 // ── 讲解：一步一步看懂，再动手 ─────────────────────────────
 let guideAt = -1;
@@ -534,4 +680,4 @@ function frameScene(view?: string) {
 relink(); render(); requestAnimationFrame(tick);
 if (lesson.guide && !new URLSearchParams(location.search).has('noguide')) showGuide(0); else frameScene();
 phone.addEventListener('change', () => (guideAt >= 0 ? showGuide(guideAt) : frameScene()));
-(window as any).tk = { start, edit, setCode, get code() { return source; }, lesson, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, showGuide, setXray, setView, pick: onPick, get selected() { return selected; }, ai, get demo() { return demo; }, exitDemo };
+(window as any).tk = { start, edit, setCode, get code() { return source; }, lesson, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, get project() { return project; }, arm, bench: BENCH, showGuide, setXray, setView, pick: onPick, get selected() { return selected; }, ai, get demo() { return demo; }, exitDemo };
