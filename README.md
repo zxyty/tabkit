@@ -13,6 +13,8 @@
 
 ![Uno 模型按官方机械尺寸建：导线插的就是实物上那个孔](docs/images/uno.png)
 
+![ESP32-C3-DevKitM-1 模型和尺寸核对](docs/images/esp32c3-top.png)
+
 （这些图都是无头 Chromium 打开页面跑出来的真实画面，没有显卡，3D 是软件渲染。）
 
 ## 现在能做什么
@@ -28,7 +30,12 @@
   - 能演示：在电路的临时副本上跑「如果……会怎样」，学生自己的电路不动。
   - 要改学生的电路只能提议，学生点确认才生效。提议之前页面先在后台试跑，有引脚悬空或达不到课程要求的方案会退回给它重想，学生看不到。
   - 串联元件用「串进这根线」操作，孔位由页面算（早期让模型自己数孔，它把电阻接成了和 LED 并联）。
-- 还没有：ESP32、Pico、Linux 节点、物理世界、PCB。路线见设计文档。
+- **ESP32-C3（进行中）**：
+  - 处理器核心 RV32IMC 已经写好（`packages/mcu-esp32c3/src/rv32.ts`）：整数指令、乘除法、压缩指令、CSR、异常和中断。用真编译器编出来的自检程序验证：算术（含除零和溢出）、CRC32、SHA-256、递归和跳转表、异常和中断，六种编译方式（带 / 不带压缩指令 × O0 / O2 / Os）的结果都和独立算出的答案一致，约 40–50 MIPS。
+  - 开发板 ESP32-C3-DevKitM-1 的元件定义和 3D 模型：板 25.40 × 38.91、排针中心距 22.86、针距 2.54 是官方尺寸图上印的数，模组 13.2 × 16.6 × 2.4 来自模组手册；元件位置是从官方尺寸图上量的（约 ±0.3mm），板厚 1.6 是假定。电气参数（各引脚默认驱动电流、电平阈值、上下拉）来自芯片数据手册。
+  - 还没有：芯片外设和内存映射、跑真的 MicroPython 固件、接进课程。
+- 模型核对页：`/model.html?m=esp32c3&view=top`（或 `m=uno`），正交俯视加毫米网格，标注的尺寸是从模型里量出来的。
+- 还没有：Pico、Linux 节点、物理世界、PCB。路线见设计文档。
 
 ## 运行
 
@@ -37,7 +44,7 @@ pnpm install
 pnpm dev          # 打开 http://127.0.0.1:5311/
 # AI 老师（可选）：把密钥放在 ~/.deepseek.key，或用 LLM_KEY_FILE / LLM_BASE / LLM_MODEL 指到别的 OpenAI 兼容接口
 node apps/server/agent.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson01.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/mcu-esp32c3/test/rv32.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 重新编课程固件（需要 `gcc-avr`、`avr-libc` 和 Arduino AVR 核心）：`tools/build-arduino.sh lessons/01-light-an-led/blink.ino lessons/01-light-an-led/blink.hex`
@@ -48,6 +55,7 @@ node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/less
 |---|---|
 | `packages/circuit` | 电路求解器：节点分析、二极管牛顿迭代、损伤模型、预检 |
 | `packages/mcu-avr` | Arduino Uno（avr8js），引脚变化接到电路 |
+| `packages/mcu-esp32c3` | ESP32-C3：RV32IMC 处理器核心和它的自检程序（外设还没做） |
 | `packages/board` | 接线图 → 网表（面包板内部连通关系） |
 | `packages/sim-core` | 仿真时钟：芯片、电路、损伤按同一个时间推进，记录事件 |
 | `packages/lessons-sdk` | 任务检查、证据链、改动操作 |

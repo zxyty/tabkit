@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型核对 · Tabkit</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #e9eaec; font: 13px/1.5 Inter, "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; color: #1c1c1f; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #facts { position: fixed; left: 16px; top: 14px; max-width: min(520px, calc(100vw - 32px)); padding: 10px 14px; border-radius: 12px; background: rgba(255,255,255,.86); box-shadow: 0 1px 0 rgba(0,0,0,.06); }
+  #facts ul { margin: 4px 0 0; padding-left: 18px; color: #4a4a52; }
+  nav { position: fixed; right: 16px; top: 14px; display: flex; gap: 6px; }
+  nav a { padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,.86); color: #1c1c1f; text-decoration: none; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="facts"></div>
+<nav><a href="?m=esp32c3">ESP32-C3</a><a href="?m=esp32c3&view=top">俯视 + 尺寸</a><a href="?m=uno">Uno</a><a href="?m=uno&view=top">俯视 + 尺寸</a></nav>
+<script type="module" src="./src/modelview.ts"></script>
+</body>
+</html>

@@ -1,0 +1,613 @@
+{
+  "id": "esp32-c3-devkitm-1",
+  "name": {
+    "zh-CN": "ESP32-C3-DevKitM-1",
+    "en": "ESP32-C3-DevKitM-1"
+  },
+  "category": "board",
+  "mcu": {
+    "core": "esp32c3",
+    "chip": "ESP32-C3（模组 ESP32-C3-MINI-1，4MB 闪存）",
+    "isa": "RV32IMC",
+    "f_cpu": 160000000
+  },
+  "mechanical": {
+    "pcb": {
+      "w": 25.4,
+      "d": 38.91,
+      "t": 1.6,
+      "unit": "mm"
+    },
+    "row_spacing": 22.86,
+    "pitch": 2.54,
+    "module": {
+      "w": 13.2,
+      "d": 16.6,
+      "h": 2.4
+    },
+    "breadboard_rows": [
+      "b",
+      "i"
+    ],
+    "note": {
+      "zh-CN": "板 25.40×38.91、排针中心距 22.86、针距 2.54 是官方尺寸图上印的；模组 13.2×16.6×2.4 来自模组手册；板厚 1.6 是假定；元件位置从尺寸图上量，约 ±0.3mm。两排针正好跨面包板的 b 行和 i 行，两侧各留 a、j 一排孔接线。"
+    }
+  },
+  "pins": [
+    {
+      "id": "J1.1",
+      "label": "GND",
+      "pos": [
+        1.27,
+        36.83
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J1.2",
+      "label": "3V3",
+      "pos": [
+        1.27,
+        34.29
+      ],
+      "power": {
+        "rail": "3V3",
+        "volts": 3.3
+      },
+      "name": {
+        "zh-CN": "3.3V 电源"
+      }
+    },
+    {
+      "id": "J1.3",
+      "label": "3V3",
+      "pos": [
+        1.27,
+        31.75
+      ],
+      "power": {
+        "rail": "3V3",
+        "volts": 3.3
+      },
+      "name": {
+        "zh-CN": "3.3V 电源"
+      }
+    },
+    {
+      "id": "J1.4",
+      "label": "IO2",
+      "pos": [
+        1.27,
+        29.21
+      ],
+      "gpio": 2,
+      "drive_ma": 10,
+      "adc": true,
+      "note": {
+        "zh-CN": "启动配置脚（上电时建议为高）；ADC1_CH2"
+      },
+      "name": {
+        "zh-CN": "GPIO2"
+      }
+    },
+    {
+      "id": "J1.5",
+      "label": "IO3",
+      "pos": [
+        1.27,
+        26.67
+      ],
+      "gpio": 3,
+      "drive_ma": 10,
+      "adc": true,
+      "note": {
+        "zh-CN": "ADC1_CH3"
+      },
+      "name": {
+        "zh-CN": "GPIO3"
+      }
+    },
+    {
+      "id": "J1.6",
+      "label": "GND",
+      "pos": [
+        1.27,
+        24.13
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J1.7",
+      "label": "RST",
+      "pos": [
+        1.27,
+        21.59
+      ],
+      "reset": true,
+      "name": {
+        "zh-CN": "复位（拉低复位）"
+      }
+    },
+    {
+      "id": "J1.8",
+      "label": "GND",
+      "pos": [
+        1.27,
+        19.05
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J1.9",
+      "label": "IO0",
+      "pos": [
+        1.27,
+        16.51
+      ],
+      "gpio": 0,
+      "drive_ma": 20,
+      "adc": true,
+      "note": {
+        "zh-CN": "ADC1_CH0"
+      },
+      "name": {
+        "zh-CN": "GPIO0"
+      }
+    },
+    {
+      "id": "J1.10",
+      "label": "IO1",
+      "pos": [
+        1.27,
+        13.97
+      ],
+      "gpio": 1,
+      "drive_ma": 20,
+      "adc": true,
+      "note": {
+        "zh-CN": "ADC1_CH1"
+      },
+      "name": {
+        "zh-CN": "GPIO1"
+      }
+    },
+    {
+      "id": "J1.11",
+      "label": "IO10",
+      "pos": [
+        1.27,
+        11.43
+      ],
+      "gpio": 10,
+      "drive_ma": 20,
+      "name": {
+        "zh-CN": "GPIO10"
+      }
+    },
+    {
+      "id": "J1.12",
+      "label": "GND",
+      "pos": [
+        1.27,
+        8.89
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J1.13",
+      "label": "5V",
+      "pos": [
+        1.27,
+        6.35
+      ],
+      "power": {
+        "rail": "5V",
+        "volts": 4.65
+      },
+      "name": {
+        "zh-CN": "5V（USB 供电经二极管）"
+      }
+    },
+    {
+      "id": "J1.14",
+      "label": "5V",
+      "pos": [
+        1.27,
+        3.81
+      ],
+      "power": {
+        "rail": "5V",
+        "volts": 4.65
+      },
+      "name": {
+        "zh-CN": "5V（USB 供电经二极管）"
+      }
+    },
+    {
+      "id": "J1.15",
+      "label": "GND",
+      "pos": [
+        1.27,
+        1.27
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J3.1",
+      "label": "GND",
+      "pos": [
+        24.13,
+        36.83
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J3.2",
+      "label": "TX",
+      "pos": [
+        24.13,
+        34.29
+      ],
+      "gpio": 21,
+      "drive_ma": 20,
+      "note": {
+        "zh-CN": "UART0 TX，经 0Ω 接到 USB 转串口芯片"
+      },
+      "name": {
+        "zh-CN": "GPIO21"
+      }
+    },
+    {
+      "id": "J3.3",
+      "label": "RX",
+      "pos": [
+        24.13,
+        31.75
+      ],
+      "gpio": 20,
+      "drive_ma": 20,
+      "note": {
+        "zh-CN": "UART0 RX，经 0Ω 接到 USB 转串口芯片"
+      },
+      "name": {
+        "zh-CN": "GPIO20"
+      }
+    },
+    {
+      "id": "J3.4",
+      "label": "GND",
+      "pos": [
+        24.13,
+        29.21
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J3.5",
+      "label": "IO9",
+      "pos": [
+        24.13,
+        26.67
+      ],
+      "gpio": 9,
+      "drive_ma": 20,
+      "note": {
+        "zh-CN": "启动配置脚：上电时为低进下载模式；板上接 BOOT 键"
+      },
+      "name": {
+        "zh-CN": "GPIO9"
+      }
+    },
+    {
+      "id": "J3.6",
+      "label": "IO8",
+      "pos": [
+        24.13,
+        24.13
+      ],
+      "gpio": 8,
+      "drive_ma": 20,
+      "note": {
+        "zh-CN": "启动配置脚；板上 10kΩ 上拉，并接着 RGB 灯的数据脚"
+      },
+      "name": {
+        "zh-CN": "GPIO8"
+      }
+    },
+    {
+      "id": "J3.7",
+      "label": "GND",
+      "pos": [
+        24.13,
+        21.59
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J3.8",
+      "label": "IO7",
+      "pos": [
+        24.13,
+        19.05
+      ],
+      "gpio": 7,
+      "drive_ma": 20,
+      "name": {
+        "zh-CN": "GPIO7"
+      }
+    },
+    {
+      "id": "J3.9",
+      "label": "IO6",
+      "pos": [
+        24.13,
+        16.51
+      ],
+      "gpio": 6,
+      "drive_ma": 20,
+      "name": {
+        "zh-CN": "GPIO6"
+      }
+    },
+    {
+      "id": "J3.10",
+      "label": "IO5",
+      "pos": [
+        24.13,
+        13.97
+      ],
+      "gpio": 5,
+      "drive_ma": 10,
+      "adc": true,
+      "note": {
+        "zh-CN": "ADC2_CH0（未校准）"
+      },
+      "name": {
+        "zh-CN": "GPIO5"
+      }
+    },
+    {
+      "id": "J3.11",
+      "label": "IO4",
+      "pos": [
+        24.13,
+        11.43
+      ],
+      "gpio": 4,
+      "drive_ma": 10,
+      "adc": true,
+      "note": {
+        "zh-CN": "ADC1_CH4"
+      },
+      "name": {
+        "zh-CN": "GPIO4"
+      }
+    },
+    {
+      "id": "J3.12",
+      "label": "GND",
+      "pos": [
+        24.13,
+        8.89
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    },
+    {
+      "id": "J3.13",
+      "label": "IO18",
+      "pos": [
+        24.13,
+        6.35
+      ],
+      "gpio": 18,
+      "drive_ma": 40,
+      "note": {
+        "zh-CN": "USB D−"
+      },
+      "name": {
+        "zh-CN": "GPIO18"
+      }
+    },
+    {
+      "id": "J3.14",
+      "label": "IO19",
+      "pos": [
+        24.13,
+        3.81
+      ],
+      "gpio": 19,
+      "drive_ma": 40,
+      "note": {
+        "zh-CN": "USB D+"
+      },
+      "name": {
+        "zh-CN": "GPIO19"
+      }
+    },
+    {
+      "id": "J3.15",
+      "label": "GND",
+      "pos": [
+        24.13,
+        1.27
+      ],
+      "ground": true,
+      "name": {
+        "zh-CN": "地"
+      }
+    }
+  ],
+  "gpio": {
+    "vdd": 3.3,
+    "vhigh": 3.3,
+    "rout_by_drive_ma": {
+      "10": 66,
+      "20": 33,
+      "40": 16.5
+    },
+    "thresholds": {
+      "vih": 2.475,
+      "vil": 0.825
+    },
+    "pull": {
+      "up_ohms": 45000,
+      "down_ohms": 45000
+    },
+    "leakage_a": 5e-8,
+    "pin_capacitance_f": 2e-12,
+    "ratings": {
+      "i_max": {
+        "value": 0.04,
+        "unit": "A",
+        "note": {
+          "zh-CN": "最大驱动档（40mA 档）下的典型输出电流；数据手册没有单独给出单脚绝对最大值"
+        }
+      },
+      "v_max": {
+        "value": 3.6,
+        "unit": "V",
+        "note": {
+          "zh-CN": "引脚电压上限。接 5V 信号会损坏芯片"
+        }
+      },
+      "i_total": {
+        "value": 1,
+        "unit": "A",
+        "note": {
+          "zh-CN": "所有引脚输出电流之和的绝对最大值"
+        }
+      }
+    },
+    "damage": [
+      {
+        "over": "v_max",
+        "after": 0.05,
+        "becomes": "stuck",
+        "explain": {
+          "zh-CN": "引脚上出现了 {v}，超过上限 {v_max}：ESP32-C3 的引脚不耐 5V，这个引脚被打坏了"
+        }
+      },
+      {
+        "over": "i_max",
+        "times": 1.5,
+        "after": 5,
+        "becomes": "stuck",
+        "explain": {
+          "zh-CN": "引脚输出 {i}，长时间超过它的驱动能力 {i_max}，内部驱动管过热烧坏"
+        }
+      }
+    ],
+    "note": {
+      "zh-CN": "输出内阻按数据手册 Table 5-4 推算：40mA 档下 VOH ≥ 2.64V，即 (3.3 − 2.64) ÷ 0.04 ≈ 16.5Ω；20mA、10mA 档按比例取 33Ω、66Ω。默认档位：GPIO2–5 是 10mA，GPIO18/19 是 40mA，其余 20mA。VIH = 0.75×VDD，VIL = 0.25×VDD。"
+    }
+  },
+  "power": {
+    "regulator": {
+      "part": "SGM2212-3.3",
+      "vout": 3.3,
+      "rs": 0.25,
+      "i_max": 0.8,
+      "note": {
+        "zh-CN": "最大输出 800mA 取自厂商规格的记忆值，尚未对照数据手册核实"
+      }
+    },
+    "rail_5v": {
+      "volts": 4.65,
+      "rs": 0.4,
+      "note": {
+        "zh-CN": "USB 的 5V 经肖特基二极管 1N5819 到 5V 脚，约掉 0.35V"
+      }
+    },
+    "exclusive": {
+      "zh-CN": "USB、5V 脚、3V3 脚三种供电方式只能用一种"
+    }
+  },
+  "onboard": [
+    {
+      "id": "rgb",
+      "part": "SK68XXMINI-HS",
+      "gpio": 8,
+      "name": {
+        "zh-CN": "板载 RGB 灯（WS2812 协议，数据脚 GPIO8）"
+      }
+    },
+    {
+      "id": "boot",
+      "part": "button",
+      "gpio": 9,
+      "active": "low",
+      "name": {
+        "zh-CN": "BOOT 键（按下把 GPIO9 拉低）"
+      }
+    },
+    {
+      "id": "rst",
+      "part": "button",
+      "net": "RST",
+      "active": "low",
+      "name": {
+        "zh-CN": "RST 键（复位）"
+      }
+    },
+    {
+      "id": "pwr",
+      "part": "led",
+      "net": "5V",
+      "name": {
+        "zh-CN": "电源灯（红）"
+      }
+    },
+    {
+      "id": "usb_uart",
+      "part": "CP2102N",
+      "uart": 0,
+      "name": {
+        "zh-CN": "USB 转串口，接 UART0（GPIO20/21）"
+      }
+    }
+  ],
+  "visual": {
+    "model3d": "apps/web/src/models/esp32c3-devkitm1.ts"
+  },
+  "sources": [
+    "https://dl.espressif.com/dl/schematics/DIMENSION_ESP32-C3-DEVKITM-1_V1_20200915AA.pdf",
+    "https://dl.espressif.com/dl/schematics/SCH_ESP32-C3-DEVKITM-1_V1_20200915A.pdf",
+    "https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html",
+    "https://documentation.espressif.com/esp32-c3-mini-1_datasheet_en.pdf",
+    "https://documentation.espressif.com/esp32-c3_datasheet_en.pdf"
+  ],
+  "buy": {
+    "search": {
+      "zh-CN": "ESP32-C3-DevKitM-1 开发板"
+    },
+    "price_cny": 30
+  },
+  "license": "Apache-2.0"
+}
