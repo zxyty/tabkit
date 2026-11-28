@@ -2,6 +2,7 @@
 // 地址和寄存器按乐鑫的《ESP32-C3 技术参考手册》和 esp-idf 的 soc 头文件；只实现固件实际用到的行为，
 // 其余寄存器「写什么读回什么」。哪些是近似的，在各外设的注释里写明。
 import { Memory, RV32, type Mmio } from './rv32.ts';
+import { aesEncrypt, aesDecrypt } from '../../devices/src/wpa.ts';
 
 const KB = 1024, PAGE = 64 * KB;
 export const SRC = { WIFI_MAC: 0, I2C0: 29, GPIO: 16, UART0: 21, UART1: 22, USB_SERIAL_JTAG: 26, TG0_T0: 32, TG0_WDT: 33, TG1_T0: 34, TG1_WDT: 35, SYSTIMER0: 37, SYSTIMER1: 38, SYSTIMER2: 39, FROM_CPU0: 50 } as const;
@@ -90,6 +91,45 @@ export class Esp32C3 {
   /** 调试：没专门实现的寄存器被读 / 写时调用 */
   /** 调试用：每一次外设寄存器读写都报一下 */
   onTrace: ((kind: 'r' | 'w', addr: number, value: number) => void) | null = null;
+  // ── AES 加速器（0x6003A000）──────────────────────────────
+  // 固件里的 mbedTLS 用它做 AES（Wi-Fi 密码握手时解开组密钥就靠它）。两种用法：
+  // 单块：16 字节写进 TEXT_IN，触发，从 TEXT_OUT 读结果；DMA：数据在内存里，由 GDMA 的一个通道送进来、另一个通道接结果，算完状态变成 2。
+  // 只做了 128 位密钥，ECB / CBC / CTR 三种模式；别的会在 notes 里记一笔，结果是全 0。
+  aes = { state: 0, out: new Int32Array(4) };
+  private aesRun() {
+    const m = this.mem, word = (o: number) => this.peek(0x6003a000 + o), bytes = (o: number, n: number) => { const b: number[] = []; for (let i = 0; i < n; i++) b.push((word(o + (i & ~3)) >>> ((i & 3) * 8)) & 255); return b; };
+    const mode = word(0x40) & 7, dec = mode >= 4, key = bytes(0x00, 16), block = word(0x94) & 7;
+    if ((mode & 3) !== 0) this.notes.push(`AES 加速器：固件要用 ${(mode & 3) === 1 ? 192 : 256} 位密钥，这里只做了 128 位，结果不对`);
+    const one = (b: ArrayLike<number>) => ((mode & 3) !== 0 ? new Uint8Array(16) : dec ? aesDecrypt(key, b as any) : aesEncrypt(key, b as any));
+    if (!(word(0x90) & 1)) {                                              // 单块
+      const o = one(bytes(0x20, 16)); for (let i = 0; i < 4; i++) this.aes.out[i] = o[i * 4] | (o[i * 4 + 1] << 8) | (o[i * 4 + 2] << 16) | (o[i * 4 + 3] << 24);
+      this.aes.state = 0; return;
+    }
+    // DMA：找到配给 AES（外设号 6）的收、发通道，顺着描述符链表取数据、放结果
+    let outL = 0, inL = 0;
+    for (let ch = 0; ch < 3; ch++) { if ((this.peek(0x6003f100 + ch * 0xc0) & 0x3f) === 6) outL = this.peek(0x6003f0e0 + ch * 0xc0); if ((this.peek(0x6003f0a0 + ch * 0xc0) & 0x3f) === 6) inL = this.peek(0x6003f080 + ch * 0xc0); }
+    const input: number[] = [], want = (word(0x98) >>> 0) * 16;
+    for (let d = (0x3fc00000 | (outL & 0xfffff)) >>> 0, n = 0; (outL & 0xfffff) && d && n < 64 && input.length < want; n++) { const w = m.read32(d) >>> 0, len = (w >>> 12) & 0xfff, buf = m.read32(d + 4) >>> 0; for (let i = 0; i < len; i++) input.push(m.read8(buf + i)); if (w & (1 << 30)) break; d = m.read32(d + 8) >>> 0; }
+    while (input.length < want) input.push(0);
+    const out = new Uint8Array(want); let iv = Uint8Array.from(bytes(0x50, 16));
+    if (block !== 0 && block !== 1 && block !== 3) this.notes.push(`AES 加速器：没做的分组模式 ${block}`);
+    for (let k = 0; k < want; k += 16) {
+      const b = input.slice(k, k + 16);
+      if (block === 1) { if (dec) { const p = one(b); for (let i = 0; i < 16; i++) out[k + i] = p[i] ^ iv[i]; iv = Uint8Array.from(b); } else { const c = aesEncrypt(key, b.map((x, i) => x ^ iv[i])); out.set(c, k); iv = c; } }
+      else if (block === 3) { const ks = aesEncrypt(key, iv); for (let i = 0; i < 16; i++) out[k + i] = b[i] ^ ks[i]; for (let i = 15; i >= 0 && ++iv[i] === 256 % 256; i--) ; }
+      else out.set(one(b), k);
+    }
+    if (block === 1 || block === 3) for (let i = 0; i < 16; i += 4) this.reg.set(0x6003a050 + i, iv[i] | (iv[i + 1] << 8) | (iv[i + 2] << 16) | (iv[i + 3] << 24));
+    let done = 0;
+    for (let d = (0x3fc00000 | (inL & 0xfffff)) >>> 0, n = 0; (inL & 0xfffff) && d && n < 64 && done < want; n++) {
+      const w = m.read32(d) >>> 0, size = w & 0xfff, buf = m.read32(d + 4) >>> 0, len = Math.min(size, want - done);
+      for (let i = 0; i < len; i++) m.write8(buf + i, out[done + i]); done += len;
+      m.write32(d, size | (len << 12) | (done >= want ? 1 << 30 : 0));     // 长度、是不是最后一段、所有权还给固件
+      d = m.read32(d + 8) >>> 0;
+    }
+    this.aes.state = 2;
+  }
+
   // ── Wi-Fi MAC（0x60033000）──────────────────────────────
   // 乐鑫没有公开这块寄存器。这里的布局是对着固件的读写一步步试出来的，和已经被逆向过的老款 ESP32 同构：
   // 接收：固件把一串 DMA 描述符（长度字、缓冲区指针、下一个）的头写进 0x088，硬件收到一帧就填进「所有权在硬件」的那个描述符，
@@ -428,6 +468,7 @@ export class Esp32C3 {
         break;
       }
       case 0x60026: if (o === 0x0b0) { this.rng = (Math.imul(this.rng, 1664525) + 1013904223) | 0; return this.rng ^ (this.cpu.cycles | 0); } break;   // 随机数寄存器（伪随机，可复现）
+      case 0x6003a: if (o === 0x4c) return this.aes.state; if (o >= 0x30 && o < 0x40) return this.aes.out[(o - 0x30) >> 2]; break;   // AES 加速器：状态、单块模式的结果
       case 0x6003b:                                                                             // SHA 加速器
         if (o === 0x00) return this.sha.mode; if (o === 0x18) return 0;                          // 不忙：一块瞬间算完
         if (o >= 0x40 && o < 0x60) return this.sha.h[(o - 0x40) >> 2]; if (o >= 0x80 && o < 0xc0) return this.sha.m[(o - 0x80) >> 2];
@@ -532,6 +573,10 @@ export class Esp32C3 {
           return;
         }
         if (o === 0x40) { this.adc.intEna = v; return; } if (o === 0x48) { this.adc.intRaw &= ~v; return; }
+        break;
+      case 0x6003a:
+        if (o === 0x48 && (v & 1)) { this.aesRun(); return; }                                    // 触发：一瞬间算完
+        if (o === 0xb8) { this.aes.state = 0; return; }                                          // DMA 用完了，回到空闲
         break;
       case 0x6003b:
         if (o === 0x00) { this.sha.mode = v & 7; return; }

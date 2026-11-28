@@ -73,7 +73,7 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
     if (x.wifi) {                                                         // 板子连上了这台热点，并且拿到了地址
       const ev = sim.events.filter((e) => e.kind === 'wifi' && e.id === x.wifi) as any[], has = (c: string) => ev.some((e) => e.code === c), ap = sim.aps.find((a) => a.id === x.wifi)?.ap;
       const asked = [...new Set(ev.filter((e) => e.code === 'probe' && e.ssid).map((e) => e.ssid))];
-      return { ...x, pass: has('dhcp-ack'), ssid: ap?.ssid, asked, detail: has('dhcp-ack') ? `连上了 ${ap?.ssid}，拿到地址 ${ap?.lease.join('.')}` : has('assoc-ok') ? '连上了热点，但没有拿到地址' : !ev.length ? '板子没有发出过 Wi-Fi 信号（程序没有打开 Wi-Fi？）' : asked.length ? `没连上：板子在找「${asked.join('」「')}」，附近没有叫这个名字的网络` : '没连上：板子只扫描了一下，没有去连' };
+      return { ...x, pass: has('dhcp-ack'), ssid: ap?.ssid, asked, badKey: has('hs-bad'), detail: has('dhcp-ack') ? `连上了 ${ap?.ssid}，拿到地址 ${ap?.lease.join('.')}` : has('hs-bad') ? '没连上：密码不对，热点核对之后把板子踢下线了' : ap?.password && has('assoc-ok') && !has('hs-2') ? '没连上：这个网络要密码，程序没有给' : has('assoc-ok') ? '连上了热点，但没有拿到地址' : ap?.password && asked.includes(ap.ssid) && !has('auth') ? '没连上：这个网络带密码，程序没有给密码，板子就没有去连' : !ev.length ? '板子没有发出过 Wi-Fi 信号（程序没有打开 Wi-Fi？）' : asked.length ? `没连上：板子在找「${asked.join('」「')}」，附近没有叫这个名字的网络` : '没连上：板子只扫描了一下，没有去连' };
     }
     if (x.i2c != null) {                                                  // 板子在总线上找到了这个地址
       const ok = sim.events.find((e) => e.kind === 'i2c' && e.addr === x.i2c && e.ok), bad = sim.events.find((e) => e.kind === 'i2c' && !e.ok && e.why) as any;
@@ -141,7 +141,17 @@ export function runScenario({ lesson, scenario, diagram, defs, firmware }: { les
       const k = checks.find((q) => q.wifi && !q.pass)!, src = firmware?.source?.split('\n') ?? [], lineOf = (re: RegExp) => { const n = src.findIndex((l) => re.test(l.replace(/#.*$/, ''))); return n < 0 ? undefined : n + 1; };
       const ev = sim.events.filter((e) => e.kind === 'wifi' && e.id === k.wifi) as any[], conn = lineOf(/\.connect\s*\(/), want = k.asked?.[0] ?? /\.connect\s*\(\s*['"]([^'"]*)['"]/.exec(firmware?.source ?? '')?.[1];
       const probes = ev.filter((e) => e.code === 'probe' && e.ssid === want), first = probes[0]?.t ?? ev[0]?.t ?? 0;
-      if (!ev.length) stepsOut.push({ t: 0, lane: 'code', kind: 'trigger', broken: true, text: '程序没有打开 Wi-Fi：要先 network.WLAN(network.STA_IF).active(True)，再 connect(…)', file: firmware?.file, line: lineOf(/WLAN\s*\(/) });
+      if (k.badKey || (ev.some((e) => e.code === 'assoc-ok') && sim.aps.find((a) => a.id === k.wifi)?.ap.password)) {
+        // 名字对了，卡在密码上：认证、关联都过了（这两步不看密码），握手第 2 步的签名对不上
+        const given = /\.connect\s*\(\s*['"][^'"]*['"]\s*,\s*['"]([^'"]*)['"]/.exec(firmware?.source ?? '')?.[1], real = sim.aps.find((a) => a.id === k.wifi)!.ap.password, assoc = ev.find((e) => e.code === 'assoc-ok'), bad = ev.find((e) => e.code === 'hs-bad'), kick = ev.find((e) => e.code === 'deauth');
+        stepsOut.push({ t: assoc.t, lane: 'code', kind: 'trigger', text: given == null ? `程序去连「${k.ssid}」，没有给密码` : `程序去连「${k.ssid}」，密码写的是「${given}」`, file: conn ? firmware?.file : undefined, line: conn });
+        stepsOut.push({ t: assoc.t, lane: 'air', kind: 'path', text: '认证、关联都通过了：这两步只是登记，不看密码', data: '所以「找得到、连得上一半」不代表密码是对的', part: k.wifi });
+        if (bad) stepsOut.push({ t: bad.t, lane: 'air', kind: 'reading', broken: true, text: `握手第 2 步：板子用自己的密码算出一个签名，热点用真正的密码也算一个，两个对不上${given != null && given !== real ? (given.length !== real.length ? `（程序里的密码 ${given.length} 位，路由器标签上的是 ${real.length} 位）` : '（和路由器标签上的密码不是同一串）') : ''}`, data: '密码本身从头到尾没有在空中传：两边各算各的，只比结果', part: k.wifi });
+        else stepsOut.push({ t: assoc.t, lane: 'air', kind: 'reading', broken: true, text: '热点发出了握手的第 1 步，等板子用密码回应；程序没给密码，板子没法回应', part: k.wifi });
+        if (kick) stepsOut.push({ t: kick.t, lane: 'air', kind: 'note', text: `热点把板子踢下线。板子过两秒多又试了一次，还是卡在同一步（这 ${scenario.run} 秒里一共试了 ${ev.filter((e) => e.code === 'hs-bad').length} 次）`, part: k.wifi });
+        const said = [...sim.events].reverse().find((e) => e.kind === 'serial' && !e.error) as any;
+        if (said) stepsOut.push({ t: said.t, lane: 'code', kind: 'broken', text: '程序这边看到的结果', data: said.text, file: firmware?.file, line: lineOf(/STAT_WRONG_PASSWORD|isconnected\s*\(/) });
+      } else if (!ev.length) stepsOut.push({ t: 0, lane: 'code', kind: 'trigger', broken: true, text: '程序没有打开 Wi-Fi：要先 network.WLAN(network.STA_IF).active(True)，再 connect(…)', file: firmware?.file, line: lineOf(/WLAN\s*\(/) });
       else {
         stepsOut.push({ t: first, lane: 'code', kind: 'trigger', text: want ? `程序让板子去连一个叫「${want}」的网络` : '程序没有让板子去连任何网络', file: conn ? firmware?.file : undefined, line: conn });
         if (want) stepsOut.push({ t: first, lane: 'air', kind: 'path', text: `板子在空中一个信道一个信道地喊：「有没有叫 ${want} 的网络？」`, data: `这台热点在自己的信道上听到了 ${probes.length} 次`, part: k.wifi });

@@ -2,7 +2,11 @@
 // 会的：信标、探测响应（板子扫描得到它）、认证、关联（板子连得上）、ARP、DHCP（板子拿得到地址）、回应 ping。
 // 网关上有一个很小的网页服务（80 端口，HTTP/1.0）：pages 里写着每个路径回什么，别的路径回 404。
 // TCP 只做了够用的部分：三次握手、按序收数据、发数据、挥手；空中不丢包，所以没有重传和窗口。
-// 不会的：加密（WPA2）、省电缓存、速率和重传、漫游；局域网里除了网关没有别的机器，也不通外网。
+// 带密码时是 WPA2-个人版（CCMP）：四次握手是真算的（密码 → 主密钥 → 会话密钥，签名对不上就拒绝）。
+// 握手之后的数据帧，真芯片由 MAC 硬件加密；仿真里那一层是直通的，帧里留着加密头和校验的位置，内容没有真的加密。
+// 不会的：WPA3、省电缓存、速率和重传、漫游；局域网里除了网关没有别的机器，也不通外网。
+import { pmkFromPassword, prf, hmacSha1, aesWrap } from './wpa.ts';
+
 const mac = (s: string) => Uint8Array.from(s.split(':').map((x) => parseInt(x, 16)));
 const BROADCAST = Uint8Array.of(255, 255, 255, 255, 255, 255);
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -32,7 +36,56 @@ export class WifiAp {
   private conns = new Map<string, { iss: number; snd: number; rcv: number; buf: number[]; done: boolean }>();
   private seq = 0; private nextBeacon = 0; private time = 0; private noRoute = new Set<string>();
 
-  constructor(o: { ssid: string; bssid?: string; channel?: number }) { this.ssid = o.ssid; this.bssid = mac(o.bssid ?? '02:54:4b:00:00:01'); this.channel = o.channel ?? 6; }
+  /** 密码（WPA2-个人版）。空 = 开放网络 */
+  password = '';
+  /** 握手走到哪了：等第 2 条 → 等第 4 条 → 完成 */
+  private hs: null | { step: 2 | 4 | 'done'; anonce: number[]; ptk?: Uint8Array; replay: number; tries: number } = null;
+  private pmk: Uint8Array | null = null; private rnd = 0x2545f491; private pn = 0;
+  private gtk = Array.from({ length: 16 }, (_, i) => (i * 37 + 11) & 255);
+
+  constructor(o: { ssid: string; bssid?: string; channel?: number; password?: string }) { this.ssid = o.ssid; this.bssid = mac(o.bssid ?? '02:54:4b:00:00:01'); this.channel = o.channel ?? 6; this.password = o.password ?? ''; }
+  /** 握手用的随机数。这里是可复现的伪随机（每次仿真都一样），真的热点必须用真随机 */
+  private random(n: number) { return Array.from({ length: n }, () => { this.rnd = (Math.imul(this.rnd, 1664525) + 1013904223) | 0; return (this.rnd >>> 16) & 255; }); }
+  private rsn = [48, 20, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 2, 0, 0];      // 只收 WPA2-PSK、CCMP
+  /** 握手的一条消息（EAPOL-Key） */
+  private eapolKey(info: number, replay: number, nonce: number[], keyData: number[], kck?: Uint8Array): number[] {
+    const body = [2, ...u16(info), 0, 16, 0, 0, 0, 0, ...u16(replay >>> 16), ...u16(replay & 0xffff), ...nonce, ...new Array(16 + 8 + 8 + 16).fill(0), ...u16(keyData.length), ...keyData];
+    const frame = [2, 3, ...u16(body.length), ...body];
+    if (kck) { const mic = hmacSha1(kck, frame); for (let i = 0; i < 16; i++) frame[4 + 77 + i] = mic[i]; }
+    return frame;
+  }
+  private startHandshake(to: Uint8Array) {
+    this.pmk ??= pmkFromPassword(this.password, this.ssid);
+    this.hs = { step: 2, anonce: this.random(32), replay: 1, tries: 0 }; this.pn = 0;
+    this.data(to, this.bssid, 0x888e, this.eapolKey(0x008a, 1, this.hs.anonce, []), true);
+    this.note('tx', '密码握手 1/4：热点给出一个随机数', 'hs-1');
+  }
+  private eapol(from: Uint8Array, p: Uint8Array) {
+    const h = this.hs; if (!h || p[1] !== 3 || h.step === 'done') return;
+    const info = (p[5] << 8) | p[6], nonce = Array.from(p.subarray(17, 49)), mic = p.subarray(81, 97), zeroed = Array.from(p.subarray(0, 4 + ((p[2] << 8) | p[3]))); for (let i = 0; i < 16; i++) zeroed[81 + i] = 0;
+    const lo = (a: ArrayLike<number>, b: ArrayLike<number>) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i]; return true; };
+    if (h.step === 2 && !(info & 0x2000) && (info & 0x100)) {
+      // 第 2 条：板子给出它的随机数，并用「密码算出来的密钥」给这条消息签名。两边密码一样，签名才对得上
+      const [m1, m2] = lo(this.bssid, from) ? [this.bssid, from] : [from, this.bssid], [n1, n2] = lo(h.anonce, nonce) ? [h.anonce, nonce] : [nonce, h.anonce];
+      const ptk = prf(this.pmk!, 'Pairwise key expansion', [...m1, ...m2, ...n1, ...n2], 48), want = hmacSha1(ptk.subarray(0, 16), zeroed);
+      if (!mic.every((x, i) => x === want[i])) {
+        this.note('rx', '密码握手 2/4：板子用它的密码算出的签名和热点算的对不上——密码不对', 'hs-bad');
+        this.send(this.mgmt(12, from, [15, 0])); this.note('tx', '握手失败，热点把板子踢下线', 'deauth'); this.station = null; this.hs = null;   // 真的路由器会先重发几次再踢，这里直接踢
+        return;
+      }
+      h.ptk = ptk; h.step = 4; h.replay = 2;
+      this.note('rx', '密码握手 2/4：板子的签名对上了——它知道密码（密码本身没有在空中传过）', 'hs-2');
+      const kde = [...this.rsn, 0xdd, 22, 0, 0x0f, 0xac, 1, 1, 0, ...this.gtk], pad = kde.length % 8 ? [0xdd, ...new Array(7 - (kde.length % 8)).fill(0)] : [];
+      this.data(from, this.bssid, 0x888e, this.eapolKey(0x13ca, 2, h.anonce, [...aesWrap(ptk.subarray(16, 32), [...kde, ...pad])], ptk.subarray(0, 16)), true);
+      this.note('tx', '密码握手 3/4：热点也签了名，并把广播用的密钥加密后发过去', 'hs-3');
+    } else if (h.step === 4 && (info & 0x100)) {
+      const want = hmacSha1(h.ptk!.subarray(0, 16), zeroed); if (!mic.every((x, i) => x === want[i])) return;
+      h.step = 'done';
+      this.note('rx', '密码握手 4/4：确认。从现在起，两边用刚商量出来的会话密钥加密数据', 'hs-4');
+    }
+  }
+  /** 握手完成了没有（开放网络一关联就算） */
+  get secured() { return !this.password || this.hs?.step === 'done'; }
 
   private note(dir: ApEvent['dir'], what: string, code?: string, ssid?: string) { const e = { t: this.time, dir, what, code, ssid }; this.log.push(e); this.onEvent?.(e); }
   private mgmt(subtype: number, to: Uint8Array, body: number[]): Uint8Array {
@@ -44,7 +97,7 @@ export class WifiAp {
   /** 信标和探测响应的内容：时间戳、信标间隔、能力、网络名、支持的速率、信道 */
   private describe(): number[] {
     const us = BigInt(Math.floor(this.time * 1e6)), ts = Array.from({ length: 8 }, (_, i) => Number((us >> BigInt(8 * i)) & 0xffn)), name = [...new TextEncoder().encode(this.ssid)];
-    return [...ts, 100, 0, 0x01, 0x04, 0, name.length, ...name, ...this.rates, 3, 1, this.channel, 42, 1, 0, ...this.moreRates];
+    return [...ts, 100, 0, this.password ? 0x11 : 0x01, 0x04, 0, name.length, ...name, ...this.rates, 3, 1, this.channel, 42, 1, 0, ...(this.password ? this.rsn : []), ...this.moreRates];
   }
   /** 时间走到 t 秒：到点就发信标（每 102.4 毫秒一次；板子在别的信道上扫描时听不到） */
   tick(t: number) {
@@ -72,21 +125,27 @@ export class WifiAp {
       } else if (subtype === 0 || subtype === 2) {                       // 关联请求 / 重新关联
         this.note('rx', '关联请求', 'assoc');
         this.station = from;
-        this.send(this.mgmt(subtype + 1, from, [0x01, 0x04, 0, 0, 0x01, 0xc0, ...this.rates, ...this.moreRates])); this.note('tx', `关联成功：${macText(from)} 连上了`, 'assoc-ok');
-      } else if (subtype === 10 || subtype === 12) { if (this.station && same(this.station, from)) this.station = null; this.note('rx', '断开连接'); }
+        this.send(this.mgmt(subtype + 1, from, [this.password ? 0x11 : 0x01, 0x04, 0, 0, 0x01, 0xc0, ...this.rates, ...this.moreRates])); this.note('tx', `关联成功：${macText(from)} 连上了${this.password ? '（还要核对密码）' : ''}`, 'assoc-ok');
+        if (this.password) this.startHandshake(from);
+      } else if (subtype === 10 || subtype === 12) { if (this.station && same(this.station, from)) this.station = null; this.hs = null; this.note('rx', '板子断开了连接', 'leave'); }
       else this.note('rx', `管理帧（子类型 ${subtype}），没处理`);
       return;
     }
     if (type !== 2 || !(frame[1] & 1)) return;                           // 只管发往热点的数据帧
     if (subtype & 4) return;                                             // 空数据帧（省电通知），不用管
-    const hdr = 24 + (subtype & 8 ? 2 : 0), src = frame.slice(10, 16), dst = frame.slice(16, 22), llc = frame.subarray(hdr, hdr + 8), etherType = (llc[6] << 8) | llc[7];
-    if (llc[0] !== 0xaa || llc[1] !== 0xaa) return;
-    this.ether(src, dst, etherType, frame.subarray(hdr + 8));
+    const prot = !!(frame[1] & 0x40), hdr = 24 + (subtype & 8 ? 2 : 0) + (prot ? 8 : 0), end = frame.length - (prot ? this.micLen : 0), src = frame.slice(10, 16), dst = frame.slice(16, 22), llc = frame.subarray(hdr, hdr + 8), etherType = (llc[6] << 8) | llc[7];
+    if (llc[0] !== 0xaa || llc[1] !== 0xaa) { if (!this.oddFrame) { this.oddFrame = true; this.note('rx', `看不懂的数据帧（${prot ? '加密位开着' : '没加密'}，${frame.length} 字节）`, 'odd'); } return; }
+    if (etherType === 0x888e) return this.eapol(src, frame.subarray(hdr + 8, end));
+    if (this.password && !this.secured) return;                          // 握手没完成，不收数据
+    this.ether(src, dst, etherType, frame.subarray(hdr + 8, end));
   }
-  /** 发一个数据帧给板子（来自 src 这个 MAC） */
-  private data(to: Uint8Array, src: Uint8Array, etherType: number, payload: ArrayLike<number>) {
-    const s = (this.seq++ & 0xfff) << 4;
-    this.send(Uint8Array.from([0x08, 0x02, 0, 0, ...to, ...this.bssid, ...src, s & 0xff, s >> 8, 0xaa, 0xaa, 3, 0, 0, 0, ...u16(etherType), ...Array.from(payload)]));
+  /** 加密帧尾上的校验占几个字节（CCMP 是 8） */
+  micLen = 8; private oddFrame = false;
+  /** 发一个数据帧给板子（来自 src 这个 MAC）。握手完成后的帧带 CCMP 头和校验的位置，握手消息本身（plain）不加密 */
+  private data(to: Uint8Array, src: Uint8Array, etherType: number, payload: ArrayLike<number>, plain = false) {
+    const s = (this.seq++ & 0xfff) << 4, enc = !!this.password && !plain && this.hs?.step === 'done', pn = ++this.pn;
+    const ccmp = enc ? [pn & 255, (pn >> 8) & 255, 0, 0x20, (pn >> 16) & 255, (pn >>> 24) & 255, 0, 0] : [];
+    this.send(Uint8Array.from([0x08, enc ? 0x42 : 0x02, 0, 0, ...to, ...this.bssid, ...src, s & 0xff, s >> 8, ...ccmp, 0xaa, 0xaa, 3, 0, 0, 0, ...u16(etherType), ...Array.from(payload), ...(enc ? new Array(this.micLen).fill(0) : [])]));
   }
 
   // ── 局域网：只有网关一台机器 ──

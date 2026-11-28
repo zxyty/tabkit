@@ -91,7 +91,7 @@ export class Sim {
       // Wi-Fi：板子发的每一帧交给各台热点，热点发的帧放进板子的接收缓冲区
       for (const p of diagram.parts) {
         const d = defs[p.type]; if (d?.model?.kind !== 'wifi-ap') continue;
-        const ap = new WifiAp({ ssid: String(p.attrs?.ssid ?? d.attrs?.ssid?.default ?? 'Tabkit-Lab'), channel: +(p.attrs?.channel ?? d.attrs?.channel?.default ?? 6) });
+        const ap = new WifiAp({ ssid: String(p.attrs?.ssid ?? d.attrs?.ssid?.default ?? 'Tabkit-Lab'), channel: +(p.attrs?.channel ?? d.attrs?.channel?.default ?? 6), password: String(p.attrs?.password ?? d.attrs?.password?.default ?? '') });
         ap.pages = { ...(d.attrs?.pages?.default ?? {}), ...(p.attrs?.pages ?? {}) };
         ap.send = (f) => { soc.wifiRx(f, { channel: ap.channel }); };
         ap.onEvent = (e) => { if (this.events.length < 60000) this.events.push({ t: this.t, kind: 'wifi', id: p.id, dir: e.dir, what: e.what, code: e.code, ssid: e.ssid }); };

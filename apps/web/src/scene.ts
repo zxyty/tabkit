@@ -172,7 +172,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
         const shell = new THREE.MeshStandardMaterial({ color: '#eceef1', roughness: 0.42 });
         const body = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), shell); body.position.y = bh / 2 + 1.5; body.userData.part = p.id;
         const lid = new THREE.Mesh(new THREE.BoxGeometry(bw - 6, 0.6, bd - 6), new THREE.MeshStandardMaterial({ color: '#dfe2e7', roughness: 0.3 })); lid.position.y = bh + 1.7;
-        const c = document.createElement('canvas'); c.width = 512; c.height = 96; const x = c.getContext('2d')!; x.fillStyle = '#eceef1'; x.fillRect(0, 0, 512, 96); x.fillStyle = '#5b6470'; x.font = 'bold 40px ui-sans-serif, system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillText('Wi-Fi  ' + String(p.attrs?.ssid ?? def.attrs.ssid.default), 22, 50);
+        const c = document.createElement('canvas'); c.width = 512; c.height = 96; const x = c.getContext('2d')!; x.fillStyle = '#eceef1'; x.fillRect(0, 0, 512, 96); x.fillStyle = '#5b6470'; x.font = 'bold 40px ui-sans-serif, system-ui, sans-serif'; x.textBaseline = 'middle'; x.fillText((p.attrs?.password ?? def.attrs.password?.default ? '🔒 ' : 'Wi-Fi  ') + String(p.attrs?.ssid ?? def.attrs.ssid.default), 22, 50);
         const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
         const label = new THREE.Mesh(new THREE.PlaneGeometry(bw * 0.62, bw * 0.62 * 96 / 512), new THREE.MeshBasicMaterial({ map: tex })); label.rotation.x = -Math.PI / 2; label.position.set(-bw * 0.14, bh + 2.02, bd * 0.18);
         const lights: THREE.MeshStandardMaterial[] = [];

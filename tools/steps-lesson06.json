@@ -1,0 +1,5 @@
+[
+  { "name": "1-start", "wait": 3000 },
+  { "name": "2-wrong-password", "js": "await tk.start(); tk.setCursor(3); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 },
+  { "name": "3-handshake", "js": "tk.hint(3); [...document.querySelectorAll('.hint button.primary')].at(-1).click(); await tk.start(); tk.pick({ part: 'router' }); tk.setCursor(4); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.detail) };", "wait": 1500 }
+]

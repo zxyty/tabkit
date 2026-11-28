@@ -25,6 +25,10 @@
 
 ![改对以后：右边是板子和虚拟热点在空中说过的每一句话——探测、认证、关联、DHCP 分到 192.168.4.2；绿灯亮了](docs/images/lesson04-air.png)
 
+![第 5 课：路径多写了一个 s，网关回 404；时间轴上每次请求一个红点，证据链从 requests.get 那一行到网关的回答](docs/images/lesson05-404.png)
+
+![第 6 课：带密码的热点。右边空中的对话里多了四条握手消息，握手完成后才分配地址](docs/images/lesson06-handshake.png)
+
 ![AI 老师：先在电路副本上演示「串 10kΩ 会怎样」，再提出改动，学生点确认后才改](docs/images/lesson01-ai.png)
 
 ![Uno 模型按官方机械尺寸建：导线插的就是实物上那个孔](docs/images/uno.png)
@@ -72,18 +76,24 @@
   - 起始程序把路径写成了 `/lamps`：网关回 404，程序没看状态码，把报错那句话当成了内容，灯不亮。证据链：第 14 行要了哪个页面 → 板子发出 `GET /lamps` → 网关回 404、它只有 `/lamp` → 第 16 行拿这句报错去和 `on` 比。
   - 改对以后每次都是 `200 OK`、内容 `on`，灯亮；时间轴上每次请求一个点，绿的是 200，红的是 404。
   - 板子这边是固件自带的 TCP/IP 协议栈（lwIP）和 `requests` 库；网关那头的 TCP（握手、收发、挥手，没有重传）和网页服务是虚拟的，只支持 GET，不通外网、没有域名解析。
+- **第 6 课「ESP32：连带密码的 Wi-Fi」**（`?lesson=06`）：路由器换成 WPA2（密码印在机身标签上，点路由器能看到）。
+  - 起始程序里的密码少了一位：认证、关联都过了（这两步不看密码），四次握手的第 2 步签名对不上，热点把板子踢下线；板子每隔两秒多重试一次，每次卡在同一步。程序这边只知道「没连上」——固件确实不会给出一句明确的「密码错误」，课程照这个实际行为写。
+  - 改对以后：握手四条消息走完，再分配地址，绿灯亮。
+  - 握手两边都是真算的：板子这边是乐鑫固件（解第 3 条消息里的组密钥时用芯片的 AES 硬件，这里把 AES 加速器和它用的 DMA 也模拟了）；热点那边是 `packages/devices/src/wpa.ts`（PBKDF2、PRF、HMAC-SHA1、AES 密钥封装，对着标准测试向量核过）。
+  - 没有真做的：握手之后数据帧的加密。真芯片由 MAC 硬件做，仿真里那一层是直通的——帧里有加密头和校验的位置，内容没有加密。
 - **每一课开头都有几步讲解**（右上角「讲解」随时再看）：这一课桌上有什么、开发板和引脚是什么、线是怎么连的、程序每一行在说什么，讲到哪工作台的镜头就对到哪。面向没学过电路和编程的人。
 - **ESP32-C3：跑真的芯片 ROM 和官方 MicroPython 固件**
   - 启动路径和真芯片一样：复位向量 → 芯片 ROM（打印 `ESP-ROM:esp32c3-api1-20210207`、`rst:0x1 (POWERON),boot:0xc (SPI_FAST_FLASH_BOOT)`）→ ROM 从闪存读出二级引导程序并用硬件 SHA-256 校验 → 引导程序装载应用 → FreeRTOS → MicroPython v1.29.0 的提示符。首次上电它自己格式化文件系统。仿真时间 0.11 秒到提示符。
   - 处理器核心 RV32IMC（`packages/mcu-esp32c3/src/rv32.ts`），用真编译器编出来的自检程序验证过：算术（含除零和溢出）、CRC32、SHA-256、递归和跳转表、异常和中断，六种编译方式的结果都和独立算出的答案一致。
-  - 芯片外设（`src/soc.ts`）：内存映射、闪存控制器和闪存芯片、缓存 MMU、中断矩阵、系统定时器、UART0、USB 串口、GPIO 和 IO_MUX、SAR ADC、LEDC（PWM）、I2C0 主机、SHA 加速器、eFuse、RTC 和定时器组的必要部分。
+  - 芯片外设（`src/soc.ts`）：内存映射、闪存控制器和闪存芯片、缓存 MMU、中断矩阵、系统定时器、UART0、USB 串口、GPIO 和 IO_MUX、SAR ADC、LEDC（PWM）、I2C0 主机、SHA 加速器、AES 加速器（128 位，ECB/CBC/CTR，单块和经 GDMA 两种用法）、eFuse、RTC 和定时器组的必要部分。
   - 整机测试（`test/micropython.test.ts`，通过串口的原始 REPL 操作）：解释器运算；`machine.freq()` 是 160MHz；`Pin` 输出；每 100ms 翻转一次引脚，量到的间隔是 100.01ms；外部拉低引脚触发下降沿中断；ADC 读数和电压成正比；写进闪存的文件断电重启后还在；`main.py` 上电自动运行；`machine.PWM` 设的频率和占空比从引脚上读得到；`machine.I2C` 扫描到 0x3C，驱动库画的字出现在屏幕控制器的显存里。
   - 速度：忙的时候约为实时的 0.6 倍（约 90–100 MIPS），睡眠时直接快进到下一次定时器到点。MicroPython 的 `sleep_ms` 最后不到 10ms 是原地空转等时间（真芯片上也是），所以每 10ms 轮询一次的程序全程在忙，6 秒的情景要算 10 秒左右。
   - **Wi-Fi**：板子上跑的是固件自带的乐鑫闭源协议栈，这里模拟的是它下面的 MAC 硬件（收发帧、中断）和「空中」的一台虚拟热点（`packages/devices/src/wifi-ap.ts`，开放网络）。
     - `w.scan()`：板子在 11 个信道上各发一帧探测请求，热点只回应自己信道上的；结果是 `[(b'Tabkit-Lab', …, 6, -45, 0, False)]`。
     - `w.connect('Tabkit-Lab')`：认证 → 关联 → DHCP，`w.ifconfig()` 是 `('192.168.4.2', '255.255.255.0', '192.168.4.1', '192.168.4.1')`；网络名不对就是 `STAT_NO_AP_FOUND`。
     - 怎么做到的：乐鑫没有公开这块寄存器，布局是对着固件的读写一步步试出来的（和已经被人逆向过的老款 ESP32 同构），接收信息头的格式是读芯片 ROM 里 `wDev_ProcessRxSucData` 的反汇编确认的。射频没有模拟：各项校准的「完成」位是直接给的。
-    - 没有的：加密（WPA2，所以现在只能连开放网络）、信号强弱和丢包、速率、省电；虚拟局域网里只有网关一台机器（ARP、DHCP、80 端口上一个只支持 GET 的网页服务；回应 ping 的代码写了但没测过），不通外网。发送槽只验证过管理帧和数据帧用到的那一个。
+    - 带密码的网络（WPA2-个人版）能连，见第 6 课；WPA3 没有。
+    - 没有的：握手之后数据帧的真实加密、信号强弱和丢包、速率、省电；虚拟局域网里只有网关一台机器（ARP、DHCP、80 端口上一个只支持 GET 的网页服务；回应 ping 的代码写了但没测过），不通外网。发送槽只验证过管理帧和数据帧用到的那一个。
   - 还没有：蓝牙、I2C 从机、SPI 主机、RMT（板载 RGB 灯）、定时器组的计数器、看门狗超时、深度睡眠；PWM 没有模拟渐变；按键没有模拟抖动；悬空输入的「噪声」是随机翻转，只表示它不可靠，不代表真实的干扰波形。没专门实现的寄存器是「写什么读回什么」。
   - 两处和真芯片不同、需要知道的地方：乐鑫发布的 ROM 文件里，ROM 启动时要拷进内存的初始数据没有放在 ROM 地址上，这里按程序头记录的位置拼了回去，有一个 4 字节的槽位没找到对应的数据，留空了；ADC 各衰减档的满量程是近似值，eFuse 里没有校准数据。
   - 开发板 ESP32-C3-DevKitM-1 的元件定义和 3D 模型：板 25.40 × 38.91、排针中心距 22.86、针距 2.54 是官方尺寸图上印的数，模组 13.2 × 16.6 × 2.4 来自模组手册；元件位置是从官方尺寸图上量的（约 ±0.3mm），板厚 1.6 是假定。
@@ -98,7 +108,7 @@ pnpm install
 pnpm dev          # 打开 http://127.0.0.1:5311/
 # AI 老师（可选）：把密钥放在 ~/.deepseek.key，或用 LLM_KEY_FILE / LLM_BASE / LLM_MODEL 指到别的 OpenAI 兼容接口
 node apps/server/agent.mjs
-node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
+node --test packages/circuit/test/circuit.test.ts packages/lessons-sdk/test/lesson00.test.ts packages/lessons-sdk/test/lesson01.test.ts packages/lessons-sdk/test/lesson02.test.ts packages/lessons-sdk/test/lesson03.test.ts packages/lessons-sdk/test/lesson04.test.ts packages/lessons-sdk/test/lesson05.test.ts packages/lessons-sdk/test/lesson06.test.ts packages/devices/test/wpa.test.ts packages/mcu-esp32c3/test/rv32.test.ts packages/mcu-esp32c3/test/micropython.test.ts packages/mcu-esp32c3/test/wifi.test.ts   # 需要 Node 22.18 以上（直接跑 .ts）
 ```
 
 ESP32-C3 的整机测试要先取两个官方文件（MicroPython 固件和乐鑫公开的芯片 ROM，带校验值，不进仓库）：`tools/get-esp32c3.sh`。命令行里直接看它启动：`node tools/c3-run.ts --seconds 2 --port-show uart0 --send "print(6*7)\r\n" --at 1`

@@ -149,3 +149,23 @@ test('Wi-Fi：乐鑫的协议栈能启动（射频校准、MAC 初始化）；�
   assert.ok(took > 1 && took < 5, `扫描用了 ${took.toFixed(2)} 秒（13 个信道，每个信道等一会儿）`);
   console.log(`   Wi-Fi 启动后 MAC 7c:df:a1:a2:b3:c4，扫描 ${took.toFixed(2)} 秒，结果 ${scan.out.trim()}`);
 });
+
+test('AES 加速器：MicroPython 的 cryptolib 走芯片的 AES 硬件（经 DMA），ECB 和 CBC 的结果和标准测试向量一致', { skip }, () => {
+  const soc = new Esp32C3({ rom, flash: fw }), repl = new Repl(soc);
+  assert.ok(repl.boot());
+  const r = repl.exec([
+    'import cryptolib, binascii',
+    'key = bytes(range(16)); pt = binascii.unhexlify("00112233445566778899aabbccddeeff")',
+    'ct = cryptolib.aes(key, 1).encrypt(pt)',                                  // 1 = ECB
+    'print(binascii.hexlify(ct).decode(), binascii.hexlify(cryptolib.aes(key, 1).decrypt(ct)).decode())',
+    'k2 = binascii.unhexlify("2b7e151628aed2a6abf7158809cf4f3c"); iv = bytes(range(16))',
+    'p2 = binascii.unhexlify("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51")',
+    'c2 = cryptolib.aes(k2, 2, iv).encrypt(p2)',                               // 2 = CBC
+    'print(binascii.hexlify(c2).decode(), cryptolib.aes(k2, 2, iv).decrypt(c2) == p2)',
+  ].join('\n'), 5);
+  assert.ok(r.ok, r.err);
+  const [l1, l2] = r.out.trim().split('\n');
+  assert.equal(l1, '69c4e0d86a7b0430d8cdb78070b4c55a 00112233445566778899aabbccddeeff');      // FIPS 197 附录 C.1
+  assert.equal(l2, '7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2 True');  // NIST SP 800-38A F.2.1
+  assert.deepEqual(soc.notes.filter((n) => /AES/.test(n)), []);
+});
