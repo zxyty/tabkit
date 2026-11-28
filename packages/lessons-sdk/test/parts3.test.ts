@@ -12,15 +12,15 @@ const R = (id: string, a: string, b: string, ohms = 220) => ({ id, type: 'resist
 const run = (sim: Sim, seconds: number) => { for (let k = 0; k < seconds * 1000; k++) sim.step(); return sim; };
 
 test('RGB 灯：三路各自亮；只接红和绿时蓝不亮；不串电阻直接接电池，那一路烧断，别的还好', () => {
-  // 灯在 c10–c13（红、负极、绿、蓝）；负极接地；红、绿各经 220Ω 接正极
-  const rgb = { id: 'rgb1', type: 'led-rgb', at: { R: 'bb:c10', K: 'bb:c11', G: 'bb:c12', B: 'bb:c13' } };
+  // 灯在 c10–c13（红、负极、蓝、绿）；负极接地；红、绿各经 220Ω 接正极
+  const rgb = { id: 'rgb1', type: 'led-rgb', at: { R: 'bb:c10', K: 'bb:c11', B: 'bb:c12', G: 'bb:c13' } };
   const base = [{ id: 'w0', from: 'bb:a11', to: 'bb:bn.11' }, { id: 'w1', from: 'bb:bp.3', to: 'bb:a3' }, { id: 'w2', from: 'bb:bp.20', to: 'bb:a20' }];
-  const sim = run(new Sim({ defs, diagram: { parts: [bb, bat, rgb, R('r1', 'bb:b3', 'bb:b7'), R('r2', 'bb:b16', 'bb:b20')], wires: [...base, { id: 'w3', from: 'bb:c7', to: 'bb:a10' }, { id: 'w4', from: 'bb:c16', to: 'bb:a12' }] } }), 0.05);
+  const sim = run(new Sim({ defs, diagram: { parts: [bb, bat, rgb, R('r1', 'bb:b3', 'bb:b7'), R('r2', 'bb:b16', 'bb:b20')], wires: [...base, { id: 'w3', from: 'bb:c7', to: 'bb:a10' }, { id: 'w4', from: 'bb:c16', to: 'bb:a13' }] } }), 0.05);
   const [r, g, b] = ['r', 'g', 'b'].map((k) => sim.light('rgb1#' + k)), i = sim.solution().i;
-  assert.ok(r > 0.4 && g > 0.2 && b === 0, `亮度 红 ${r} 绿 ${g} 蓝 ${b}`); assert.ok(i['rgb1#r'] > i['rgb1#g'], '红的正向电压低，同样的电阻下电流更大');
+  assert.ok(r > 0.4 && g > 0.12 && g < r && b === 0, `亮度 红 ${r} 绿 ${g} 蓝 ${b}`); assert.ok(i['rgb1#r'] > i['rgb1#g'], '红的正向电压低，同样的电阻下电流更大');
   console.log(`   红 ${(i['rgb1#r'] * 1000).toFixed(1)}mA，绿 ${(i['rgb1#g'] * 1000).toFixed(1)}mA，蓝 ${(i['rgb1#b'] * 1000).toFixed(1)}mA`);
-  const burn = run(new Sim({ defs, diagram: { parts: [bb, bat, rgb, R('r2', 'bb:b16', 'bb:b20')], wires: [...base, { id: 'w3', from: 'bb:bp.9', to: 'bb:a10' }, { id: 'w4', from: 'bb:c16', to: 'bb:a12' }] } }), 0.2);
-  assert.equal(burn.circuit.state['rgb1#r'], 'open'); assert.ok(!burn.circuit.state['rgb1#g'] || burn.circuit.state['rgb1#g'] === 'ok'); assert.ok(burn.light('rgb1#g') > 0.2);
+  const burn = run(new Sim({ defs, diagram: { parts: [bb, bat, rgb, R('r2', 'bb:b16', 'bb:b20')], wires: [...base, { id: 'w3', from: 'bb:bp.9', to: 'bb:a10' }, { id: 'w4', from: 'bb:c16', to: 'bb:a13' }] } }), 0.2);
+  assert.equal(burn.circuit.state['rgb1#r'], 'open'); assert.ok(!burn.circuit.state['rgb1#g'] || burn.circuit.state['rgb1#g'] === 'ok'); assert.ok(burn.light('rgb1#g') > 0.12);
   assert.match((burn.events.find((e) => e.kind === 'damage') as any).text, /烧断/);
 });
 

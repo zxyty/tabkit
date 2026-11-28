@@ -48,3 +48,12 @@ test('马达直接接 Uno 的引脚：起动电流远超引脚上限，引脚损
   assert.equal(r.pass, false); const d = r.events.find((e) => e.kind === 'damage') as any; assert.ok(d && /uno:D7/.test(d.id), JSON.stringify(d));
   console.log('   ' + d.text);
 });
+
+test('小马达对照手册（FA-130RA-18100，3V 恒压）：堵转约 2.1A，空载约 12300 转、0.15A', async () => {
+  const { Circuit } = await import('../../circuit/src/index.ts');
+  const m = defs['motor-130'].model.params, c = new Circuit([{ id: 'V1', kind: 'vsource', a: 'p', b: '0', volts: 3, rs: 0.001 }, { id: 'M1', kind: 'motor', a: 'p', b: '0', ...m }]);
+  const stall = c.solve().i.M1; for (let k = 0; k < 2000; k++) c.step(0.001);
+  const i0 = c.solve().i.M1, rpm = c.omega.M1 * 60 / (2 * Math.PI);
+  assert.ok(Math.abs(stall - 2.10) < 0.05, '堵转电流 ' + stall); assert.ok(Math.abs(rpm - 12300) < 400, '空载转速 ' + rpm); assert.ok(Math.abs(i0 - 0.15) < 0.015, '空载电流 ' + i0);
+  console.log(`   算出来：堵转 ${stall.toFixed(2)}A，空载 ${Math.round(rpm)} 转、${(i0 * 1000).toFixed(0)}mA（手册 2.10A、12300 转、150mA）`);
+});

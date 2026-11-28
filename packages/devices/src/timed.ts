@@ -51,13 +51,13 @@ export class HcSr04 {
   }
 }
 
-/** DHT11：板子把数据线拉低 18 毫秒以上再松开，它回 40 位数据（湿度整数、湿度小数、温度整数、温度小数、校验和）。每一位先低 50 微秒，再高 26–28 微秒是 0、高 70 微秒是 1 */
+/** DHT11（奥松产品手册）：板子把数据线拉低 18 毫秒以上再松开，它回 40 位数据（湿度整数、湿度小数、温度整数、温度小数、校验和）。每一位先低 50 微秒，再高 26–28 微秒是 0、高 70 微秒是 1 */
 export class Dht11 {
   temp = 25; humidity = 50;
   onRead: (temp: number, humidity: number) => void = () => {};
   /** 正在往线上发数据（这段时间线归它管） */
   talking = false;
-  private lowAt = -1; private lastRead = -10; private latched: [number, number] | null = null;
+  private lowAt = -1; private measuredAt = -10; private stored: [number, number] | null = null;
   private host: TimedHost; private drive: (high: boolean) => void;
   constructor(host: TimedHost, drive: (high: boolean) => void) { this.host = host; this.drive = drive; }
   /** 数据线上的电平变了（板子拉低是 0，松开是 1） */
@@ -66,10 +66,12 @@ export class Dht11 {
     if (!level) { this.lowAt = this.host.now(); return; }
     if (this.lowAt < 0) return; const ms = (this.host.now() - this.lowAt) * 1000; this.lowAt = -1;
     if (!powered || ms < 17) return;                                                   // 起始信号不够长：不理（真的 DHT11 也这样）
-    // 它一秒左右才测一次：问得太勤，给的还是上一次的数
-    const now = this.host.now(); if (!this.latched || now - this.lastRead >= 1) { this.latched = [this.temp, this.humidity]; this.lastRead = now; }
-    const [t, h] = this.latched, hi = Math.max(0, Math.min(99, Math.floor(h))), ti = Math.max(0, Math.min(60, Math.floor(Math.abs(t)))), td = Math.round((Math.abs(t) - ti) * 10) % 10 | (t < 0 ? 0x80 : 0);
-    const bytes = [hi, 0, ti, td, 0]; bytes[4] = (bytes[0] + bytes[1] + bytes[2] + bytes[3]) & 0xff;
+    // 产品手册：给出去的是上一次测量的结果，给完才开始下一次测量；两次测量至少隔 2 秒。上电时已经测过一次
+    const now = this.host.now(); this.stored ??= [this.temp, this.humidity];
+    const [t, h] = this.stored, hi = Math.max(0, Math.min(99, Math.floor(h))), ti = Math.max(0, Math.min(60, Math.floor(t)));
+    if (now - this.measuredAt >= 2) { this.stored = [this.temp, this.humidity]; this.measuredAt = now; }
+    const bytes = [hi, 0, ti, 0, 0];                                   // 小数部分恒为 0
+    bytes[4] = (bytes[0] + bytes[1] + bytes[2] + bytes[3]) & 0xff;
     this.onRead(t, h); this.talking = true;
     let at = 30e-6; const step = (level: boolean, us: number) => { const when = at; this.host.after(when, () => this.drive(level)); at += us * 1e-6; };
     step(false, 80); step(true, 80);

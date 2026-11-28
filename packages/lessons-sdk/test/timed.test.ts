@@ -36,12 +36,13 @@ test('超声波测距：pulseIn 量到的回波时间换算出来就是设的距
   console.log('   读数（厘米）：' + out.join(' '));
 });
 
-test('DHT11：40 位数据读回来就是给它设的温湿度；问得太勤拿到的是上一秒的数；数据线没接，驱动报读不到', { skip }, async () => {
+test('DHT11：40 位数据读回来就是给它设的温湿度；读到的是上一次测量的结果（两次测量隔 2 秒以上）；数据线没接，驱动报读不到', { skip }, async () => {
   const fw = await build('#include <Tabkit_DHT11.h>\nTabkitDHT11 dht(2);\nvoid setup() { Serial.begin(9600); delay(100); }\nvoid loop() { float t, h; if (dht.read(t, h)) { Serial.print(t, 0); Serial.print(" "); Serial.println(h, 0); } else Serial.println("fail"); delay(400); }\n');
   const diagram = (wired = true) => ({ parts: [uno, bb, { id: 'd1', type: 'dht11', attrs: { temp: 23, humidity: 61 }, at: { VCC: 'bb:a10', DATA: 'bb:a11', GND: 'bb:a12' } }], wires: [...power, { id: 'w1', from: 'bb:tp.10', to: 'bb:c10' }, { id: 'w3', from: 'bb:tn.12', to: 'bb:c12' }, ...(wired ? [{ id: 'w2', from: 'uno:D2', to: 'bb:c11' }] : [])] });
   const sim = run(fw, diagram(), 3, (s) => s.setAttr('d1', 'temp', 31)), out = serial(sim);
   assert.ok(out.length >= 5 && !out.includes('fail'), out.join(' | ')); assert.equal(out[0], '23 61'); assert.equal(out.at(-1), '31 61');
-  // 1.5 秒时温度变了：紧接着的那次读数还可能是旧的（它一秒才测一次），之后才是新的
+  // 1.5 秒时温度变了：要等距上次测量满 2 秒才会再测一次，而且那一次读到的还是旧结果，下一次读才是新的
+  { const changed = (sim.events.filter((e: any) => e.kind === 'dht') as any[]).find((e) => e.temp === 31)!; assert.ok(changed.t >= 2.4, '新温度最早在第 ' + changed.t.toFixed(2) + ' 秒才读得到'); }
   const reads = sim.events.filter((e: any) => e.kind === 'dht') as any[]; assert.ok(reads.length >= 5); const firstNew = out.indexOf('31 61'); assert.ok(firstNew > 0 && out.slice(0, firstNew).every((s) => s === '23 61'));
   console.log('   读数：' + out.join(' | '));
   assert.ok(serial(run(fw, diagram(false), 1)).every((s) => s === 'fail'), '数据线没接');
