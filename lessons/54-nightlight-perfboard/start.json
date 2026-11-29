@@ -1,0 +1,13 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "perfboard-5x7"
+    }
+  ],
+  "wires": []
+}

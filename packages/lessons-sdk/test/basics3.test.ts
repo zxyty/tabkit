@@ -155,3 +155,16 @@ test('洞洞板布局：开局灯是闪的但板上有 2 根飞线；把 LED 挪
   const cut = applyOps(L.start, [{ op: 'remove_wire', id: 'f1' }, { op: 'remove_wire', id: 'f2' }] as any), c = await run(L, cut, L.code); assert.equal(passed(c, 'tidy'), true, why(c)); assert.equal(passed(c, 'blink'), false, '只拆不挪：' + why(c));
   console.log('   开局：' + a.checks.find((x: any) => x.promise === 'tidy').detail + '；修好：' + b.checks.find((x: any) => x.promise === 'tidy').detail);
 });
+
+test('小夜灯两关：空板子通电不出错只是没做到；只做感光那一块灯还不亮；做完以后亮的时候灭、天黑了亮。洞洞板那一关全靠焊锡、没有飞线；两关的程序一样', { skip }, async () => {
+  const A = load('53-nightlight-breadboard'), B = load('54-nightlight-perfboard'); assert.equal(A.code, B.code);
+  for (const L of [A, B]) {
+    const a = await run(L); assert.equal(passed(a, 'night'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+    const h2 = after(L, 2), b2 = await run(L, h2.diagram, h2.code); assert.equal(passed(b2, 'night'), false, '只有感光：' + why(b2));
+    const light = b2.serial.map((s: any) => +s.text.split(' ')[1]); assert.ok(light[3] > 550 && light.at(-1)! < 250, '串口上的光照读数：' + light.join(','));
+    const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b));
+    console.log('   ' + L.lesson.title['zh-CN'] + '：亮时读数 ' + light[3] + '，暗时 ' + light.at(-1) + '；' + why(b));
+  }
+  // 洞洞板上照面包板的习惯摆（脚落在同一列但不连焊锡）：不亮
+  const f = after(B, 3), lazy = { ...f.diagram, wires: f.diagram.wires.filter((w: any) => !w.solder) }, c = await run(B, lazy, f.code); assert.equal(passed(c, 'night'), false, '不连焊锡：' + why(c));
+});

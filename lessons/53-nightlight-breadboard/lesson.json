@@ -1,0 +1,365 @@
+{
+  "id": "53-nightlight-breadboard",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "小夜灯",
+    "stage": 1,
+    "of": 2
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "box": [
+    {
+      "part": "ldr-gl5528",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    }
+  ],
+  "movable": true,
+  "compare": false,
+  "title": {
+    "zh-CN": "从一块空面包板开始"
+  },
+  "learn": [
+    "照着原理图，自己把元件放上去、把线接起来",
+    "两只电阻串起来分电压：光越暗，中间那一点的电压越低",
+    "先在面包板上调通，再往下做"
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "ldr1",
+        "type": "ldr-gl5528",
+        "at": {
+          "1": "bb:c8",
+          "2": "bb:c9"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 10000
+        },
+        "at": {
+          "1": "bb:d9",
+          "2": "bb:d13"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h16",
+          "2": "bb:h20"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:i20",
+          "K": "bb:i21"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "v1",
+        "from": "uno:5V",
+        "to": "bb:a8",
+        "color": "#ff453a"
+      },
+      {
+        "id": "a1",
+        "from": "uno:A0",
+        "to": "bb:a9",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "g1",
+        "from": "bb:a13",
+        "to": "uno:GND",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "k1",
+        "from": "uno:D9",
+        "to": "bb:j16",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "g2",
+        "from": "bb:j21",
+        "to": "uno:GND2",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "day",
+      "text": {
+        "zh-CN": "亮的时候（300 lux）黄灯不亮"
+      }
+    },
+    {
+      "id": "night",
+      "text": {
+        "zh-CN": "天黑以后（2 lux）黄灯自己亮"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "dusk",
+      "name": {
+        "zh-CN": "通电 4 秒：开头是亮的（300 lux），第 2 秒天黑了（2 lux）"
+      },
+      "run": 4,
+      "steps": [
+        {
+          "at": 0,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 300
+        },
+        {
+          "at": 2,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 2
+        }
+      ],
+      "explain": {
+        "wrong": {
+          "look": "桌上现在只有开发板和一块空面包板。点「原理图」看要接成什么样；左边的元件盒里有四样东西：光敏电阻、10kΩ、220Ω、黄色 LED。",
+          "think": "原理图分成两小块：一块是「感光」——5V、光敏电阻、10kΩ、地串成一串，中间那一点接到 A0；一块是「灯」——9 号脚、220Ω、LED、地。两块之间不用连线，是程序把它们连起来的。",
+          "part": "led1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "day",
+          "active": "led1",
+          "at": 1.2,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "night",
+          "active": "led1",
+          "at": 3.2,
+          "name": "黄灯"
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "先做「感光」那一块。从元件盒里拿光敏电阻（两只脚插相邻的两列）和 10kΩ 电阻（跨 4 列）放到面包板上，让它们各有一只脚落在同一列——那一列就是「中间那一点」。然后三根线：5V 接光敏电阻的另一只脚，A0 接中间那一列，10kΩ 的另一只脚接 GND。情景里说的光敏电阻是你放的第一只（它的名字是 ldr1），灯是 led1。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "「感光」这一块照这样接：光敏电阻的两只脚插在第 8、9 两列，10kΩ 跨第 9 列和第 13 列；红线 5V → 第 8 列，蓝线 A0 → 第 9 列，黑线 第 13 列 → GND。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "add_part",
+            "part": {
+              "id": "ldr1",
+              "type": "ldr-gl5528",
+              "at": {
+                "1": "bb:c8",
+                "2": "bb:c9"
+              }
+            }
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "r1",
+              "type": "resistor",
+              "attrs": {
+                "ohms": 10000
+              },
+              "at": {
+                "1": "bb:d9",
+                "2": "bb:d13"
+              }
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "v1",
+              "from": "uno:5V",
+              "to": "bb:a8",
+              "color": "#ff453a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "a1",
+              "from": "uno:A0",
+              "to": "bb:a9",
+              "color": "#0a84ff"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "g1",
+              "from": "bb:a13",
+              "to": "uno:GND",
+              "color": "#1c1c1e"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "再做「灯」这一块：220Ω 跨第 16 列和第 20 列，LED 的长脚在第 20 列、短脚在第 21 列；黄线 9 号脚 → 第 16 列，黑线 第 21 列 → 另一个 GND。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "add_part",
+            "part": {
+              "id": "r2",
+              "type": "resistor",
+              "attrs": {
+                "ohms": 220
+              },
+              "at": {
+                "1": "bb:h16",
+                "2": "bb:h20"
+              }
+            }
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "led1",
+              "type": "led-5mm",
+              "attrs": {
+                "color": "yellow"
+              },
+              "at": {
+                "A": "bb:i20",
+                "K": "bb:i21"
+              }
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k1",
+              "from": "uno:D9",
+              "to": "bb:j16",
+              "color": "#ffd60a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "g2",
+              "from": "bb:j21",
+              "to": "uno:GND2",
+              "color": "#1c1c1e"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这是第一次从一块空板子做出一个完整的东西。感光那一块叫分压：两只电阻串在 5V 和地之间，中间那一点的电压由两只电阻的比例决定。光敏电阻越暗阻值越大（300 lux 时 2kΩ 左右，2 lux 时几十 kΩ），分到它身上的电压就越多，留给中间那一点的就越少，所以 A0 读到的数越暗越小。打开「代码」看串口，能看到这个数在天黑的那一刻掉下去。程序里开灯和关灯用了两个不同的门槛（350 和 450），中间留一段空当：光线正好在临界点上的时候，灯不会一闪一闪。下一关把它搬到洞洞板上。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "项目：小夜灯"
+      },
+      "text": {
+        "zh-CN": "这个项目分 2 关：先在面包板上从零搭出来，再搬到洞洞板上做成能留下来的东西。程序两关都一样，是对的，不用改。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "桌上是空的"
+      },
+      "text": {
+        "zh-CN": "只有开发板和一块空面包板。元件在左边的元件盒里：点一下拿起来，再点面包板上的孔放下。接线是从一个孔按住拖到另一个孔。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "照着图做"
+      },
+      "text": {
+        "zh-CN": "点桌面上方的「原理图」，那就是要接成的样子。做好了点「通电运行」：情景开头是亮的，第 2 秒天黑。"
+      },
+      "view": "desk"
+    }
+  ]
+}

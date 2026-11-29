@@ -418,7 +418,7 @@ function schematicSvg(d: Diagram = diagram): string {
   return o + '</svg>';
 }
 function openSchematic(tab?: 'target' | 'now') {
-  const target = (lesson as any).target as Diagram | undefined, page = tab ?? (target ? 'target' : 'now'), svg = schematicSvg(page === 'target' && target ? target : diagram), name = project?.name ?? T(lesson.title), diff = target ? compareWiring(diagram, target, defs) : null;
+  const target = (lesson as any).target as Diagram | undefined, page = tab ?? (target ? 'target' : 'now'), svg = schematicSvg(page === 'target' && target ? target : diagram), name = project?.name ?? T(lesson.title), diff = target && (lesson as any).compare !== false ? compareWiring(diagram, target, defs) : null;
   const dlg = (document.getElementById('sch') ?? el('dialog', { id: 'sch' })) as HTMLDialogElement; if (!dlg.isConnected) document.body.append(dlg);
   const paper = el('div', { class: 'paper' }); paper.innerHTML = svg;
   put(dlg, el('div', { class: 'bwrap' }, el('header', {}, el('h3', {}, '原理图'),
@@ -1232,4 +1232,4 @@ function frameScene(view?: string) {
 relink(); render(); requestAnimationFrame(tick);
 if (lesson.guide && !new URLSearchParams(location.search).has('noguide')) showGuide(0); else frameScene();
 phone.addEventListener('change', () => (guideAt >= 0 ? showGuide(guideAt) : frameScene()));
-(window as any).tk = { wiringDiff: () => ((lesson as any).target ? compareWiring(diagram, (lesson as any).target, defs) : null), start, edit, setCode, get code() { return source; }, lesson, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, get project() { return project; }, arm, bench: BENCH, makePart, get lab() { return lab; }, defs, showGuide, setXray, setView, pick: onPick, get selected() { return selected; }, ai, get demo() { return demo; }, exitDemo };
+(window as any).tk = { wiringDiff: () => ((lesson as any).target && (lesson as any).compare !== false ? compareWiring(diagram, (lesson as any).target, defs) : null), start, edit, setCode, get code() { return source; }, lesson, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, get project() { return project; }, arm, bench: BENCH, makePart, get lab() { return lab; }, defs, showGuide, setXray, setView, pick: onPick, get selected() { return selected; }, ai, get demo() { return demo; }, exitDemo };

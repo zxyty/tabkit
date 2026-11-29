@@ -117,6 +117,14 @@
         "49-perfboard",
         "50-perf-layout"
       ]
+    },
+    {
+      "title": "项目 · 小夜灯（从面包板到洞洞板）",
+      "project": "小夜灯",
+      "lessons": [
+        "53-nightlight-breadboard",
+        "54-nightlight-perfboard"
+      ]
     }
   ],
   "after": {
@@ -267,6 +275,13 @@
     "52-lock-keypad": [
       "33-lock-memory",
       "46-keypad"
+    ],
+    "53-nightlight-breadboard": [
+      "47-schematic-build"
+    ],
+    "54-nightlight-perfboard": [
+      "53-nightlight-breadboard",
+      "50-perf-layout"
     ]
   }
 }

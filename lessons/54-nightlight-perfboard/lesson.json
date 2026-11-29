@@ -1,0 +1,482 @@
+{
+  "id": "54-nightlight-perfboard",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "小夜灯",
+    "stage": 2,
+    "of": 2
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "box": [
+    {
+      "part": "ldr-gl5528",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    }
+  ],
+  "movable": true,
+  "compare": false,
+  "title": {
+    "zh-CN": "搬到洞洞板上，烧进去"
+  },
+  "learn": [
+    "同一张原理图，换一种板子再做一遍",
+    "洞洞板上每一处连接都要自己做：先想好怎么摆",
+    "做完的东西：焊在板上，程序烧在芯片里"
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "perfboard-5x7"
+      },
+      {
+        "id": "ldr1",
+        "type": "ldr-gl5528",
+        "at": {
+          "1": "bb:c7",
+          "2": "bb:c8"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 10000
+        },
+        "at": {
+          "1": "bb:d8",
+          "2": "bb:d12"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c15",
+          "2": "bb:c19"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d19",
+          "K": "bb:d20"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "v1",
+        "from": "uno:5V",
+        "to": "bb:d7",
+        "color": "#ff453a"
+      },
+      {
+        "id": "s1",
+        "from": "bb:c7",
+        "to": "bb:d7",
+        "solder": true
+      },
+      {
+        "id": "s2",
+        "from": "bb:c8",
+        "to": "bb:d8",
+        "solder": true
+      },
+      {
+        "id": "a1",
+        "from": "uno:A0",
+        "to": "bb:e8",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "s3",
+        "from": "bb:d8",
+        "to": "bb:e8",
+        "solder": true
+      },
+      {
+        "id": "g1",
+        "from": "bb:e12",
+        "to": "uno:GND",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "s4",
+        "from": "bb:d12",
+        "to": "bb:e12",
+        "solder": true
+      },
+      {
+        "id": "k1",
+        "from": "uno:D9",
+        "to": "bb:d15",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "s5",
+        "from": "bb:c15",
+        "to": "bb:d15",
+        "solder": true
+      },
+      {
+        "id": "s6",
+        "from": "bb:c19",
+        "to": "bb:d19",
+        "solder": true
+      },
+      {
+        "id": "g2",
+        "from": "bb:e20",
+        "to": "uno:GND2",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "s7",
+        "from": "bb:d20",
+        "to": "bb:e20",
+        "solder": true
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "day",
+      "text": {
+        "zh-CN": "亮的时候（300 lux）黄灯不亮"
+      }
+    },
+    {
+      "id": "night",
+      "text": {
+        "zh-CN": "天黑以后（2 lux）黄灯自己亮"
+      }
+    },
+    {
+      "id": "tidy",
+      "text": {
+        "zh-CN": "洞洞板上的飞线不超过 1 根"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "dusk",
+      "name": {
+        "zh-CN": "通电 4 秒：开头是亮的（300 lux），第 2 秒天黑了（2 lux）"
+      },
+      "run": 4,
+      "steps": [
+        {
+          "at": 0,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 300
+        },
+        {
+          "at": 2,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 2
+        }
+      ],
+      "explain": {
+        "wrong": {
+          "look": "这回桌上是一块空的洞洞板。原理图和上一关一模一样（点「原理图」看），元件盒里还是那四样。",
+          "think": "洞洞板的孔互不相通。上一关「两只脚落在同一列就连上了」在这里不成立：要连在一起的脚，摆进挨着的孔里，再从一个孔拖到挨着的孔，用焊锡连上。从开发板过来的线也一样——焊在元件脚旁边的孔里，再用焊锡连过去。",
+          "part": "led1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "day",
+          "active": "led1",
+          "at": 1.2,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "night",
+          "active": "led1",
+          "at": 3.2,
+          "name": "黄灯"
+        },
+        {
+          "promise": "tidy",
+          "jumpers": {
+            "max": 1
+          }
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "先摆再连。光敏电阻的两只脚插相邻的两个孔，电阻跨 4 个孔。把光敏电阻和 10kΩ 电阻摆成「一只的右脚和另一只的左脚前后挨着」，中间那一点就只要一道焊锡。开发板来的每根线焊在它要去的那只脚旁边的孔里，再用一道焊锡连过去。情景里说的光敏电阻是 ldr1，灯是 led1。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "「感光」这一块：光敏电阻放 c7、c8（它的两只脚挨着），10kΩ 放 d8–d12（它的左脚正好在光敏电阻右脚的后面一格）。红线 5V 焊在 d7，蓝线 A0 焊在 e8，黑线从 e12 回 GND。焊锡四道：c7–d7、c8–d8、d8–e8、d12–e12。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "add_part",
+            "part": {
+              "id": "ldr1",
+              "type": "ldr-gl5528",
+              "at": {
+                "1": "bb:c7",
+                "2": "bb:c8"
+              }
+            }
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "r1",
+              "type": "resistor",
+              "attrs": {
+                "ohms": 10000
+              },
+              "at": {
+                "1": "bb:d8",
+                "2": "bb:d12"
+              }
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "v1",
+              "from": "uno:5V",
+              "to": "bb:d7",
+              "color": "#ff453a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s1",
+              "from": "bb:c7",
+              "to": "bb:d7",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s2",
+              "from": "bb:c8",
+              "to": "bb:d8",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "a1",
+              "from": "uno:A0",
+              "to": "bb:e8",
+              "color": "#0a84ff"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s3",
+              "from": "bb:d8",
+              "to": "bb:e8",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "g1",
+              "from": "bb:e12",
+              "to": "uno:GND",
+              "color": "#1c1c1e"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s4",
+              "from": "bb:d12",
+              "to": "bb:e12",
+              "solder": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "「灯」这一块：220Ω 放 c15–c19，LED 长脚 d19、短脚 d20。黄线 9 号脚焊在 d15，黑线从 e20 回另一个 GND。焊锡三道：c15–d15、c19–d19、d20–e20。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "add_part",
+            "part": {
+              "id": "r2",
+              "type": "resistor",
+              "attrs": {
+                "ohms": 220
+              },
+              "at": {
+                "1": "bb:c15",
+                "2": "bb:c19"
+              }
+            }
+          },
+          {
+            "op": "add_part",
+            "part": {
+              "id": "led1",
+              "type": "led-5mm",
+              "attrs": {
+                "color": "yellow"
+              },
+              "at": {
+                "A": "bb:d19",
+                "K": "bb:d20"
+              }
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k1",
+              "from": "uno:D9",
+              "to": "bb:d15",
+              "color": "#ffd60a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s5",
+              "from": "bb:c15",
+              "to": "bb:d15",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s6",
+              "from": "bb:c19",
+              "to": "bb:d19",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "g2",
+              "from": "bb:e20",
+              "to": "uno:GND2",
+              "color": "#1c1c1e"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s7",
+              "from": "bb:d20",
+              "to": "bb:e20",
+              "solder": true
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "同一张原理图，面包板上用了 5 根线，洞洞板上用了 5 根线加 7 道焊锡——面包板替你省掉的那些连接，在这里一处一处补上了。到这一步，电路是焊死的，剩下最后一件事：把程序写进芯片。打开「代码」，点「烧进真板子」。手边有 Uno 就选串口烧进去；没有的话点「先烧进虚拟板子试一遍」，看一遍从复位、写入、核对到重启的全过程。烧进去以后，这盏小夜灯就不需要电脑了：接上 USB 充电头或者电池，天黑自己亮。实物上还要做的几件事，这里没有：洞洞板和开发板之间现在是 5 根杜邦线，要长期用，可以把线直接焊在一排排针上插到开发板上，或者换一块小的开发板（Nano）直接焊在洞洞板上；光敏电阻别被 LED 自己的光照到，不然灯一亮它就以为天亮了；找个盒子装起来，给光敏电阻留个窗。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 2 关：做成能留下来的"
+      },
+      "text": {
+        "zh-CN": "面包板上的东西一碰就松。这一关把同一个电路搬到洞洞板上。原理图没变，程序也没变。"
+      },
+      "view": "board"
+    },
+    {
+      "title": {
+        "zh-CN": "洞洞板的规矩"
+      },
+      "text": {
+        "zh-CN": "孔互不相通。元件点孔放上去；从一个孔拖到挨着的孔是一道焊锡；拖到远处是一根飞线。这一关飞线最多用 1 根。放错了可以拖着挪。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "最后一步"
+      },
+      "text": {
+        "zh-CN": "过关以后，到「代码」里点「烧进真板子」，把程序写进芯片。"
+      },
+      "view": "desk"
+    }
+  ]
+}
