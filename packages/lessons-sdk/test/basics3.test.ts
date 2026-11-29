@@ -81,3 +81,15 @@ test('驱动板调速：输入脚给 PWM，马达慢下来但还在转；占空�
   console.log('   全速 ' + Math.round(full * 9.55) + '，128 时 ' + Math.round(half * 9.55) + '，60 时 ' + Math.round(low * 9.55) + '，另一只脚 128 时 ' + Math.round(back * 9.55) + ' 转每分');
   assert.ok(full > 800, '全速 ' + full); assert.ok(half > 0.25 * full && half < 0.95 * full, '128：' + half); assert.ok(low > 20 && low < half, '60：' + low); assert.ok(back < -0.25 * full && back > -0.95 * full, '反转：' + back);
 });
+
+test('舵机带负载：带得越重转得越慢、吃电越多；超过 1.8 公斤·厘米转不动，电流到堵转，板子的 5V 脚带不动', { skip }, async () => {
+  const L = load('22-servo'), f = after(L, 3), sweep = 'void setup() { s.attach(9); s.write(0); delay(700); s.write(180); } void loop() {}', code = '#include <Servo.h>\nServo s;\n' + sweep;
+  const go = async (kg: number) => { const d = applyOps(f.diagram, [{ op: 'set_attr', id: 'sv1', attr: 'load', value: kg }] as any), r = await run(L, d, code, { run: 2, real: { supply: true }, expect: [{ promise: 'follow', supply: true }] });
+    const ev = r.events.filter((e: any) => e.kind === 'servo') as any[], at = (t: number) => ev.filter((e) => e.t <= t).at(-1)?.angle ?? 90, amps = Math.max(...(r.events.filter((e: any) => e.kind === 'reading' && e.t > 0.75) as any[]).map((e) => Math.abs(e.i.sv1 ?? 0)));
+    return { a1: at(0.95), a2: at(1.9), amps, ok: r.checks[0].pass }; };
+  const free = await go(0), half = await go(0.9), over = await go(2);
+  console.log(`   空着：0.25 秒转到 ${free.a1}°，最大 ${Math.round(free.amps * 1000)}mA；带 0.9：转到 ${half.a1}°，${Math.round(half.amps * 1000)}mA；带 2.0：一步没动，还在 ${over.a2}°，${Math.round(over.amps * 1000)}mA`);
+  assert.ok(free.a1 > 120 && free.amps > 0.1 && free.amps < 0.2 && free.ok, JSON.stringify(free));
+  assert.ok(half.a1 < free.a1 - 30 && half.a2 > 170 && half.amps > 0.35 && half.amps < 0.55, JSON.stringify(half));
+  assert.ok(over.a2 === over.a1 && over.amps > 0.6 && !over.ok, JSON.stringify(over));
+});

@@ -79,6 +79,8 @@ export class Uno {
     for (let a = 0x20; a < 0x100; a++) { if (a === 0xc6) continue; try { cpu.writeData(a, 0); } catch { /* 有的寄存器不让这么写，不要紧 */ } }      // 0xC6 是串口的数据寄存器，写它会真的发一个字节
     cpu.data.fill(0); cpu.reset(); this.rx.length = 0; this.i2cUsed = false; this.edges = {};
   }
+  /** 断电的那段时间板子没有在跑：重新上电时把芯片的钟直接拨到现在 */
+  skipTo(seconds: number) { this.cpu.cycles = Math.max(this.cpu.cycles, Math.round(seconds * F_CPU)); }
   /** 外面的电路把一只输入脚拉高 / 拉低（digitalRead 读到的就是它） */
   setInput(pin: string, high: boolean) { for (const [port, name] of this.ports) for (let i = 0; i < 8; i++) if (name(i) === pin) port.setPin(i, high); }
   /** 模拟输入脚 A0–A5 上的电压（伏），analogRead 按 5V 参考换算成 0–1023 */

@@ -13,7 +13,7 @@ import { SHAPES, type Live } from './models/parts2.ts';
 import { buildCustom } from './models/custom.ts';
 import { attrsOf } from '../../../packages/board/src/index.ts';
 
-export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; /** 通电中途改过的元件属性、负载动没动 */ attrs?: Record<string, Record<string, any>>; states?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
+export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; /** 小车这一刻在场地的哪里（厘米、度） */ car?: { x: number; y: number; deg: number; hit?: boolean; path?: number }; /** 通电中途改过的元件属性、负载动没动 */ attrs?: Record<string, Record<string, any>>; states?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
 type Hit = { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string };
 type Opts = { defs: Record<string, PartDef>; onPick: (hit: Hit | null) => void; onHover?: (hole: string | null) => void; /** 按下的那一刻问一声：这一下是不是要拖东西（拉线、拖插头、拖元件）。返回 true 就不转镜头，后面由问的人接管 */ onGrab?: (hit: Hit & { near: string | null }, e: PointerEvent) => boolean; /** 现在点一下是不是优先算点孔（万用表放表笔时：元件的脚所在的孔也要点得到） */ preferHole?: () => boolean };
 
@@ -260,6 +260,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       r.rings.forEach((ring, k) => { const u = (phase * 0.9 + k / 3) % 1; ring.visible = !!moment.air; ring.scale.setScalar(0.4 + u * 4.2); (ring.material as THREE.MeshBasicMaterial).opacity = moment.air ? 0.75 * (1 - u) : 0; });
     }
     for (const [id, l] of Object.entries(live)) l.update({ attrs: { ...l.base, ...(moment.attrs?.[id] ?? {}) }, on: !!moment.states?.[id], powered, phase, glow: { r: moment.light[id + '#r'] ?? 0, g: moment.light[id + '#g'] ?? 0, b: moment.light[id + '#b'] ?? 0 }, speed: (moment as any).speed?.[id] ?? 0, angle: (moment as any).servo?.[id]?.angle, dead: ['r', 'g', 'b'].filter((k) => moment.state[id + '#' + k] === 'open' || moment.state[id + '#' + k] === 'short') });
+    if (moment.car) placeCar(moment.car);
     for (const [id, b] of Object.entries(buttons)) b.cap.position.y = b.y - (moment.pressed?.[id] ? 0.7 : 0);
     for (const [id, sc] of Object.entries(screens)) {
       const fr = moment.screens?.[id] ?? null; if (fr === sc.shown) continue; sc.shown = fr;
@@ -400,7 +401,47 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     uno: [new THREE.Vector3(-70, 70, 78), new THREE.Vector3(-74, 6, 0)],
     board: [new THREE.Vector3(34, 62, 72), new THREE.Vector3(28, 10, 2)],
   };
+  // ── 小车的场地：桌子右边的一块地板，按实际大小（毫米）。小车是照常见的两轮底盘画的 ──
+  const FLOOR_Y = -750, FIELD_X = 950, fieldG = new THREE.Group(); scene.add(fieldG);
+  let fieldCfg: any = null, carG: THREE.Group | null = null, wheels: THREE.Object3D[] = [], lastPath = 0;
+  const fieldPos = (x: number, y: number) => new THREE.Vector3(FIELD_X + x * 10, FLOOR_Y, (fieldCfg.arena[1] / 2 - y) * 10);
+  function field(c: any | null) {
+    fieldG.clear(); fieldCfg = c; carG = null; wheels = []; if (!c) return;
+    const [W, H] = c.arena as [number, number], cx = FIELD_X + W * 5;
+    const fc = document.createElement('canvas'); fc.width = 1024; fc.height = Math.round((1024 * H) / W); const g = fc.getContext('2d')!;
+    g.fillStyle = '#b8a888'; g.fillRect(0, 0, fc.width, fc.height); let seed = 5; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const plank = 1024 / 10; for (let k = 0; k < 10; k++) { const tone = 0.9 + rnd() * 0.18; g.fillStyle = `rgb(${Math.round(186 * tone)},${Math.round(160 * tone)},${Math.round(120 * tone)})`; g.fillRect(k * plank, 0, plank, fc.height); g.fillStyle = 'rgba(60,40,20,.3)'; g.fillRect(k * plank, 0, 1.5, fc.height); for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(90,60,30,${0.04 + rnd() * 0.07})`; g.lineWidth = 1; const x0 = k * plank + rnd() * plank; g.beginPath(); g.moveTo(x0, 0); g.lineTo(x0 + (rnd() - 0.5) * 8, fc.height); g.stroke(); } }
+    const tex = new THREE.CanvasTexture(fc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * 10 + 600, H * 10 + 600), new THREE.MeshStandardMaterial({ color: '#6f6a62', roughness: 0.9 })); floor.rotation.x = -Math.PI / 2; floor.position.set(cx, FLOOR_Y - 1, 0); floor.receiveShadow = true;
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(W * 10, H * 10), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 })); pad.rotation.x = -Math.PI / 2; pad.position.set(cx, FLOOR_Y, 0); pad.receiveShadow = true;
+    fieldG.add(floor, pad);
+    const wallM = new THREE.MeshStandardMaterial({ color: '#ece8de', roughness: 0.8 }), wall = (w: number, d: number, x: number, z: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 120, d), wallM); m.position.set(x, FLOOR_Y + 60, z); m.castShadow = true; m.receiveShadow = true; fieldG.add(m); };
+    wall(W * 10 + 40, 20, cx, -H * 5 - 10); wall(W * 10 + 40, 20, cx, H * 5 + 10); wall(20, H * 10, FIELD_X - 10, 0); wall(20, H * 10, FIELD_X + W * 10 + 10, 0);
+    for (const [bx, by, bw, bh] of (c.boxes ?? []) as number[][]) { const m = new THREE.Mesh(new THREE.BoxGeometry(bw * 10, 150, bh * 10), new THREE.MeshStandardMaterial({ color: '#a47c4f', roughness: 0.85 })); const p = fieldPos(bx + bw / 2, by + bh / 2); m.position.set(p.x, FLOOR_Y + 75, p.z); m.castShadow = true; fieldG.add(m); }
+    // 小车：亚克力底板、两只黄色减速马达带轮子、后面一颗万向球、板上是面包板和开发板、车头一只超声波、车尾电池盒
+    const car = new THREE.Group(), R = c.wheel * 10, tr = c.track * 10, nose = c.nose * 10, wd = c.width * 10, st = (col: string, rough = 0.5, metal = 0) => new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: metal });
+    const bx = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; car.add(o); return o; };
+    const deck = R + 6; bx(nose + 60, 3, wd - 40, new THREE.MeshPhysicalMaterial({ color: '#e8eef2', roughness: 0.15, transparent: true, opacity: 0.55 }), nose / 2 - 30, deck, 0);
+    for (const s of [-1, 1]) {
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 26, 40), st('#1b1b1e', 0.9)), hub = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.72, R * 0.72, 27, 32), st('#f2c21a', 0.5)), w = new THREE.Group();
+      tire.rotation.x = Math.PI / 2; hub.rotation.x = Math.PI / 2; w.add(tire, hub); for (let k = 0; k < 5; k++) { const sp = new THREE.Mesh(new THREE.BoxGeometry(R * 1.3, 5, 28), st('#d9aa12', 0.5)); sp.rotation.z = (k * Math.PI) / 5; w.add(sp); }
+      w.position.set(0, R, s * (tr / 2)); tire.castShadow = true; car.add(w); wheels.push(w);
+      bx(64, 22, 19, st('#f2c21a', 0.45), 14, R, s * (tr / 2 - 28)); const can = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 27, 20), st('#c9ccd2', 0.3, 0.8)); can.rotation.z = Math.PI / 2; can.position.set(58, R, s * (tr / 2 - 28)); car.add(can);
+    }
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 12), st('#c9ccd2', 0.25, 0.9)); ball.position.set(nose - 22, 7, 0); car.add(ball); bx(14, deck - 12, 14, st('#2a2a2e', 0.6), nose - 22, (deck + 12) / 2, 0);
+    bx(82, 9, 54, st('#f0efe9', 0.75), 30, deck + 6, 0);                                             // 面包板
+    bx(69, 2, 53, st('#0b7d86', 0.5), -28, deck + 14, 0); bx(12, 11, 16, st('#c9ccd2', 0.3, 0.8), -56, deck + 21, -14); bx(34, 8, 9, st('#141416', 0.6), -20, deck + 19, 20);      // 开发板
+    bx(58, 17, 32, st('#141416', 0.6), -34, deck - 12, 0);                                           // 电池盒吊在底板下面
+    bx(1.6, 20, 45, st('#1f55b8', 0.5), nose - 4, deck + 13, 0); for (const s of [-1, 1]) { const eye = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 12, 24), st('#c9ccd2', 0.3, 0.85)); eye.rotation.z = Math.PI / 2; eye.position.set(nose + 3, deck + 13, s * 13); car.add(eye); }      // 超声波
+    fieldG.add(car); carG = car; lastPath = 0; placeCar({ x: c.start[0], y: c.start[1], deg: c.start[2] });
+  }
+  function placeCar(p: { x: number; y: number; deg: number; path?: number }) {
+    if (!carG || !fieldCfg) return; const at = fieldPos(p.x, p.y); carG.position.copy(at); carG.rotation.y = (p.deg * Math.PI) / 180;
+    if (p.path != null) { const turn = ((p.path - lastPath) * 10) / (fieldCfg.wheel * 10); for (const w of wheels) w.rotation.z -= turn; lastPath = p.path; }
+  }
   function view(name: string) {
+    if (name === 'field' && fieldCfg) { const [W, H] = fieldCfg.arena as [number, number], cx = FIELD_X + W * 5; controls.maxDistance = 6000; scene.fog = null; camera.far = 12000; camera.updateProjectionMatrix(); controls.target.set(cx, FLOOR_Y + 40, 0); camera.position.set(cx - W * 0.6, FLOOR_Y + W * 10.5, H * 10 * 1.9); return; }
+    controls.maxDistance = 520; if (!scene.fog) scene.fog = new THREE.Fog('#17140f', 520, 1100); camera.far = 3000; camera.updateProjectionMatrix();
     if (name === 'esp' && espAt) { camera.position.set(espAt.x - 6, 62, espAt.z + 70); controls.target.copy(espAt); return; }
     if (uno && VIEWS[name]) { camera.position.copy(VIEWS[name][0]); controls.target.copy(VIEWS[name][1]); return; }
     // 没有 Uno：按面包板（和电池盒）占的范围取景
@@ -414,7 +455,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     else { camera.position.set(cx - 2, 100 * k, cz + 118 * k); controls.target.set(cx, 8, cz + 2); }
   }
   return {
-    build, setMoment, armHoles, lightHoles, probes, hitAt, holeNear, rubber, ghost, pulse,
+    build, setMoment, armHoles, lightHoles, probes, field, hitAt, holeNear, rubber, ghost, pulse,
     /** 现在是不是「看内部」 */
     get xrayOn() { return xrayOn; },
     inset(left: number, top: number, bottom: number) { covered = { left, top, bottom }; resize(); },

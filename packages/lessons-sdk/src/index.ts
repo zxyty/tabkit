@@ -62,10 +62,13 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
   const typing = (scenario.steps ?? []).filter((s: any) => typeof s.type === 'string').sort((a: any, b: any) => a.at - b.at);
   // { at, reset: true } = 到这一刻按一下开发板的复位键
   const resets = (scenario.steps ?? []).filter((s: any) => s.reset).sort((a: any, b: any) => a.at - b.at);
+  // { at, board: 'off' | 'on' } = 到这一刻拔掉 / 插上开发板的电
+  const plugs = (scenario.steps ?? []).filter((s: any) => s.board === 'off' || s.board === 'on').sort((a: any, b: any) => a.at - b.at);
   const steps = Math.round(scenario.run / sim.dt);
   for (let k = 0; k < steps; k++) {
     while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; sim.press(a.id, a.pressed); }
     while (resets.length && resets[0].at <= sim.t + 1e-9) { resets.shift(); sim.resetBoard(); }
+    while (plugs.length && plugs[0].at <= sim.t + 1e-9) sim.powerBoard(plugs.shift()!.board === 'on');
     while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, e.value); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
     while (pokes.length && pokes[0].at <= sim.t + 1e-9) sim.pokeGarden(pokes.shift()!.garden);
     while (power.length && power[0].at <= sim.t + 1e-9) { const e = power.shift()!, a = sim.aps.find((q) => q.id === e.router); if (a) { if (e.phone) a.ap.browse(String(e.phone)); else if (e.page) a.ap.pages[e.page] = String(e.body ?? ''); else a.ap.off = e.power === 'off'; } }      // { at, router, phone: '/on' } = 到这一刻手机打开板子上的这个页面      // { at, router, page, body } = 到这一刻把网关上的一个页面改掉

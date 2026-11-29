@@ -20,6 +20,8 @@ export type SimEvent =
   | { t: number; kind: 'press'; id: string; pressed: boolean }
   /** 按了开发板的复位键 */
   | { t: number; kind: 'reset'; id: string }
+  /** 开发板断电 / 重新上电（拔掉、插上 USB 线） */
+  | { t: number; kind: 'power'; id: string; on: boolean }
   /** 按键触点弹跳：按下 / 松开后的几毫秒里又断开、接通了 flips 次 */
   | { t: number; kind: 'bounce'; id: string; pressed: boolean; flips: number; ms: number }
   /** 板子自己加上电源脚往外供的一共多少电流：over = 超过了 USB 能给的上限（实物上板子会重启或者 USB 口断电） */
@@ -195,7 +197,7 @@ export class Sim {
     });
   }
   /** 靠精确时间工作的器件（现在只接在 Uno 上）：舵机、超声波、DHT11。信号线接在板子的哪只脚上，就听那只脚 */
-  private timed: Array<{ id: string; m: any; servo?: Servo; sonar?: HcSr04; dht?: Dht11; moving?: boolean; shown?: number }> = [];
+  private timed: Array<{ id: string; m: any; servo?: Servo; sonar?: HcSr04; dht?: Dht11; moving?: boolean; shown?: number; ohms?: number }> = [];
   private devicePins = new Map<string, boolean>();   // 脚 → 没人说话时线上是高还是低           // 由器件直接驱动的输入脚（回波、数据线）：不再按电路里的电压去读
   private setupTimed(boardId: string, uno: Uno) {
     const host = { now: () => uno.time, after: (s: number, fn: () => void) => uno.after(s, fn) };
@@ -206,7 +208,7 @@ export class Sim {
       const net = (k: string) => this.net.netOf(`${p.id}:${m.pins[k]}`), at = attrsOf(def, p);
       const powered = () => { const s = this.circuit.solve(); return net('gnd') === '0' && (s.v[net('vcc')] ?? 0) >= m.supply.min; };
       const entry: (typeof this.timed)[number] = { id: p.id, m };
-      if (m.device === 'servo') { const d = (entry.servo = new Servo(host)); on(pinOf(net('sig')), (lv) => d.edge(lv, powered())); }
+      if (m.device === 'servo') { const d = (entry.servo = new Servo(host)); d.load = +(at.load ?? 0); if (m.supply.stall_kgcm) d.stall = m.supply.stall_kgcm; on(pinOf(net('sig')), (lv) => d.edge(lv, powered())); }
       else if (m.device === 'hcsr04') {
         const echoPin = pinOf(net('echo')); if (echoPin) { this.devicePins.set(echoPin, false); uno.setInput(echoPin, false); }
         const d = (entry.sonar = new HcSr04(host, (high) => { if (echoPin) uno.setInput(echoPin, high); })); d.distance = +at.distance;
@@ -227,7 +229,10 @@ export class Sim {
     for (const e of this.timed) if (e.servo) {
       const s = this.circuit.solve(), net = (k: string) => this.net.netOf(`${e.id}:${e.m.pins[k]}`), powered = net('gnd') === '0' && (s.v[net('vcc')] ?? 0) >= e.m.supply.min;
       const moving = e.servo.tick(this.dt, powered);
-      if (moving !== !!e.moving) { e.moving = moving; const c = this.circuit.comps.find((x) => x.id === e.id) as Resistor | undefined; if (c) { c.ohms = moving ? e.m.supply.moving_ohms : e.m.supply.load_ohms; this.touch(); } }
+      // 耗电：空着转约 150mA；带着东西转，按负载在 150mA 和堵转电流之间；停着但要顶住负载，也按负载的比例耗电
+      const sv = (s.v[net('vcc')] ?? 0) - (s.v[net('gnd')] ?? 0), k = Math.max(0, Math.min(1, e.servo.load / e.servo.stall)), stallA = e.m.supply.stall_amps ?? 0.7, freeA = Math.max(0.01, sv) / e.m.supply.moving_ohms;
+      const amps = !powered ? 0 : moving ? freeA + (stallA - freeA) * k : e.servo.target != null && k > 0.02 ? stallA * k : 0, ohms = amps > 1e-4 ? Math.max(1, sv / amps) : e.m.supply.load_ohms;
+      if (moving !== !!e.moving || Math.abs(ohms - (e.ohms ?? 0)) > ohms * 0.03) { e.moving = moving; e.ohms = ohms; const c = this.circuit.comps.find((x) => x.id === e.id) as Resistor | undefined; if (c) { c.ohms = ohms; this.touch(); } }
       const a = Math.round(e.servo.angle); if (a !== e.shown && e.servo.target != null) { e.shown = a; this.events.push({ t: this.t, kind: 'servo', id: e.id, angle: a, us: Math.round(e.servo.lastUs) }); }
     }
   }
@@ -276,7 +281,7 @@ export class Sim {
   setAttr(id: string, attr: string, value: any) {
     const p = this.diagram.parts.find((x) => x.id === id), def = p && this.defs[p.type]; if (!p || !def) throw new Error(`没有元件 ${id}`);
     if (def.model?.device === 'aht20') { this.setEnv(id, { [attr]: +value }); return; }
-    { const e = this.timed.find((x) => x.id === id); if (e?.sonar && attr === 'distance') e.sonar.distance = +value; if (e?.dht && (attr === 'temp' || attr === 'humidity')) (e.dht as any)[attr] = +value; }
+    { const e = this.timed.find((x) => x.id === id); if (e?.servo && attr === 'load') e.servo.load = +value; if (e?.sonar && attr === 'distance') e.sonar.distance = +value; if (e?.dht && (attr === 'temp' || attr === 'humidity')) (e.dht as any)[attr] = +value; }
     (p.attrs ??= {})[attr] = value;
     for (const [cid, ohms] of Object.entries(ohmsNow(id, def, attrsOf(def, p)))) { const c = this.circuit.comps.find((x) => x.id === cid) as Resistor | undefined; if (c) c.ohms = ohms; }
     this.touch(); this.events.push({ t: this.t, kind: 'attr', id, attr, value });
@@ -329,6 +334,16 @@ export class Sim {
     const s = this.sensors.get(id); if (!s) throw new Error(`没有传感器 ${id}`);
     if (env.temp != null) s.temp = env.temp; if (env.humidity != null) s.humidity = env.humidity;
     this.events.push({ t: this.t, kind: 'env', id, temp: s.temp, humidity: s.humidity });
+  }
+  /** 拔掉 / 插上开发板的电（现在只有 Uno）：断电时芯片不跑，所有引脚松开，板上的 5V、3.3V 也没了，接在上面的东西跟着断电；
+   *  重新上电时程序从头跑，内存里的变量清零，EEPROM 里的还在 */
+  private boardOff = false; private railVolts = new Map<string, number>();
+  powerBoard(on: boolean) {
+    if (!this.board || !this.boardId || on === !this.boardOff) return;
+    this.flushSerial(); this.board.reset(); this.unoDuty.clear(); this.unoIn.clear();
+    for (const c of this.circuit.comps) if (c.kind === 'vsource' && c.id.startsWith(this.boardId + ':')) { if (!on) { this.railVolts.set(c.id, (c as any).volts); (c as any).volts = 0; } else (c as any).volts = this.railVolts.get(c.id) ?? (c as any).volts; }
+    if (on) this.board.skipTo(this.t);
+    this.boardOff = !on; this.touch(); this.events.push({ t: this.t, kind: 'power', id: this.boardId, on });
   }
   /** 按一下开发板的复位键（现在只有 Uno）：程序从头跑，内存里的变量清零，EEPROM 里的还在 */
   resetBoard() { if (!this.board || !this.boardId) return; this.flushSerial(); this.board.reset(); this.unoDuty.clear(); this.unoIn.clear(); this.events.push({ t: this.t, kind: 'reset', id: this.boardId }); this.touch(); }
@@ -403,7 +418,7 @@ export class Sim {
 
   step(): DamageEvent[] {
     while (this.later.length && this.later[0].t <= this.t + 1e-9) this.later.shift()!.fn();
-    if (this.esp) { this.esp.soc.run(this.esp.t0 + this.t + this.dt - this.esp.soc.time); for (const a of this.aps) a.ap.tick(this.t); this.drainSerial(); } else this.board?.runUntil(this.t + this.dt);
+    if (this.esp) { this.esp.soc.run(this.esp.t0 + this.t + this.dt - this.esp.soc.time); for (const a of this.aps) a.ap.tick(this.t); this.drainSerial(); } else if (!this.boardOff) this.board?.runUntil(this.t + this.dt);
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }

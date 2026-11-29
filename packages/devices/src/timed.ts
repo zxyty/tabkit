@@ -15,6 +15,8 @@ export class Servo {
   lastUs = 0; lastAt = -1;
   /** 脉冲宽度（微秒）对应 0° 和 180°；转速（度每秒） */
   minUs = 544; maxUs = 2400; speed = 600;
+  /** 摇臂上带着多大的力矩（公斤·厘米），和它带得动的上限。带得越重转得越慢，到了上限就转不动 */
+  load = 0; stall = 1.8; stuck = false;
   private riseAt = -1;
   private host: TimedHost;
   constructor(host: TimedHost) { this.host = host; }
@@ -28,8 +30,9 @@ export class Servo {
   /** 往前走 dt 秒。返回这一步里是不是在转 */
   tick(dt: number, powered: boolean): boolean {
     if (!powered || this.target == null || this.host.now() - this.lastAt > 0.06) return false;     // 没电，或者脉冲停了（detach）：不出力，停在原地
-    const d = this.target - this.angle; if (Math.abs(d) < 0.01) return false;
-    this.angle += Math.sign(d) * Math.min(Math.abs(d), this.speed * dt); return true;
+    const d = this.target - this.angle; if (Math.abs(d) < 0.01) { this.stuck = false; return false; }
+    const k = Math.max(0, Math.min(1, this.load / this.stall)); this.stuck = k >= 1;
+    this.angle += Math.sign(d) * Math.min(Math.abs(d), this.speed * (1 - k) * dt); return true;      // 转不动的时候它也在使劲（照样算「在转」，电流最大）
   }
 }
 

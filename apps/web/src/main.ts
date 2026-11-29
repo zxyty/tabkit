@@ -89,10 +89,12 @@ let xray = false;
 function setXray(on: boolean) { xray = on; scene.xray(on); $('xrayBtn')?.setAttribute('aria-pressed', String(on)); }
 function setView(v: string) { scene.view(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.v === v))); }
 put($('views'), ...(isEsp ? [['desk', '桌面'], ['esp', '开发板'], ['top', '俯视']] : hasBoard ? [['desk', '桌面'], ['uno', '开发板'], ['board', '面包板'], ['top', '俯视']] : [['desk', '桌面'], ['board', '面包板'], ['top', '俯视']]).map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: () => setView(v) }, t)),
+  scenario.car ? el('button', { 'data-v': 'field', 'aria-pressed': 'false', title: '小车在地上跑的那块场地', onclick: () => setView('field') }, '场地') : null,
   el('button', { id: 'xrayBtn', class: 'xray', 'aria-pressed': 'false', title: '把面包板里面的金属片显示出来', onclick: () => setXray(!xray) }, '看内部'),
   el('button', { id: 'meterBtn', class: 'xray', 'aria-pressed': 'false', title: '两支表笔：量任意两点之间的电压，看它们通不通', onclick: () => toggleMeter() }, '万用表'),
   lesson.guide ? el('button', { class: 'xray', onclick: () => showGuide(0) }, '讲解') : null);
 if (!hasCode) (document.querySelector('[data-rt="code"]') as HTMLElement).hidden = true;
+if ((scenario as any).car) scene.field((scenario as any).car);
 
 // ── 网表和预检（每次改线都立刻重算，不用通电）──────────────
 let net = buildNetlist(diagram, defs), pre: ReturnType<Circuit['preflight']> = [];
@@ -230,6 +232,7 @@ function momentAt(t: number): Moment & { reading: any; damaged: any[] } {
     else if (e.kind === 'measure') m.measured[e.id] = { temp: e.temp, humidity: e.humidity, t: e.t, n: (m.measured[e.id]?.n ?? 0) + 1 };
     else if (e.kind === 'wifi') { m.wifi.push(e); if (e.t > t - 0.3) m.air = true; }
   }
+  { const c = atT(run.events.filter((e) => e.kind === 'car') as any[], t); if (c) (m as any).car = c; }
   m.reading = atT(run.events.filter((e) => e.kind === 'reading') as any[], t);
   if (m.reading) Object.assign(m.amps, m.reading.i, wireAmps(m.reading.i)); (m as any).speed = m.reading?.w ?? {};
   { const servo: Record<string, any> = {}, ping: Record<string, any> = {}, dht: Record<string, any> = {}; for (const e of run.events as any[]) { if (e.t > t) break; if (e.kind === 'servo') servo[e.id] = e; else if (e.kind === 'ping') ping[e.id] = { ...e, n: (ping[e.id]?.n ?? 0) + 1 }; else if (e.kind === 'dht') dht[e.id] = { ...e, n: (dht[e.id]?.n ?? 0) + 1 }; } Object.assign(m as any, { servo, ping, dht }); }

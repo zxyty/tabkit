@@ -54,9 +54,10 @@ test('第 3 关：开过门不清零，错两次、开一次、再错一次就�
   console.log('   修好：' + why(b));
 });
 
-test('第 4 关：次数在内存里，复位一下就清零；存进 EEPROM 以后复位也记得；不认 255 的话全新的板子开机就锁死', { skip }, async () => {
+test('第 4 关：次数在内存里，拔一下电就清零；存进 EEPROM 以后断电也记得；不认 255 的话全新的板子开机就锁死', { skip }, async () => {
   const L = load(DIRS[3]), a = await run(L, L.code);
   assert.equal(passed(a, 'remember'), false, why(a)); assert.equal(passed(a, 'deny'), false, why(a)); assert.equal(passed(a, 'fresh'), true, why(a));
+  assert.deepEqual((a.events.filter((e: any) => e.kind === 'power') as any[]).map((e) => [+e.t.toFixed(1), e.on]), [[3, false], [3.5, true]], '情景里真的断了半秒电');
   const b = await run(L, hinted(L)); assert.equal(b.pass, true, why(b));
   const half = await run(L, read('lessons/33-lock-memory/half.ino')); assert.equal(passed(half, 'fresh'), false, '不认 255：' + why(half));
   console.log('   开局：' + why(a) + '\n   修好：' + why(b));
