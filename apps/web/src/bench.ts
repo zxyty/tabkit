@@ -118,8 +118,9 @@ export function footprint(def: PartDef, hole: string): Record<string, string> | 
   const [, bb, row, c] = m, col = +c, kind = def.model?.kind, at = (r: string, k: number) => `${bb}:${r}${col + k}`;
   const fits = (n: number) => col + n <= 30;
   // 元件定义里写了每只脚在第几列（第一只脚算 0）：照着排
-  if (def.pins?.length && def.pins.every((p: any) => typeof p.col === 'number')) { const span = Math.max(...def.pins.map((p: any) => p.col)); const ROWS = 'abcdefghij', side = (d: number) => { const i = ROWS.indexOf(row), j = i + d; return j >= 0 && j < 10 && Math.floor(j / 5) === Math.floor(i / 5) ? ROWS[j] : ROWS[i - d]; };
-    return fits(span) ? Object.fromEntries(def.pins.map((p: any) => [p.id, at(p.row ? side(p.row) : row, p.col)])) : `右边放不下（它要占 ${span + 1} 列），换个孔`; }
+  const plugged = (def.pins ?? []).filter((p: any) => !p.terminal) as any[];              // 插在面包板上的脚；螺丝端子上的脚不占孔
+  if (plugged.length && plugged.every((p: any) => typeof p.col === 'number')) { const span = Math.max(...plugged.map((p: any) => p.col)); const ROWS = 'abcdefghij', side = (d: number) => { const i = ROWS.indexOf(row), j = i + d; return j >= 0 && j < 10 && Math.floor(j / 5) === Math.floor(i / 5) ? ROWS[j] : ROWS[i - d]; };
+    return fits(span) ? Object.fromEntries(plugged.map((p: any) => [p.id, at(p.row ? side(p.row) : row, p.col)])) : `右边放不下（它要占 ${span + 1} 列），换个孔`; }
   if (kind === 'diode') return fits(1) ? { [def.model.a]: hole, [def.model.k]: at(row, 1) } : '右边放不下另一只脚，换个孔';
   if (kind === 'resistor') return fits(4) ? { [def.model.a]: hole, [def.model.b]: at(row, 4) } : '右边放不下另一只脚（要隔 4 个孔），换个孔';
   if (kind === 'switch') return fits(2) ? { '1a': at('e', 0), '1b': at('f', 0), '2a': at('e', 2), '2b': at('f', 2) } : '右边放不下，换个孔';
@@ -131,7 +132,7 @@ export function placeHint(def: PartDef): string {
   const kind = def.model?.kind;
   const forward = def.shape === 'custom' && (def.visual.template?.type === 'board' || (def.visual.shapes ?? []).some((q: any) => q.at[2] > 5));
   if (forward) return `点一个孔放最左边那只脚（它的电路板朝你这边伸出来：插在 a 行最合适，导线接到同一列后面的孔）`;
-  if (def.pins?.length && def.pins.every((p: any) => typeof p.col === 'number')) return `点一个孔放最左边那只脚（${String(Object.values(def.pins[0].name)[0]).split('（')[0]}），它一共占 ${Math.max(...def.pins.map((p: any) => p.col)) + 1} 列`;
+  if (def.pins?.length && def.pins.filter((p: any) => !p.terminal).every((p: any) => typeof p.col === 'number')) return `点一个孔放最左边那只脚（${String(Object.values(def.pins[0].name)[0]).split('（')[0]}），它一共占 ${Math.max(...def.pins.filter((p: any) => !p.terminal).map((p: any) => p.col)) + 1} 列`;
   return kind === 'diode' ? '点一个孔放 LED 的长脚（短脚在右边一个孔）' : kind === 'resistor' ? '点一个孔放电阻的一只脚（另一只脚在右边第 4 个孔）' : kind === 'switch' ? '点一个孔：按键会跨在中间的槽上，占这一列和右边隔一列' : kind === 'i2c' ? `点一个孔放最左边那只脚（${def.pins[0].id}），其余 ${def.pins.length - 1} 只脚往右排；模块朝你这边平躺` : '点一个孔';
 }
 /** 给新元件起一个没用过的名字：r1、led2、btn1… */

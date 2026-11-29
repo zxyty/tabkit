@@ -609,7 +609,7 @@ function renderPart() {
     def.model?.screen ? el('canvas', { id: 'screenView', class: 'screenview', width: 128, height: 64 }) : null,
     def.model?.device === 'aht20' ? envSliders(p, def) : null,
     el('div', { class: 'kv', id: 'live' }),
-    def.pins && !def.mcu ? el('div', {}, el('h4', {}, '引脚'), ...def.pins.map((pin: any) => el('div', { class: 'row' }, el('span', { class: 'mono' }, pin.id), el('span', {}, T(pin.name)), el('small', { class: 'mono' }, p.at?.[pin.id]?.replace(/^bb(\d*):/, (_: string, n: string) => (n ? `第 ${n} 块板 ` : '孔 ')) ?? '')))) : null,
+    def.pins && !def.mcu ? el('div', {}, el('h4', {}, '引脚'), ...def.pins.map((pin: any) => el('div', { class: 'row' }, el('span', { class: 'mono' }, pin.id), el('span', {}, T(pin.name)), el('small', { class: 'mono' }, p.at?.[pin.id]?.replace(/^bb(\d*):/, (_: string, n: string) => (n ? `第 ${n} 块板 ` : '孔 ')) ?? (pin.terminal ? '螺丝端子' : ''))))) : null,
     def.ratings || gp ? el('div', {}, el('h4', {}, '能承受多少'), ...Object.entries((def.ratings ?? gp.ratings) as Record<string, any>).map(([, r]) => el('div', { class: 'row' }, el('span', {}, T(r.note)), el('small', { class: 'mono' }, fmt(r.value, r.unit))))) : null,
     def.buy ? el('p', { class: 'dim buy' }, `实物：搜「${T(def.buy.search)}」，约 ¥${def.buy.price_cny}`) : null,
     def.limits ? el('p', { class: 'dim' }, T(def.limits)) : null,

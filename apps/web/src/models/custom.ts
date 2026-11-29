@@ -23,5 +23,5 @@ export function buildCustom(pins: THREE.Vector3[], def: any): Built {
     group.add(mesh); pickable.push(mesh);
   }
   if (!tpl) for (const q of pins) group.add(bar(V(q.x, top - 3, q.z), V(q.x, top + legTop, q.z), 0.55, 0.55, mat.tin));
-  return { group, pickable, update: (live: Live) => { tpl?.update?.(live); for (const m of glow) m.emissiveIntensity = live.on ? 1.1 : 0; } };
+  return { group, pickable, terminals: tpl?.terminals, update: (live: Live) => { tpl?.update?.(live); for (const m of glow) m.emissiveIntensity = live.on ? 1.1 : 0; } };
 }

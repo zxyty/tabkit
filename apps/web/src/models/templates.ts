@@ -24,15 +24,16 @@ function leads(group: THREE.Group, c: Ctx, from: THREE.Vector3[], r = 0.25, m: T
 const HDR = 1.5;      // 排针中心离板子后沿多远
 function board(t: any, c: Ctx): Built {
   const group = new THREE.Group(), [w, d] = t.size as number[], pt = 1.6, yb = c.top + 2.54, y = yb + pt, z0 = c.cz - HDR, S = 40, pickable: THREE.Object3D[] = [], lit: Lit[] = [];
-  const maxCol = Math.max(...c.def.pins.map((p: any) => p.col)), padX = (col: number) => w / 2 + (col - maxCol / 2) * P;
+  const hp = c.def.pins.filter((p: any) => !p.terminal) as any[];                    // 排针上的脚；标了 terminal 的脚在螺丝端子上
+  const maxCol = Math.max(...hp.map((p: any) => p.col)), padX = (col: number) => w / 2 + (col - maxCol / 2) * P;
   const face = canvasTexture(w * S, d * S, (g, W, H) => {
     g.fillStyle = t.color; g.fillRect(0, 0, W, H);
     g.strokeStyle = tint(t.color, 0.13); g.lineWidth = 0.26 * S; g.lineJoin = 'round'; g.lineCap = 'round';                           // 阻焊层底下的走线
-    (t.on as any[]).forEach((it, k) => { const p = c.def.pins[k % c.def.pins.length], x0 = padX(p.col) * S, x1 = (w / 2 + it.at[0]) * S, z1 = (HDR + it.at[1]) * S, zk = Math.min(z1, (HDR + 2.3 + (k % 3) * 0.7) * S);
+    (t.on as any[]).forEach((it, k) => { const p = hp[k % hp.length], x0 = padX(p.col) * S, x1 = (w / 2 + it.at[0]) * S, z1 = (HDR + it.at[1]) * S, zk = Math.min(z1, (HDR + 2.3 + (k % 3) * 0.7) * S);
       g.beginPath(); g.moveTo(x0, HDR * S); g.lineTo(x0, zk); g.lineTo(x1, Math.max(zk, z1 - Math.abs(x1 - x0))); g.lineTo(x1, z1); g.stroke(); });
     if (t.holes) for (const s of [-1, 1]) { const hx = (w / 2 + s * (w / 2 - 2.3)) * S, hz = (d - 2.3) * S; g.fillStyle = '#d2b24a'; g.beginPath(); g.arc(hx, hz, 1.7 * S, 0, 7); g.fill(); g.fillStyle = '#0b0b0d'; g.beginPath(); g.arc(hx, hz, 1.05 * S, 0, 7); g.fill(); }
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const p of c.def.pins) { const px = padX(p.col) * S; g.fillStyle = '#d9b650'; g.beginPath(); g.arc(px, HDR * S, 0.98 * S, 0, 7); g.fill(); const size = Math.min(0.95, 2.3 / (String(p.id).length * 0.62)); g.fillStyle = '#f2f4f7'; g.font = `bold ${size * S}px ui-sans-serif, system-ui, sans-serif`; g.fillText(p.id, px, (HDR + 1.7) * S); }
+    for (const p of hp) { const px = padX(p.col) * S; g.fillStyle = '#d9b650'; g.beginPath(); g.arc(px, HDR * S, 0.98 * S, 0, 7); g.fill(); const size = Math.min(0.95, 2.3 / (String(p.id).length * 0.62)); g.fillStyle = '#f2f4f7'; g.font = `bold ${size * S}px ui-sans-serif, system-ui, sans-serif`; g.fillText(p.id, px, (HDR + 1.7) * S); }
     g.strokeStyle = 'rgba(242,244,247,.8)'; g.lineWidth = 0.1 * S;                                                                    // 每样东西脚下的丝印框
     for (const it of t.on as any[]) { const [fw, fd] = footprintOf(it); if (!fw) continue; g.strokeRect((w / 2 + it.at[0] - fw / 2) * S, (HDR + it.at[1] - fd / 2) * S, fw * S, fd * S); }
     if (t.label) { g.fillStyle = '#f2f4f7'; const size = Math.min(1.25, (w - 6) / ([...t.label].length * 0.62)); g.font = `bold ${size * S}px ui-sans-serif, system-ui, sans-serif`; g.textAlign = 'left'; g.fillText(t.label, 0.8 * S, (d - 1.15) * S); }
@@ -47,7 +48,10 @@ function board(t: any, c: Ctx): Built {
   for (const it of t.on as any[]) { const g = new THREE.Group(); g.position.set(c.cx + it.at[0], y + 0.02, c.cz + it.at[1]); item(it, g, lit); group.add(g); pickable.push(...g.children.filter((o) => (o as THREE.Mesh).isMesh)); }
   header(c.pins, y, group);
   const m = c.def.model ?? {};
-  return { group, pickable, update: lit.length ? (live: Live) => {
+  // 螺丝端子：标了 terminal 的脚按顺序对应端子的每一位，导线从前面的进线口插进去
+  const terminals: Record<string, THREE.Vector3> = {}, block = (t.on as any[]).find((it) => it.kind === 'terminal'), tp = c.def.pins.filter((p: any) => p.terminal) as any[];
+  if (block) tp.slice(0, block.ways).forEach((p, k) => { terminals[p.id] = V(c.cx + block.at[0] + (k - (block.ways - 1) / 2) * 5.08, y + 3.0, c.cz + block.at[1] + 4.3); });
+  return { group, pickable, terminals, update: lit.length ? (live: Live) => {
     const powered = live.powered !== false, ratio = m.kind === 'divider' && m.pos_by ? lookup(m.pos_by.points, +live.attrs[m.pos_by.attr]) : 0;
     for (const l of lit) l.m.emissiveIntensity = (l.when === 'on' ? !!live.on : !powered ? false : l.when === 'power' ? true : l.when === 'high' ? ratio > 0.5 : ratio <= 0.5) ? 2.4 : 0;
   } : undefined };

@@ -43,8 +43,11 @@ export function stripOf(t: string): string | null {
   return m ? `${part}:g${'abcde'.includes(m[1]) ? 0 : 1}c${m[2]}` : r && RAILZ[r[1]] != null ? `${part}:${r[1]}` : null;
 }
 
-/** 端点 → 世界坐标（毫米）。'bb:e12'、'bb:tp.3'、'uno:D13'、'uno:GND' */
+/** 元件自己的接线点（螺丝端子）：'k1:COM' → 位置。每次重建场景时由元件的模型报上来 */
+const EXTRA = new Map<string, THREE.Vector3>();
+/** 端点 → 世界坐标（毫米）。'bb:e12'、'bb:tp.3'、'uno:D13'、'uno:GND'、'k1:COM' */
 export function terminalPos(t: string): THREE.Vector3 | null {
+  const x = EXTRA.get(t); if (x) return x.clone();
   const [part, pin] = t.split(':'), at = BBS.get(part);
   if (at) {
     const m = /^([a-j])(\d+)$/.exec(pin), r = /^([a-z]{2})\.(\d+)$/.exec(pin);
@@ -100,13 +103,13 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   // 面包板：白色塑料体 + 孔（实例化的小方孔）+ 电源轨色线 + 行列标记 + 里面的金属片（透视时才看得见）
   let holes: string[] = [], holeIM: THREE.InstancedMesh = null as any;
   /** Uno 排母上的每个孔也能点（接线用），和面包板的孔放在同一组里 */
-  let unoPins: string[] = [];
+  let unoPins: string[] = [], extraPins: string[] = [];
   const bbGroup = new THREE.Group(); scene.add(bbGroup);
   const strips = new Map<string, THREE.Mesh>(); let xrayOn = false, hot: string | null = null;
   const copper = () => new THREE.MeshStandardMaterial({ color: '#f0a23c', metalness: 0.55, roughness: 0.35, emissive: '#ff9a1f', emissiveIntensity: 0.25, transparent: true, opacity: 0.78, depthWrite: false });
   function paintStrips() { for (const [k, m] of strips) { const on = k === hot; m.visible = xrayOn || on; const mat = m.material as THREE.MeshStandardMaterial; mat.emissiveIntensity = on ? 2.4 : 0.25; mat.opacity = on ? 1 : 0.7; mat.color.set(on ? '#ffd27a' : '#f0a23c'); m.scale.set(on ? 1.5 : 1, on ? 3 : 1, 1); m.renderOrder = on ? 6 : 3; (mat as any).depthTest = !on; } }
   function buildBoards() {
-    bbGroup.clear(); strips.clear(); holes = [...allHoles(), ...unoPins];
+    bbGroup.clear(); strips.clear(); holes = [...allHoles(), ...unoPins, ...extraPins];
     for (const [id, at] of BBS) {
       const board = buildBreadboard(); board.position.set(at.x, 0, at.z); bbGroup.add(shadow(board));
       // 金属片：中间每列上下各一条（5 个孔），电源轨每条一整根
@@ -143,10 +146,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   function makePart(p: Diagram['parts'][number]): THREE.Group | null {
     const def = opts.defs[p.type]; if (!def?.model || !p.at) return null;
     const g = new THREE.Group(); g.userData.part = p.id;
-    const pins = () => def.pins.map((q: any) => terminalPos(p.at![q.id])!).filter(Boolean) as THREE.Vector3[];
+    const pins = () => def.pins.filter((q: any) => p.at![q.id]).map((q: any) => terminalPos(p.at![q.id])!).filter(Boolean) as THREE.Vector3[];
+    const note = (m: { terminals?: Record<string, THREE.Vector3> }) => { for (const [pin, pos] of Object.entries(m.terminals ?? {})) if (!p.at![pin]) EXTRA.set(`${p.id}:${pin}`, pos); };
     const tag = (list: THREE.Object3D[]) => { for (const o of list) o.userData.part = p.id; };
     if (def.shape && (SHAPES[def.shape] || def.shape === 'custom' || def.shape === 'template')) {
-      const m = !SHAPES[def.shape] ? buildCustom(pins(), def) : SHAPES[def.shape](pins(), def, attrsOf(def, p)); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, powered: false, phase: 0 }); }
+      const m = !SHAPES[def.shape] ? buildCustom(pins(), def) : SHAPES[def.shape](pins(), def, attrsOf(def, p)); note(m); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, powered: false, phase: 0 }); }
     } else if (def.model.kind === 'battery') {
       // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
       const pos = terminalPos(p.at[def.model.pos])!, neg = terminalPos(p.at[def.model.neg])!, b0 = BBS.get(p.at[def.model.pos].split(':')[0])!;
@@ -168,7 +172,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   }
   function build(d: Diagram) {
     if (layoutBoards(d, opts.defs)) buildBoards();
-    diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k]; for (const k of Object.keys(live)) delete live[k]; routers.length = 0;
+    diagram = d; dyn.clear(); EXTRA.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k]; for (const k of Object.keys(live)) delete live[k]; routers.length = 0;
     const first = boards.children.length === 0 && !uno && !esp;
     for (const p of d.parts) {
       const def = opts.defs[p.type];
@@ -194,10 +198,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       }
       const g = makePart(p); if (g) dyn.add(shadow(g));
     }
+    { const now = [...EXTRA.keys()]; if (now.join() !== extraPins.join()) { extraPins = now; buildBoards(); } }      // 端子变了：能点的接线点跟着变
     for (const w of d.wires) {
       const a = terminalPos(w.from), b = terminalPos(w.to); if (!a || !b) continue;
       const color = new THREE.Color(w.color ?? '#e5c07b'), hex = '#' + color.getHexString();
-      const ends = ([['from', a], ['to', b]] as const).map(([end, hole]) => { const m = buildPlug(hole, hex); m.group.traverse((o) => { o.userData.wire = w.id; o.userData.end = end; }); dyn.add(shadow(m.group)); return m.exit; });
+      const ends = ([['from', a], ['to', b]] as const).map(([end, hole]) => { if (EXTRA.has(w[end])) { const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.4, 10), metal); tip.rotation.x = Math.PI / 2; tip.position.set(hole.x, hole.y, hole.z - 1.0); tip.userData.wire = w.id; tip.userData.end = end; dyn.add(tip); return hole.clone().add(new THREE.Vector3(0, 0, 0.6)); }      // 接在螺丝端子上的那一头：剥出来的线芯插进进线口，没有杜邦头
+        const m = buildPlug(hole, hex); m.group.traverse((o) => { o.userData.wire = w.id; o.userData.end = end; }); dyn.add(shadow(m.group)); return m.exit; });
       const curve = wireCurve(ends[0], ends[1]);
       const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0 });
       const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.7, 12), mat); tube.userData.wire = w.id; dyn.add(shadow(tube));
@@ -321,7 +327,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     const c = ok ? '#3ad17f' : '#ff5f72';
     // 有元件本身的模型就用它：半透明、带一点绿 / 红；造不出来再退回方块
     let real: THREE.Group | null = null;
-    if (part) { try { real = makePart({ id: '__ghost', type: part.type, attrs: part.attrs, at: part.at } as any); } catch { real = null; } for (const t of [leds, live, buttons, screens] as Array<Record<string, unknown>>) delete t.__ghost; }
+    if (part) { try { real = makePart({ id: '__ghost', type: part.type, attrs: part.attrs, at: part.at } as any); } catch { real = null; } for (const t of [leds, live, buttons, screens] as Array<Record<string, unknown>>) delete t.__ghost; for (const k of [...EXTRA.keys()]) if (k.startsWith('__ghost:')) EXTRA.delete(k); }
     if (real) {
       real.traverse((o) => { o.userData = {}; const l = o as THREE.Light; if (l.isLight) l.intensity = 0; const m = o as THREE.Mesh; if (!m.isMesh) return; const one = (x: THREE.Material) => { const y = x.clone() as THREE.MeshStandardMaterial; y.transparent = true; y.opacity = 0.88; y.depthWrite = false; if (y.emissive) { y.emissive.set(c); y.emissiveIntensity = 0.75; } return y; }; m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material); m.castShadow = false; });
       ghostG.add(real);
@@ -374,8 +380,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     // 没有 Uno：按面包板（和电池盒）占的范围取景
     const xs = [...BBS.values()].map((b) => b.x), zs = [...BBS.values()].map((b) => b.z), hasBat = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'battery'), hasAp = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'wifi-ap');
     const hasGarden = diagram.parts.some((p) => p.type === 'soil-sensor' || p.type === 'water-pump');          // 花盆和水箱摆在面包板右边，路由器在这种场景里挪到了后面
-    const x0 = Math.min(...xs) - BB.w / 2 - (hasBat ? 78 : 0), x1 = Math.max(...xs) + BB.w / 2 + (hasGarden ? 76 : hasAp ? 98 : 0), z0 = Math.min(...zs) - BB.d / 2 - (hasGarden && hasAp ? 70 : 0), z1 = Math.max(...zs) + BB.d / 2 + (hasBat ? 8 : hasGarden ? 26 : 0);
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, k = Math.max(hasBat ? 0.85 : 1, (x1 - x0 + 16) / 104, (z1 - z0) / 66) * (camera.aspect < 1 ? 1.02 : 1);
+    const x0 = Math.min(...xs) - BB.w / 2 - (hasBat ? 78 : 0), x1 = Math.max(...xs) + BB.w / 2 + (hasGarden ? 96 : hasAp ? 98 : 0), z0 = Math.min(...zs) - BB.d / 2 - (hasGarden && hasAp ? 70 : 0), z1 = Math.max(...zs) + BB.d / 2 + (hasBat ? 8 : hasGarden ? 26 : 0);
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, k = Math.max(hasBat ? 0.85 : 1, (x1 - x0 + 16) / 104, (z1 - z0) / 66) * (camera.aspect < 1 ? 1.02 : 1) * (hasGarden ? 1.3 : 1);      // 花盆和水箱比板子高得多，镜头退远一点才装得下
     if (name === 'top') { camera.position.set(cx, 235 * k, cz + 1); controls.target.set(cx, 0, cz); }
     else if (name === 'close') { const b = [...BBS.values()][0]; camera.position.set(b.x, 128 * (camera.aspect < 1 ? 1.5 : 1), b.z + 34); controls.target.set(b.x, TOP, b.z + 14); }      // 讲解用：凑近了从上往下看第一块面包板，画面下方留给讲解卡片
     else if (name === 'board') { const b = [...BBS.values()][0]; camera.position.set(b.x, 150, b.z + 46); controls.target.set(b.x, TOP, b.z + 2); }

@@ -7,7 +7,7 @@ import { buildServo, buildHcsr04, buildDht11 } from './parts3.ts';
 import { buildGardenSensor, buildGardenPump } from './garden.ts';
 
 export type Live = { attrs: Record<string, any>; on?: boolean; /** 电路通着电没有（不传当作通着） */ powered?: boolean; phase: number; /** RGB 灯三个通道的亮度 0–1，和已经烧坏的通道 */ glow?: { r: number; g: number; b: number }; dead?: string[]; /** 电机的转速（弧度每秒，带方向） */ speed?: number; /** 舵机摇臂的角度 0–180 */ angle?: number };
-export type Built = { group: THREE.Group; pickable: THREE.Object3D[]; update?: (live: Live) => void };
+export type Built = { group: THREE.Group; pickable: THREE.Object3D[]; update?: (live: Live) => void; /** 不插面包板、直接接导线的脚（螺丝端子）在哪：脚的名字 → 进线口的位置 */ terminals?: Record<string, THREE.Vector3> };
 const center = (pins: THREE.Vector3[]) => pins.reduce((a, b) => a.add(b.clone()), V(0, 0, 0)).multiplyScalar(1 / pins.length);
 const flatPin = (group: THREE.Group, q: THREE.Vector3, fromY: number, w = 0.6, t = 0.3) => group.add(bar(V(q.x, fromY, q.z), V(q.x, q.y - 3, q.z), w, t));
 /** 立着的一小块印刷面（侧面的型号） */

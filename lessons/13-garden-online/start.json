@@ -63,10 +63,7 @@
       "at": {
         "VCC": "bb:a23",
         "GND": "bb:a24",
-        "IN": "bb:a25",
-        "NC": "bb:a27",
-        "COM": "bb:a28",
-        "NO": "bb:a29"
+        "IN": "bb:a25"
       }
     },
     {
@@ -117,12 +114,12 @@
     {
       "id": "k4",
       "from": "bb:j4",
-      "to": "bb:c28",
+      "to": "relay1:COM",
       "color": "#ff9f0a"
     },
     {
       "id": "k5",
-      "from": "bb:c29",
+      "from": "relay1:NO",
       "to": "bb:j26",
       "color": "#0a84ff"
     },

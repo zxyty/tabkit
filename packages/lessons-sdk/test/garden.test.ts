@@ -26,7 +26,7 @@ test('第 1 关：标定数是瞎填的时读数全错；照串口里看到的�
   assert.equal(passed(bad, 'right'), false, why(bad));
   const raws = bad.serial.map((s: any) => /raw (\d+)/.exec(s.text)).filter(Boolean).map((m: any) => +m[1]);
   console.log(`   干透时 raw ≈ ${raws[2]}，泡透时 ≈ ${Math.min(...raws)}`);
-  assert.ok(Math.abs(Math.max(...raws) - 59300) < 900, '干透 ' + Math.max(...raws)); assert.ok(Math.abs(Math.min(...raws) - 24400) < 900, '泡透 ' + Math.min(...raws));
+  assert.ok(Math.abs(Math.max(...raws) - 53700) < 900, '干透 ' + Math.max(...raws)); assert.ok(Math.abs(Math.min(...raws) - 26850) < 900, '泡透 ' + Math.min(...raws));
   const f = fixed(L), good = run(L, f.diagram, f.code); assert.equal(good.pass, true, why(good)); console.log('   ' + good.checks[0].detail);
 });
 

@@ -7,8 +7,8 @@ sensor = ADC(Pin(4))
 sensor.atten(ADC.ATTN_11DB)
 pump = Pin(5, Pin.OUT, value=0)
 
-DRY = 59300
-WET = 24400
+DRY = 53700
+WET = 26850
 
 def soil_percent():
     pct = (DRY - sensor.read_u16()) * 100 // (DRY - WET)

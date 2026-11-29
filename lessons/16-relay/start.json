@@ -22,10 +22,7 @@
       "at": {
         "VCC": "bb:a10",
         "GND": "bb:a11",
-        "IN": "bb:a12",
-        "NC": "bb:a14",
-        "COM": "bb:a15",
-        "NO": "bb:a16"
+        "IN": "bb:a12"
       }
     },
     {
@@ -73,12 +70,12 @@
     {
       "id": "p1",
       "from": "bb:bp.15",
-      "to": "bb:d15",
+      "to": "k1:COM",
       "color": "#ff453a"
     },
     {
       "id": "p2",
-      "from": "bb:c14",
+      "from": "k1:NC",
       "to": "bb:a20",
       "color": "#0a84ff"
     },

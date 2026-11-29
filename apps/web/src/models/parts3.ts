@@ -33,7 +33,10 @@ export function buildServo(pins: THREE.Vector3[], def: any): Built {
   horn.add(cyl(2.4, 1.8, white, 0, 0.9, 0, 28), blade, cyl(3.3, 1.5, white, 0, 2.35, 0, 28), cyl(1.3, 0.5, mat.steel, 0, 3.3, 0, 16), box(1.9, 0.12, 0.4, mat.blackMatte, 0, 3.56, 0), box(0.4, 0.12, 1.9, mat.blackMatte, 0, 3.56, 0));
   group.add(horn);
   const out = V(c.x + L / 2 + 0.3, y0 + 2.2, zc);                                                   // 三根线从机身一头的下角出来
-  def.pins.forEach((p: any, k: number) => lead(group, V(out.x, out.y, out.z + (k - 1) * 1.3), pins[k], p.id === 'GND' ? '#6b4423' : p.id === 'VCC' ? '#d92b2b' : '#f08a24'));
+  // 实物的线头是一个 3 孔的黑色插头：面包板上先插一段 3 针排针，插头套在排针上。三根线从插头顶上进去
+  { const hc = center(pins), plugH = 14; group.add(box(7.7, 2.5, 2.5, mat.blackMatte, hc.x, top + 1.25, hc.z), box(7.9, plugH, 2.9, std('#17171a', 0.55), hc.x, top + 2.5 + plugH / 2, hc.z));
+    for (const q of pins) group.add(box(1.5, 2.2, 0.12, std('#2a2a2e', 0.4), q.x, top + 2.5 + 3.2, q.z + 1.47)); }                       // 插头正面每一位的小窗口
+  def.pins.forEach((p: any, k: number) => lead(group, V(out.x, out.y, out.z + (k - 1) * 1.3), V(pins[k].x, top + 15.6, pins[k].z), p.id === 'GND' ? '#6b4423' : p.id === 'VCC' ? '#d92b2b' : '#f08a24'));
   // 0 度时摇臂指向 +x（机身长的方向），角度增大往后转
   return { group, pickable: [body, ears, blade], update: ({ angle }) => { horn.rotation.y = ((angle ?? 90) * Math.PI) / 180; } };
 }

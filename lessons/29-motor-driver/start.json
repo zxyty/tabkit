@@ -23,9 +23,7 @@
         "VCC": "bb:c8",
         "GND": "bb:c9",
         "IA": "bb:c10",
-        "IB": "bb:c11",
-        "OA": "bb:c13",
-        "OB": "bb:c14"
+        "IB": "bb:c11"
       }
     },
     {
@@ -70,13 +68,13 @@
     },
     {
       "id": "oa",
-      "from": "bb:a13",
+      "from": "drv:OA",
       "to": "bb:a26",
       "color": "#30d158"
     },
     {
       "id": "ob",
-      "from": "bb:b14",
+      "from": "drv:OB",
       "to": "bb:b27",
       "color": "#0a84ff"
     }
