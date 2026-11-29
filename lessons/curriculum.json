@@ -6,6 +6,7 @@
         "00-breadboard",
         "19-series-parallel",
         "51-multimeter",
+        "57-short-circuit",
         "20-capacitor"
       ]
     },
@@ -31,6 +32,7 @@
       "title": "四 · ESP32、屏幕和数据手册",
       "lessons": [
         "02-esp32-button",
+        "56-esp32-5v",
         "03-esp32-oled",
         "08-read-datasheet"
       ]
@@ -286,6 +288,12 @@
     ],
     "55-overview": [
       "23-debounce"
+    ],
+    "56-esp32-5v": [
+      "02-esp32-button"
+    ],
+    "57-short-circuit": [
+      "19-series-parallel"
     ]
   }
 }

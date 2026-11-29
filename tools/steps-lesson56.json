@@ -1,0 +1,16 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-broken",
+  "wait": 1500,
+  "js": "await tk.start(); tk.setCursor(1.3); tk.setRight('why'); await new Promise(r => setTimeout(r, 300)); return { pass: tk.run.pass, checks: tk.run.checks.map(c => c.promise + ':' + c.pass + ' ' + c.detail), why: document.getElementById('why').textContent.slice(60, 360), overflow: document.documentElement.scrollWidth - innerWidth };"
+ },
+ {
+  "name": "3-fixed",
+  "wait": 1500,
+  "js": "for (let n = 1; n <= tk.lesson.hints.length; n++) tk.hint(n); await new Promise(r => setTimeout(r, 400)); let guard = 0; while (guard++ < 6) { const b = [...document.querySelectorAll('.hint button.primary')].find(x => !x.disabled); if (!b) break; b.click(); await new Promise(r => setTimeout(r, 500)); } await tk.start(); tk.setCursor(1.3); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), overflow: document.documentElement.scrollWidth - innerWidth };"
+ }
+]

@@ -267,6 +267,10 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const dead = Object.entries(state).some(([k, v]) => (k === x.active || k.startsWith(x.active + '#')) && v !== 'ok');
       return { ...x, pass: on === want, on, detail: dead ? `${label}已经坏了` : `第 ${x.at} 秒时${x.name ? '' : ' '}${label}${on ? (chans.length ? '亮着' : '在工作') : (chans.length ? '没亮' : '没有动')}` };
     }
+    if (x.draw) {                                                         // 这个电源（电池）往外输出的电流，整个过程里最大不超过 max 安
+      const amps = Math.max(0, ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs(e.i?.[x.draw] ?? 0))), say = (a: number) => (a >= 1 ? a.toFixed(1) + 'A' : Math.round(a * 1000) + 'mA');
+      return { ...x, pass: amps <= x.max, amps, detail: amps <= x.max ? `电池最多输出 ${say(amps)}` : `电池输出了 ${say(amps)}，正常应该在 ${say(x.max)} 以内：有地方短路了` };
+    }
     if (x.jumpers) {                                                      // 洞洞板上的飞线（两头都焊在洞洞板上、又不是焊锡桥的导线）最多几根
       const onPerf = (t: string) => !!defs[diagram.parts.find((p) => p.id === t.split(':')[0])?.type ?? '']?.breadboard?.isolated;
       const fly = diagram.wires.filter((w: any) => !w.solder && onPerf(w.from) && onPerf(w.to));

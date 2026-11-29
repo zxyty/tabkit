@@ -28,3 +28,12 @@ test('换一根新线过关；只是把坏线挪个孔，它还是坏的', async
   const b = await run(d); assert.equal(b.pass, true, why(b));
   const moved = applyOps(start, [{ op: 'move_wire', wire: 'j1', end: 'to', to: 'bb:a9' }] as any), c = await run(moved); assert.equal(c.pass, false, '挪孔没用：' + why(c));
 });
+
+test('短路课：两条电源轨之间搭了一根线，电池输出好几安、灯不亮；拔掉以后电流十几毫安、灯亮', async () => {
+  const L = JSON.parse(read('lessons/57-short-circuit/lesson.json')), S = JSON.parse(read('lessons/57-short-circuit/start.json')), go = (d: any) => runScenario({ lesson: L, scenario: L.scenarios[0], diagram: d, defs });
+  const by = (r: any, id: string) => r.checks.find((c: any) => c.promise === id);
+  const a = await go(S); assert.equal(by(a, 'lit').pass, false, why(a)); assert.equal(by(a, 'cool').pass, false, why(a)); assert.ok(by(a, 'cool').amps > 5 && by(a, 'cool').amps < 11, '短路电流：' + by(a, 'cool').amps);
+  let d = S; for (const h of L.hints) if (h.fix?.ops) d = applyOps(d, h.fix.ops);
+  const b = await go(d); assert.equal(b.pass, true, why(b)); assert.ok(by(b, 'cool').amps > 0.005 && by(b, 'cool').amps < 0.02, '正常电流：' + by(b, 'cool').amps);
+  console.log('   短路：' + by(a, 'cool').detail + '；修好：' + by(b, 'cool').detail);
+});

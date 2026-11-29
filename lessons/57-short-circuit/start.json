@@ -1,0 +1,58 @@
+{
+  "parts": [
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bat",
+      "type": "battery-3aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c9",
+        "2": "bb:c13"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:d13",
+        "K": "bb:d14"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "p1",
+      "from": "bb:bp.7",
+      "to": "bb:a9",
+      "color": "#ff453a"
+    },
+    {
+      "id": "g1",
+      "from": "bb:a14",
+      "to": "bb:bn.12",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "x1",
+      "from": "bb:bp.22",
+      "to": "bb:bn.22",
+      "color": "#ffd60a"
+    }
+  ]
+}
