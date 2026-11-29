@@ -1,6 +1,7 @@
 // 课程页面：3D 工作台上接线 → 通电（真固件 + 电路求解）→ 回放 → 「为什么」证据链 → 提示 / 修好 → 过关。
 // 用 ?lesson=02 选课（默认第 1 课）。
 import { schematic, compareWiring } from '../../../packages/board/src/schematic.ts';
+import { canSerial, flashReal, flashVirtual, FlashError, type FlashProgress } from './flash.ts';
 import { createScene, terminalPos, layoutBoards, boardIds, stripOf, allHoles, perfHole, perfAdjacent, type Moment } from './scene.ts';
 import { setupAI } from './ai.ts';
 import { customDefs, addCustom, removeCustom, setReal } from './mylib.ts';
@@ -433,6 +434,39 @@ function openSchematic(tab?: 'target' | 'now') {
       el('p', { class: 'dim' }, '这是按固定规则自动排出来的图：元件一行一行排，不会像人画的那样把相关的部分摆在一起，复杂的电路会比较散。'))));
   if (!dlg.open) dlg.showModal();
 }
+/** 把现在这份程序烧进真的 Uno，或者先烧进虚拟板子试一遍 */
+function openFlash() {
+  const dlg = (document.getElementById('flash') ?? el('dialog', { id: 'flash' })) as HTMLDialogElement; if (!dlg.isConnected) document.body.append(dlg);
+  const log = el('ol', { class: 'flog' }), bar = el('div', { class: 'fbar' }, el('i', {})), result = el('div', { class: 'fresult' }); let working = false, last = '';
+  const line = (t: string, cls = '') => { const li = el('li', { class: cls }, t); log.append(li); li.scrollIntoView({ block: 'nearest' }); return li; };
+  const onProgress = (p: FlashProgress) => { (bar.firstChild as HTMLElement).style.width = (p.stage === 'write' ? 10 + 45 * (p.done / p.total) : p.stage === 'verify' ? 55 + 40 * (p.done / p.total) : p.stage === 'run' ? 100 : 6) + '%'; if ((p.stage === 'write' || p.stage === 'verify' || p.stage === 'sync') && last === p.stage) { (log.lastChild as HTMLElement).textContent = p.text; return; } last = p.stage; line(p.text); };
+  const go = async (real: boolean) => {
+    if (working) return; working = true; put(log); put(result); last = ''; (bar.firstChild as HTMLElement).style.width = '2%'; dlg.querySelectorAll('button.go').forEach((b) => ((b as HTMLButtonElement).disabled = true));
+    try {
+      line('编译现在这份程序'); const hex = await build(source);
+      if (real) { const r = await flashReal(hex, onProgress); if (!r) { line('没有选串口', 'dim'); return; } line(`烧好了：${r.bytes} 字节，${r.pages} 页，读回来逐字节一致。板子已经重启，在跑新程序。`, 'ok'); }
+      else {
+        const boot = await fetch('/compile/optiboot').then((x) => (x.ok ? x.text() : Promise.reject(new Error('服务器上没有 Uno 的引导程序文件（没装 Arduino AVR 核心）'))));
+        const r = await flashVirtual(hex, boot, onProgress); line(`烧好了：${r.bytes} 字节，${r.pages} 页；引导程序擦写了 ${r.erased} 页，读回来逐字节一致。`, 'ok');
+        put(result, el('h4', {}, '虚拟板子重启后的头 2 秒'), el('p', { class: 'dim' }, `板上的灯（13 脚）变了 ${r.blinks} 次。${r.serial ? '串口打印：' : '串口什么都没打印（程序里没有往串口写东西的话，这是正常的）。'}`), r.serial ? el('pre', { class: 'src mono' }, r.serial.slice(0, 600)) : null);
+      }
+    } catch (e: any) { line((e instanceof FlashError ? '' : '出错了：') + String(e?.message ?? e), 'err'); if (e?.compile) line('先在「代码」里把编译错误改掉', 'dim'); }
+    finally { working = false; dlg.querySelectorAll('button.go').forEach((b) => ((b as HTMLButtonElement).disabled = (b as HTMLElement).dataset.real === '1' && !canSerial())); }
+  };
+  put(dlg, el('div', { class: 'bwrap' }, el('header', {}, el('h3', {}, '把程序烧进真的 Uno'), el('button', { class: 'small primary', onclick: () => { if (!working) dlg.close(); } }, '关闭')),
+    el('div', { class: 'bbody' },
+      el('p', {}, '仿真里跑通以后，可以把同一份程序写进真的 Arduino Uno。写进去以后它就留在板子里，断电也不丢，下次上电自己跑。'),
+      el('h4', {}, '要准备的'),
+      el('ol', {}, el('li', {}, '一块 Arduino Uno，和一根能传数据的 USB 线（有的线只能充电）。'), el('li', {}, '电脑上的 Chrome 或 Edge。手机、Safari、Firefox 不行（它们没有让网页用串口的功能）。'), el('li', {}, '关掉别的正在用这个串口的程序（Arduino IDE 的串口监视器、别的网页）。'), el('li', {}, '便宜的兼容板多半用 CH340 芯片，电脑上要先装它的驱动，系统里才看得到串口。')),
+      el('p', { class: 'dim' }, '会盖掉板子上原来的程序。不会动引导程序，所以烧坏了也能重新烧。'),
+      canSerial() ? null : el('div', { class: 'warn' }, '这个浏览器现在用不了串口：要电脑上的 Chrome 或 Edge，而且页面得是 https 或 localhost 打开的。可以先用下面的虚拟板子试一遍。'),
+      el('div', { class: 'btnrow' }, el('button', { class: 'small primary go', 'data-real': '1', disabled: !canSerial(), onclick: () => go(true) }, '选串口，烧进去'), el('button', { class: 'small go', id: 'flashVirtual', onclick: () => go(false) }, '先烧进虚拟板子试一遍')),
+      bar, log, result,
+      el('h4', {}, '这个功能验证到了哪一步'),
+      el('p', { class: 'dim' }, '「虚拟板子」里跑的是 Uno 上真的那份引导程序（Optiboot），烧录的每一步——打招呼、认芯片、一页一页写、读回来核对、重启去跑新程序——都是它在回答，自动测试每次都跑这一遍。'),
+      el('p', { class: 'dim' }, '还没有在真的开发板上试过：做这个项目的机器上没有接板子。所以 USB 转串口芯片、插线时的自动复位、真实的收发时序这一段没有验证。真板子上烧不进去的话，把上面的记录原样发给我们。'))));
+  if (!dlg.open) dlg.showModal();
+}
 function openBom() {
   const b = shoppingList(), name = project?.name ?? T(lesson.title);
   const csv = '﻿' + [['名称', '规格', '数量', '搜索词', '参考单价（元）', '备注'], ...b.list.map((r) => [r.name, r.spec, r.n, r.search, r.price ?? '', r.note])].map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
@@ -832,7 +866,7 @@ function renderCode() {
   const errBox = buildErr ? el('div', { class: 'warn' }, el('b', {}, '编译没通过'), ...(buildErr.errors.length ? buildErr.errors.slice(0, 6).map((e) => el('p', {}, `第 ${e.line} 行：${e.text}`)) : [el('p', {}, buildErr.text.slice(0, 300))])) : buildNote && !isEsp ? el('p', { class: 'dim' }, buildNote) : null;
   put(box, el('p', { class: 'sub' }, `${codeFile}：板子上跑的 ${isEsp ? 'MicroPython' : 'Arduino'} 程序。${editing ? `改完点「用这份代码」，再通电${isEsp ? '' : '（会先编译成固件）'}。` : '红色标出的是证据链或报错指到的行。'}`), errBox,
     !isEsp && BENCH ? el('p', { class: 'dim' }, '能 #include 的库：Wire.h（I2C：SDA 是 A4，SCL 是 A5）、SPI.h、EEPROM.h、SoftwareSerial.h，Servo.h（舵机，占用定时器 1，9 和 10 脚的 PWM 不能用），以及 Tabkit 自带的小驱动 Tabkit_OLED.h（OLED 屏）、Tabkit_AHT20.h（温湿度传感器）、Tabkit_DHT11.h（DHT11）。超声波测距不用库，pulseIn 就行。别的第三方库现在还用不了。') : null,
-    el('div', { class: 'codebar' }, ...(editing ? [el('button', { class: 'small primary', onclick: save }, '用这份代码'), el('button', { class: 'small', onclick: () => { box.dataset.editing = ''; renderCode(); } }, '不改了')] : [el('button', { class: 'small', disabled: busy, onclick: () => { box.dataset.editing = '1'; renderCode(); (box.querySelector('textarea') as HTMLTextAreaElement)?.focus(); } }, '改代码'), source !== startCode ? el('button', { class: 'small', disabled: busy, onclick: () => setCode(startCode) }, '恢复成一开始的') : null])),
+    el('div', { class: 'codebar' }, ...(editing ? [el('button', { class: 'small primary', onclick: save }, '用这份代码'), el('button', { class: 'small', onclick: () => { box.dataset.editing = ''; renderCode(); } }, '不改了')] : [!isEsp ? el('button', { class: 'small', id: 'flashBtn', disabled: busy, title: '把这份程序写进真的 Arduino Uno', onclick: () => openFlash() }, '烧进真板子') : null, el('button', { class: 'small', disabled: busy, onclick: () => { box.dataset.editing = '1'; renderCode(); (box.querySelector('textarea') as HTMLTextAreaElement)?.focus(); } }, '改代码'), source !== startCode ? el('button', { class: 'small', disabled: busy, onclick: () => setCode(startCode) }, '恢复成一开始的') : null])),
     editing ? area : listing, serial);
 }
 function renderRight() { if (rightTab === 'why') renderWhy(); else if (rightTab === 'part') renderPart(); else if (rightTab === 'code') renderCode(); }
