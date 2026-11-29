@@ -15,7 +15,7 @@ import { attrsOf } from '../../../packages/board/src/index.ts';
 
 export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; /** 通电中途改过的元件属性、负载动没动 */ attrs?: Record<string, Record<string, any>>; states?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
 type Hit = { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string };
-type Opts = { defs: Record<string, PartDef>; onPick: (hit: Hit | null) => void; onHover?: (hole: string | null) => void; /** 按下的那一刻问一声：这一下是不是要拖东西（拉线、拖插头、拖元件）。返回 true 就不转镜头，后面由问的人接管 */ onGrab?: (hit: Hit & { near: string | null }, e: PointerEvent) => boolean };
+type Opts = { defs: Record<string, PartDef>; onPick: (hit: Hit | null) => void; onHover?: (hole: string | null) => void; /** 按下的那一刻问一声：这一下是不是要拖东西（拉线、拖插头、拖元件）。返回 true 就不转镜头，后面由问的人接管 */ onGrab?: (hit: Hit & { near: string | null }, e: PointerEvent) => boolean; /** 现在点一下是不是优先算点孔（万用表放表笔时：元件的脚所在的孔也要点得到） */ preferHole?: () => boolean };
 
 const P = 2.54;
 const BB = { x: 28, z: 0, cols: BB_SIZE.cols, w: BB_SIZE.w, d: BB_SIZE.d };   // 第一块面包板的中心；外形见 models/breadboard.ts
@@ -295,6 +295,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     const moved = !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6;
     if (grabbed) { grabbed = false; controls.enabled = true; }
     if (moved) return;                                                                   // 拖动是转视角（或者在拖东西），不算点
+    if (opts.preferHole?.()) { const h = holeNear(e.clientX, e.clientY, e.pointerType === 'touch' ? 24 : 16); if (h) { opts.onPick({ hole: h }); return; } }
     aim(e.clientX, e.clientY);
     if (armed) { const hit = ray.intersectObject(holeIM)[0]; if (hit?.instanceId != null) { opts.onPick({ hole: holes[hit.instanceId] }); return; } }
     opts.onPick(hitAt(e.clientX, e.clientY));
@@ -331,6 +332,18 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     for (const p of pts) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 8), glowMat(c)); pin.position.set(p.x, p.y + 3, p.z); ghostG.add(pin); const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.25, 8, 20), glowMat(c, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(p.x, p.y + 0.4, p.z); ghostG.add(ring); }
     const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z), w = Math.max(...xs) - Math.min(...xs) + 3.2, d = Math.max(...zs) - Math.min(...zs) + 3.2;
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, 4.5, d), glowMat(c, 0.45)); body.position.set((Math.max(...xs) + Math.min(...xs)) / 2, pts[0].y + 8, (Math.max(...zs) + Math.min(...zs)) / 2); ghostG.add(body);
+  }
+  /** 万用表的两支表笔：针尖扎在孔上，笔杆斜着朝人这边 */
+  const probeG = new THREE.Group(); scene.add(probeG);
+  function probes(red: string | null, black: string | null) {
+    wipe(probeG);
+    for (const [t, color, lean] of [[red, '#e5332a', 1], [black, '#1b1b1f', -1]] as const) {
+      const p = t ? terminalPos(t) : null; if (!p) continue;
+      const dir = new THREE.Vector3(lean * 0.34, 0.86, 0.38).normalize(), seg = (from: number, to: number, r: number, m: THREE.Material) => { const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, to - from, 14), m); mesh.position.copy(p).addScaledVector(dir, (from + to) / 2); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); mesh.castShadow = true; probeG.add(mesh); };
+      seg(0, 9, 0.38, new THREE.MeshStandardMaterial({ color: '#d7dae0', metalness: 0.9, roughness: 0.25 }));
+      seg(9, 12, 1.0, new THREE.MeshStandardMaterial({ color, roughness: 0.5 })); seg(12, 44, 1.9, new THREE.MeshStandardMaterial({ color, roughness: 0.45 }));
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.3, 8, 24), glowMat(color === '#1b1b1f' ? '#9aa0aa' : color, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(p.x, p.y + 0.4, p.z); ring.renderOrder = 8; probeG.add(ring);
+    }
   }
   const pulses: Array<{ mesh: THREE.Mesh; born: number }> = [];
   function pulse(t: string, color = '#3ad17f') { const p = terminalPos(t); if (!p) return; const mesh = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.3, 8, 28), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, depthTest: false })); mesh.rotation.x = Math.PI / 2; mesh.position.set(p.x, p.y + 0.6, p.z); mesh.renderOrder = 9; scene.add(mesh); pulses.push({ mesh, born: performance.now() }); }
@@ -369,7 +382,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     else { camera.position.set(cx - 2, 100 * k, cz + 118 * k); controls.target.set(cx, 8, cz + 2); }
   }
   return {
-    build, setMoment, armHoles, lightHoles, hitAt, holeNear, rubber, ghost, pulse,
+    build, setMoment, armHoles, lightHoles, probes, hitAt, holeNear, rubber, ghost, pulse,
     /** 现在是不是「看内部」 */
     get xrayOn() { return xrayOn; },
     inset(left: number, top: number, bottom: number) { covered = { left, top, bottom }; resize(); },

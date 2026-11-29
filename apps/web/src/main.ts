@@ -75,7 +75,7 @@ let hintLevel = 0, rightTab = 'why', uid = 1;
 let demo: null | { say: string; mine: { diagram: Diagram; run: Run | null } } = null;
 const scenario = (lesson as any).scenarios[0];
 
-const scene = createScene($('scene') as HTMLCanvasElement, { defs, onPick, onGrab: (hit, e) => onGrab(hit, e), onHover: (hole) => { if (!selected?.hole && !drag) scene.strip(hole); } });
+const scene = createScene($('scene') as HTMLCanvasElement, { defs, onPick, preferHole: () => meter.on, onGrab: (hit, e) => onGrab(hit, e), onHover: (hole) => { if (!selected?.hole && !drag) scene.strip(hole); } });
 $('lessonTitle').textContent = T((lesson as any).title);
 $('lessonNo').textContent = BENCH ? '工程' : lesson.project ? `${lesson.project.name} ${lesson.project.stage}/${lesson.project.of}` : lessonLabel(lessonKey);
 document.body.classList.toggle('bench', BENCH);
@@ -90,6 +90,7 @@ function setXray(on: boolean) { xray = on; scene.xray(on); $('xrayBtn')?.setAttr
 function setView(v: string) { scene.view(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.v === v))); }
 put($('views'), ...(isEsp ? [['desk', '桌面'], ['esp', '开发板'], ['top', '俯视']] : hasBoard ? [['desk', '桌面'], ['uno', '开发板'], ['board', '面包板'], ['top', '俯视']] : [['desk', '桌面'], ['board', '面包板'], ['top', '俯视']]).map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: () => setView(v) }, t)),
   el('button', { id: 'xrayBtn', class: 'xray', 'aria-pressed': 'false', title: '把面包板里面的金属片显示出来', onclick: () => setXray(!xray) }, '看内部'),
+  el('button', { id: 'meterBtn', class: 'xray', 'aria-pressed': 'false', title: '两支表笔：量任意两点之间的电压，看它们通不通', onclick: () => toggleMeter() }, '万用表'),
   lesson.guide ? el('button', { class: 'xray', onclick: () => showGuide(0) }, '讲解') : null);
 if (!hasCode) (document.querySelector('[data-rt="code"]') as HTMLElement).hidden = true;
 
@@ -243,7 +244,7 @@ function tick() {
   const fresh = m.damaged.find((d) => !burned.has(d.id)); if (fresh) burned.add(fresh.id);
   scene.power(!!run); scene.setMoment(m, playing && fresh ? fresh.id : undefined);
   $('clock').textContent = run ? `${cursor.toFixed(2)} 秒` : '没通电';
-  drawScrub(); liveReadout(m); markChain();
+  drawScrub(); liveReadout(m); markChain(); if (meter.on) renderMeter(m);
   requestAnimationFrame(tick);
 }
 
@@ -314,6 +315,72 @@ function edit(ops: Op[], say?: string) {
   undo.push({ diagram: before, source }); if (undo.length > 60) undo.shift(); persist();
   run = null; cursor = 0; playing = false; cancelArm(); relink(); render(); if (say) toast(say);
 }
+// ── 万用表：两支表笔，量任意两点之间的电压，看它们是不是直接连着 ──
+// 红表笔比黑表笔高多少伏；时间轴的光标在哪一刻，量的就是哪一刻。只量电压和通断：电流点导线或者元件就能看，不用把表串进去。
+const meter: { on: boolean; red: string | null; black: string | null; next: 'red' | 'black'; shown: string } = { on: false, red: null, black: null, next: 'red', shown: '' };
+const meterBox = el('div', { id: 'meter', hidden: true }); document.querySelector('.stage')!.append(meterBox);
+/** 一个孔 / 针脚的短名字 */
+function spot(t: string | null): string {
+  if (!t) return '还没放：点一个孔';
+  const [pid, pin] = t.split(':'), bbm = /^([a-j])(\d+)$/.exec(pin), rail = /^([tb])([pn])\.(\d+)$/.exec(pin), p = diagram.parts.find((x) => x.id === pid), n = /^bb(\d+)$/.exec(pid)?.[1];
+  const where = bbm ? `${bbm[1]}${bbm[2]}（第 ${bbm[2]} 列）` : rail ? `${rail[1] === 't' ? '上' : '下'}面${rail[2] === 'p' ? '红色（＋）' : '蓝色（−）'}电源轨` : p && defs[p.type] ? `${T(defs[p.type].short ?? defs[p.type].name)} 的 ${pin}` : t;
+  return (n ? `第 ${n} 块板 ` : '') + where;
+}
+function toggleMeter(on = !meter.on) {
+  meter.on = on; $('meterBtn')?.setAttribute('aria-pressed', String(on)); meterBox.hidden = !on; meter.shown = '';
+  if (on) { cancelArm(); if (!meter.black) { meter.black = (net.nets['0'] ?? []).filter((t) => terminalPos(t)).sort((a, b) => +/^bb/.test(a) - +/^bb/.test(b))[0] ?? allHoles().find((h) => net.netOf(h) === '0') ?? null; meter.next = 'red'; } toast('万用表：点一个孔放红表笔。黑表笔先放在地上，点下面那一行可以改放它'); }
+  scene.probes(on ? meter.red : null, on ? meter.black : null); renderMeter(momentAt(cursor));
+}
+function meterPick(hole: string) {
+  meter[meter.next] = hole; if (meter.next === 'red' && !meter.black) meter.next = 'black'; else if (meter.next === 'black') meter.next = 'red';
+  scene.probes(meter.red, meter.black); scene.strip(hole); blip(); renderMeter(momentAt(cursor));
+}
+function renderMeter(m: ReturnType<typeof momentAt>) {
+  const { red, black } = meter, both = !!red && !!black, nr = red ? net.netOf(red) : '', nb = black ? net.netOf(black) : '', volt = (n: string) => (n === '0' ? 0 : (m.reading?.v?.[n] as number | undefined));
+  const vr = volt(nr), vb = volt(nb), same = both && nr === nb, floating = both && !!m.reading && (vr == null || vb == null);
+  const value = !both ? '— —' : !run ? '没通电' : floating ? '悬空' : fmt((vr ?? 0) - (vb ?? 0), 'V');
+  const note = !both ? '两支表笔都放好才有读数。' : same ? '这两点直接连着（通）：电压差是 0。' : !run ? '这两点不直接相连。点「通电运行」以后才量得到电压。' : floating ? '有一支表笔所在的那条金属片什么都没接，读数没有意义。' : '这两点不直接相连。读数是红表笔比黑表笔高多少伏；拖时间轴可以量别的时刻。';
+  const key = [red, black, meter.next, value, note].join('|'); if (key === meter.shown) return; meter.shown = key;
+  const probe = (which: 'red' | 'black', color: string, label: string) => el('button', { class: 'mprobe' + (meter.next === which ? ' next' : ''), title: '点这里，再点一个孔，就改放这支表笔', onclick: () => { meter.next = which; meter.shown = ''; renderMeter(momentAt(cursor)); } }, el('i', { style: `background:${color}` }), el('span', {}, `${label}：${spot(meter[which])}`));
+  put(meterBox, el('div', { class: 'mhead' }, el('span', {}, '万用表 · 电压'), el('button', { 'aria-label': '收起万用表', onclick: () => toggleMeter(false) }, '×')),
+    el('div', { class: 'mval' + (both && run && !floating ? '' : ' off') }, value), probe('red', '#e5332a', '红表笔'), probe('black', '#8a8f99', '黑表笔'), el('p', { class: 'mnote' + (same ? ' on' : '') }, note));
+}
+
+// ── 采购清单和接线表：把搭好的东西搬到实物上要用的两张单子 ──
+const CN_COLOR: Record<string, string> = { red: '红色', green: '绿色', yellow: '黄色', blue: '蓝色', white: '白色', '#ff453a': '红', '#1c1c1e': '黑', '#ffd60a': '黄', '#30d158': '绿', '#0a84ff': '蓝', '#ff9f0a': '橙', '#f2f2f7': '白', '#bf5af2': '紫' };
+function shoppingList() {
+  const rows = new Map<string, { name: string; spec: string; n: number; search: string; price: number | null; note: string }>();
+  for (const p of diagram.parts) {
+    const def = defs[p.type]; if (!def) continue; const a = attrsOf(def, p);
+    const spec = p.type === 'resistor' ? fmt(+a.ohms, 'Ω') : Object.keys(def.variants ?? {}).filter((k) => k !== 'default' && k !== 'labels').map((k) => def.variants[k]?.[a[k]]?.label ?? CN_COLOR[a[k]] ?? String(a[k] ?? '')).filter(Boolean).join(' ');
+    const key = p.type + '|' + spec, r = rows.get(key) ?? { name: T(def.name), spec, n: 0, search: !def.buy?.search ? '' : !spec ? T(def.buy.search) : /d+(.d+)?s*[uµnp]F/i.test(T(def.buy.search)) ? T(def.buy.search).replace(/d+(.d+)?s*[uµnp]F/i, spec.split('（')[0]) : `${T(def.buy.search)} ${spec}`, price: def.buy?.price_cny ?? null, note: def.ai ? 'AI 做的元件：市面上有没有、参数对不对，要自己核实' : def.mcu ? '带一根 USB 线' : '' };
+    r.n++; rows.set(key, r);
+  }
+  if (diagram.wires.length) rows.set('wire', { name: '杜邦线（公对公）', spec: '约 20cm', n: diagram.wires.length, search: '杜邦线 公对公 20cm', price: 0.1, note: '一般成排卖，40 根一排' });
+  const list = [...rows.values()], total = list.reduce((s, r) => s + (r.price ?? 0) * r.n, 0), unpriced = list.filter((r) => r.price == null).length;
+  const wiring = diagram.wires.map((w) => `${CN_COLOR[w.color ?? ''] ? CN_COLOR[w.color!] + '线' : '导线'}：${spot(w.from)} → ${spot(w.to)}`);
+  const placing = diagram.parts.filter((p) => p.at && !defs[p.type]?.breadboard).map((p) => `${T(defs[p.type].name)}${p.type === 'resistor' ? ' ' + fmt(+attrsOf(defs[p.type], p).ohms, 'Ω') : ''}（${p.id}）：${Object.entries(p.at!).map(([pin, h]) => { const nm = defs[p.type].pins?.find((q: any) => q.id === pin)?.name; return `${nm ? String(T(nm)).split('：')[0] : pin + ' 脚'}插 ${spot(h).split('（')[0]}`; }).join('，')}`);
+  return { list, total, unpriced, wiring, placing };
+}
+function openBom() {
+  const b = shoppingList(), name = project?.name ?? T(lesson.title);
+  const csv = '﻿' + [['名称', '规格', '数量', '搜索词', '参考单价（元）', '备注'], ...b.list.map((r) => [r.name, r.spec, r.n, r.search, r.price ?? '', r.note])].map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const text = [`${name} · 采购清单`, ...b.list.map((r) => `- ${r.name}${r.spec ? ' ' + r.spec : ''} × ${r.n}${r.search ? `（搜「${r.search}」）` : ''}`), '', '怎么插', ...b.placing.map((s, i) => `${i + 1}. ${s}`), '', '怎么接线', ...b.wiring.map((s, i) => `${i + 1}. ${s}`)].join('\n');
+  const dlg = (document.getElementById('bom') ?? el('dialog', { id: 'bom' })) as HTMLDialogElement; if (!dlg.isConnected) document.body.append(dlg);
+  put(dlg, el('div', { class: 'bwrap' }, el('header', {}, el('h3', {}, '采购清单和接线表'),
+    el('button', { class: 'small', onclick: () => { navigator.clipboard?.writeText(text).then(() => toast('已经复制成文字'), () => toast('复制不了，用「下载表格」')); } }, '复制成文字'),
+    el('button', { class: 'small', onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `${name}-采购清单.csv` }); a.click(); } }, '下载表格'),
+    el('button', { class: 'small primary', onclick: () => dlg.close() }, '关闭')),
+    el('div', { class: 'bbody' },
+      el('table', {}, el('thead', {}, el('tr', {}, ...['名称', '规格', '数量', '搜这个词', '参考价'].map((h) => el('th', {}, h)))),
+        el('tbody', {}, ...b.list.map((r) => el('tr', {}, el('td', {}, r.name, r.note ? el('div', { class: 'dim' }, r.note) : null), el('td', {}, r.spec), el('td', { class: 'n' }, `× ${r.n}`), el('td', {}, r.search), el('td', { class: 'n' }, r.price == null ? '—' : `¥${(r.price * r.n).toFixed(2)}`))))),
+      el('p', { class: 'dim' }, `合计大约 ¥${b.total.toFixed(1)}${b.unpriced ? `（有 ${b.unpriced} 样没有参考价，没算进去）` : ''}。价格是元件说明里写的参考价，不是报价；搜索词只是帮你找到同类的东西，买之前对一下型号和引脚。电阻、LED、杜邦线这些通常成包卖。`),
+      b.placing.length ? el('h4', {}, '怎么插（孔的编号印在面包板上）') : null, b.placing.length ? el('ol', {}, ...b.placing.map((s) => el('li', {}, s))) : null,
+      b.wiring.length ? el('h4', {}, `怎么接线（${b.wiring.length} 根）`) : null, b.wiring.length ? el('ol', {}, ...b.wiring.map((s) => el('li', {}, s))) : null,
+      el('p', { class: 'dim' }, '搬到实物上之前，先读一遍每个元件面板里「和实物不同的地方」：有的模块针序各家不一样，要看板上的丝印。'))));
+  if (!dlg.open) dlg.showModal();
+}
+
 // ── 拖着接：从孔里拉出一根线、拖导线的插头、拖元件（盒子里的，或者板上已有的）──
 // 手还没松开就先算一遍：落点能不能插、接上以后和谁连在一起、会不会短路或者烧东西。
 type Drag = ({ kind: 'newwire'; from: string } | { kind: 'wire'; wire: string; end: 'from' | 'to'; anchor: string } | { kind: 'part'; type: string; attrs: Record<string, any> } | { kind: 'move'; part: string })
@@ -409,7 +476,7 @@ function judge(d: Drag, hole: string | null): Verdict {
   return { level: 'ok', text: isPart ? `放在${describe(hole)}` : `接到${/^[A-Za-z0-9]/.test(describe(b)) ? ' ' : ''}${describe(b)}`, ops, holes };
 }
 function onGrab(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string; near: string | null }, e: PointerEvent): boolean {
-  if (busy || demo || arming || drag) return false;
+  if (busy || demo || arming || drag || meter.on) return false;                                // 拿着万用表的时候不拉线
   const base = { x0: e.clientX, y0: e.clientY, id: e.pointerId, touch: e.pointerType === 'touch', live: false, xray: scene.xrayOn };
   if (hit.wire && hit.end) { const w = diagram.wires.find((x) => x.id === hit.wire); if (!w) return false; drag = { kind: 'wire', wire: w.id, end: hit.end, anchor: hit.end === 'from' ? w.to : w.from, ...base }; }
   else if (hit.part && !defs[diagram.parts.find((p) => p.id === hit.part)?.type ?? '']?.mcu) {
@@ -459,6 +526,7 @@ function watchDrag() {
 }
 function onPick(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) {
   if (busy) return;
+  if (meter.on && hit?.hole) { meterPick(hit.hole); return; }
   if (arming && hit?.hole) {
     const busyHoles = occupied();
     if (busyHoles.has(hit.hole)) { toast('这个孔已经插了东西'); return; }
@@ -866,6 +934,7 @@ function renderBenchNav() {
   const del = el('button', { class: 'small danger', onclick: () => { if (del.dataset.sure) { deleteProject(P.id); location.search = '?bench'; } else { del.dataset.sure = '1'; del.textContent = '再点一次，真的删掉'; } } }, '删除');
   put($('projectBox'), name, el('div', { class: 'btnrow' },
     el('button', { class: 'small', onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([exportProject(project!)], { type: 'application/json' })), download: `${project!.name}.tabkit.json` }); a.click(); } }, '导出'),
+    el('button', { class: 'small', title: '要买哪些东西、每根线从哪接到哪', onclick: () => openBom() }, '采购清单'),
     el('button', { class: 'small', onclick: () => file.click() }, '导入'), del, file),
     el('p', { class: 'dim' }, '每改一步都自动存在这个浏览器里。换设备或者想备份，用「导出」。'));
   // 通电脚本

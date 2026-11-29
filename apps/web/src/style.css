@@ -194,3 +194,19 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 
 #loupe { position: fixed; z-index: 61; width: 132px; height: 132px; border-radius: 50%; pointer-events: none; border: 2px solid rgba(255,255,255,.85); box-shadow: 0 10px 28px rgba(0,0,0,.55); background: #101013; }
 .realrow { flex-wrap: wrap; gap: 6px 12px; } .realopt { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; white-space: nowrap; cursor: pointer; } .realopt input { accent-color: #f2f2f7; }
+
+/* 万用表 */
+#meter { position: absolute; left: 12px; bottom: 12px; z-index: 6; width: min(250px, calc(100% - 24px)); padding: 10px 12px 12px; border-radius: 14px; background: rgba(18,18,22,.92); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 10px 28px rgba(0,0,0,.45); font-size: 12.5px; color: #d8d8de; }
+#meter .mhead { display: flex; align-items: center; justify-content: space-between; font-weight: 700; color: #f2f2f7; } #meter .mhead button { border: 0; background: transparent; color: #9a9aa4; font-size: 16px; line-height: 1; padding: 2px 4px; cursor: pointer; }
+#meter .mval { font: 700 30px/1.15 ui-monospace, Consolas, monospace; color: #7fe3ff; margin: 6px 0 2px; letter-spacing: .5px; } #meter .mval.off { color: #6b6b74; font-size: 20px; }
+#meter .mprobe { display: flex; align-items: center; gap: 6px; width: 100%; margin-top: 5px; padding: 5px 8px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: #d8d8de; font-size: 12px; text-align: left; cursor: pointer; }
+#meter .mprobe.next { border-color: rgba(255,255,255,.55); } #meter .mprobe i { flex: none; width: 10px; height: 10px; border-radius: 50%; } #meter .mprobe span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#meter .mnote { margin: 6px 0 0; color: #9a9aa4; font-size: 11.5px; line-height: 1.4; } #meter .mnote.on { color: #59e3a0; }
+@media (max-width: 760px) { #meter { left: 8px; bottom: 8px; width: min(220px, calc(100% - 16px)); padding: 8px 10px 10px; } #meter .mval { font-size: 24px; } }
+/* 采购清单 */
+#bom { width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid rgba(255,255,255,.14); border-radius: 16px; background: #17171b; color: #e6e6ea; overflow: hidden; }
+#bom::backdrop { background: rgba(0,0,0,.55); } #bom .bwrap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); }
+#bom header { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; } #bom header h3 { margin: 0; flex: 1; font-size: 16px; } #bom .bbody { overflow: auto; padding: 0 16px 16px; }
+#bom table { width: 100%; border-collapse: collapse; font-size: 13px; } #bom th, #bom td { text-align: left; padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,.08); vertical-align: top; } #bom th { color: #9a9aa4; font-weight: 600; white-space: nowrap; } #bom td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#bom h4 { margin: 16px 0 6px; font-size: 13px; color: #c9c9d0; } #bom ol { margin: 0; padding-left: 20px; font-size: 12.5px; line-height: 1.7; color: #cfcfd6; } #bom .dim { color: #9a9aa4; font-size: 12px; line-height: 1.5; }
+@media (max-width: 760px) { #bom th:nth-child(4), #bom td:nth-child(4) { display: none; } }
