@@ -1,0 +1,84 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "pb",
+      "type": "perfboard-5x7"
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "pb:c5",
+        "2": "pb:c9"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "at": {
+        "A": "pb:m18",
+        "K": "pb:m19"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "k1",
+      "from": "uno:D9",
+      "to": "pb:d5",
+      "color": "#ff453a"
+    },
+    {
+      "id": "s1",
+      "from": "pb:c5",
+      "to": "pb:d5",
+      "solder": true
+    },
+    {
+      "id": "s2",
+      "from": "pb:c9",
+      "to": "pb:d9",
+      "solder": true
+    },
+    {
+      "id": "f1",
+      "from": "pb:d9",
+      "to": "pb:l18",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "s3",
+      "from": "pb:l18",
+      "to": "pb:m18",
+      "solder": true
+    },
+    {
+      "id": "s4",
+      "from": "pb:l19",
+      "to": "pb:m19",
+      "solder": true
+    },
+    {
+      "id": "f2",
+      "from": "pb:l19",
+      "to": "pb:f14",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "g1",
+      "from": "pb:f14",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    }
+  ]
+}

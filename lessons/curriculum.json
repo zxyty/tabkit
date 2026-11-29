@@ -112,7 +112,8 @@
       "lessons": [
         "47-schematic-build",
         "48-schematic-debug",
-        "49-perfboard"
+        "49-perfboard",
+        "50-perf-layout"
       ]
     }
   ],
@@ -254,6 +255,9 @@
     ],
     "49-perfboard": [
       "48-schematic-debug"
+    ],
+    "50-perf-layout": [
+      "49-perfboard"
     ]
   }
 }

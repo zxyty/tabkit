@@ -293,7 +293,7 @@ function renderNav() {
     return el('button', { class: 'boxitem' + (on ? ' on' : ''), disabled: left <= 0 || busy, onclick: take, onpointerdown: (e: PointerEvent) => boxGrab(e, take), title: '点一下再点孔，或者直接拖到板上' }, el('i', { class: 'ico ' + b.part }), el('span', {}, label), el('small', {}, `还有 ${left} 个`));
   }));
   const extra = diagram.parts.filter((p) => defs[p.type]?.breadboard).slice(1), lastBb = extra.at(-1), inUse = (id: string) => [...occupied()].some((h) => h.startsWith(id + ':'));
-  $('box').append(el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2, onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
+  $('box').append(el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2 || diagram.parts.some((p) => defs[p.type]?.breadboard?.isolated), onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
     lastBb && !inUse(lastBb.id) ? el('button', { class: 'boxitem wide plain', disabled: busy, onclick: () => { edit([{ op: 'remove_part', id: lastBb.id }]); setView('desk'); } }, '把最后拼的那块拿走') : '');
   const H = (lesson as any).hints;
   const fixDone = (h: any) => (h.fix.ops ? (() => { try { return JSON.stringify(applyOps(diagram, h.fix.ops)) === JSON.stringify(diagram); } catch { return true; } })() : (h.fix.code ?? []).every((c: any) => !source.includes(c.find) || source.includes(c.replace)));
@@ -555,7 +555,7 @@ function judge(d: Drag, hole: string | null): Verdict {
   const taken = occupied(); for (const h of mine) taken.delete(h);
   let ops: Op[], holes: string[] | undefined, a = '', b = '';
   if (isPart) {
-    const part = d.kind === 'move' ? diagram.parts.find((p) => p.id === d.part)! : null, def = defs[part?.type ?? (d as any).type], at = footprint(def, hole);
+    const part = d.kind === 'move' ? diagram.parts.find((p) => p.id === d.part)! : null, def = defs[part?.type ?? (d as any).type], at = footprint(def, hole, !!perfHole(hole));
     if (typeof at === 'string') return { level: 'bad', text: at };
     holes = Object.values(at);
     if (holes.some((h) => taken.has(h))) return { level: 'bad', text: '要用到的孔里已经插了东西，换个位置', holes };
@@ -586,7 +586,7 @@ function onGrab(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?:
   if (hit.wire && hit.end) { const w = diagram.wires.find((x) => x.id === hit.wire); if (!w) return false; drag = { kind: 'wire', wire: w.id, end: hit.end, anchor: hit.end === 'from' ? w.to : w.from, ...base }; }
   else if (hit.part && !defs[diagram.parts.find((p) => p.id === hit.part)?.type ?? '']?.mcu) {
     const p = diagram.parts.find((x) => x.id === hit.part), first = p?.at && Object.values(p.at)[0];
-    if (!BENCH || !p || !first || typeof footprint(defs[p.type], first) === 'string') return false;      // 课程里已经摆好的元件不让拖走；不插在面包板上的（电池盒、路由器）也不拖
+    if ((!BENCH && !(lesson as any).movable) || !p || !first || typeof footprint(defs[p.type], first, !!perfHole(first)) === 'string') return false;      // 课程里已经摆好的元件不让拖走；不插在面包板上的（电池盒、路由器）也不拖
     drag = { kind: 'move', part: p.id, ...base };
   }
   else if (BENCH && !hit.wire && hit.near && !occupied().has(hit.near)) drag = { kind: 'newwire', from: hit.near, ...base };
@@ -634,15 +634,17 @@ function onPick(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?:
   if (meter.on && hit?.hole) { meterPick(hit.hole); return; }
   if (arming && hit?.hole) {
     const busyHoles = occupied();
-    if (busyHoles.has(hit.hole)) { toast('这个孔已经插了东西'); return; }
+    if (busyHoles.has(hit.hole) && !(arming.kind === 'newwire' && perfHole(hit.hole))) { toast('这个孔已经插了东西'); return; }      // 洞洞板：元件的脚就焊在焊盘上，焊锡和导线可以连到它
     if (arming.kind === 'wire') { edit([{ op: 'move_wire', wire: arming.wire, end: arming.end, to: hit.hole }]); return; }
     if (arming.kind === 'newwire') {
       if (!arming.from) { arming = { ...arming, from: hit.hole }; scene.armHoles(true, new Set(), new Set([...busyHoles, hit.hole])); $('armText').textContent = '再点另一个孔，线就接好了'; return; }
       const again = { kind: 'newwire' as const, color: arming.color };
-      edit([{ op: 'add_wire', wire: { id: freshId(diagram, 'wire'), from: arming.from, to: hit.hole, color: arming.color } }]); arm(again);      // 接完一根，接着接下一根
+      if (arming.from === hit.hole) { toast('点另一个孔'); return; }
+      const bridge = perfAdjacent(arming.from, hit.hole);
+      edit([{ op: 'add_wire', wire: { id: freshId(diagram, 'wire'), from: arming.from, to: hit.hole, color: arming.color, ...(bridge ? { solder: true } : {}) } }], bridge ? '这两个焊盘挨着：用一道焊锡连上了' : undefined); arm(again);      // 接完一根，接着接下一根
       return;
     }
-    const def = defs[arming.type], at = footprint(def, hit.hole);
+    const def = defs[arming.type], at = footprint(def, hit.hole, !!perfHole(hit.hole));
     if (typeof at === 'string') { toast(at); return; }
     if (Object.values(at).some((h) => busyHoles.has(h))) { toast('旁边要用到的孔已经被占了，换个位置'); return; }
     edit([{ op: 'add_part', part: { id: freshId(diagram, arming.type), type: arming.type, attrs: { ...arming.attrs }, at } }]);
@@ -1018,6 +1020,7 @@ function makePart(initial?: PartDef) {
 }
 /** 换开发板要重新载入页面（芯片的仿真是开页面时准备的） */
 function setBoard(type: string | null) {
+  if (type === 'esp32-c3-devkitm-1' && diagram.parts.some((p) => defs[p.type]?.breadboard?.isolated)) { toast('ESP32 开发板现在只能插在面包板上，洞洞板上还放不了'); return; }
   const mcu = diagram.parts.filter((p) => defs[p.type]?.mcu).map((p) => p.id), gone = (t: string) => mcu.some((id) => t.startsWith(id + ':'));
   const esp = type === 'esp32-c3-devkitm-1', at = esp ? espPlacement(defs[type!]) : undefined, taken = occupied();
   if (at && Object.values(at).some((h) => taken.has(h) && !mcu.some((id) => Object.values(diagram.parts.find((p) => p.id === id)!.at ?? {}).includes(h)))) { toast('ESP32 要插在第 3–17 列的 b 行和 i 行，那里现在有东西，先挪开'); return; }
@@ -1086,10 +1089,10 @@ function renderBenchNav() {
     item('oled-ssd1306', 'OLED 屏', 'I2C，4 只脚', armed('oled-ssd1306'), () => arm({ kind: 'part', type: 'oled-ssd1306', attrs: {} })),
     item('aht20', '温湿度传感器', 'I2C，4 只脚', armed('aht20'), () => arm({ kind: 'part', type: 'aht20', attrs: {} })),
     ...Object.values(defs).filter((d: any) => d.shape && d.shape !== 'custom').map((d: any) => item('shape ' + d.shape, T(d.short ?? d.name), `占 ${Math.max(...d.pins.map((q: any) => q.col)) + 1} 列`, armed(d.id), () => arm({ kind: 'part', type: d.id, attrs: {} }))),
-    item('battery-3aa', '电池盒 4.5V', has('battery') ? '已经有了' : '接到下面的电源轨', false, () => { const t = occupied(); if (t.has('bb:bp.1') || t.has('bb:bn.1')) { toast('电池盒的两根线要插在最下面电源轨的第 1 个孔，那里现在有东西'); return; } edit([{ op: 'add_part', part: { id: freshId(diagram, 'battery-3aa'), type: 'battery-3aa', at: { POS: 'bb:bp.1', NEG: 'bb:bn.1' } } }], '电池盒放好了：红线在下面红色电源轨，黑线在蓝色电源轨'); }, has('battery')),
+    item('battery-3aa', '电池盒 4.5V', has('battery') ? '已经有了' : '接到下面的电源轨', false, () => { if (diagram.parts.some((p) => defs[p.type]?.breadboard?.isolated)) { toast('电池盒现在只能接在面包板的电源轨上，洞洞板上还放不了'); return; } const t = occupied(); if (t.has('bb:bp.1') || t.has('bb:bn.1')) { toast('电池盒的两根线要插在最下面电源轨的第 1 个孔，那里现在有东西'); return; } edit([{ op: 'add_part', part: { id: freshId(diagram, 'battery-3aa'), type: 'battery-3aa', at: { POS: 'bb:bp.1', NEG: 'bb:bn.1' } } }], '电池盒放好了：红线在下面红色电源轨，黑线在蓝色电源轨'); }, has('battery')),
     item('keypad-4x4', '矩阵键盘', has('keypad') ? '已经有了' : '16 个键，8 根线', false, () => edit([{ op: 'add_part', part: { id: freshId(diagram, 'keypad-4x4'), type: 'keypad-4x4' } }], '键盘放在面包板前面的桌面上了：导线直接插到它后沿那排针上（左四只是行，右四只是列）'), has('keypad')),
     item('wifi-router', '路由器', has('wifi-ap') ? '已经有了' : isEsp ? '给 ESP32 连 Wi-Fi' : '要有 ESP32 才用得上', false, () => edit([{ op: 'add_part', part: { id: freshId(diagram, 'wifi-router'), type: 'wifi-router' } }], '路由器放在桌子右边了，点它可以改名字和密码'), has('wifi-ap')),
-    el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2, onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
+    el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2 || diagram.parts.some((p) => defs[p.type]?.breadboard?.isolated), onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
     lastBb && !inUse(lastBb.id) ? el('button', { class: 'boxitem wide plain', disabled: busy, onclick: () => { edit([{ op: 'remove_part', id: lastBb.id }]); setView('desk'); } }, '把最后拼的那块拿走') : null,
     el('div', { class: 'mylib' }, el('small', {}, '我的元件（AI 做的：参数未经核对，不一定买得到）'),
       ...Object.values(defs).filter((d: any) => d.shape === 'custom').map((d: any) => item('shape custom', T(d.short ?? d.name), `占 ${Math.max(...d.pins.map((q: any) => q.col)) + 1} 列`, armed(d.id), () => arm({ kind: 'part', type: d.id, attrs: {} }))),

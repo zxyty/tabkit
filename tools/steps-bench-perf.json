@@ -1,0 +1,17 @@
+[
+ {
+  "name": "1-empty",
+  "wait": 3500,
+  "js": "return { parts: tk.diagram.parts.map(p => p.type), board: document.querySelector('[data-v=board]').textContent };"
+ },
+ {
+  "name": "2-built",
+  "wait": 1500,
+  "js": "tk.arm({kind:'part', type:'resistor', attrs:{ohms:220}}); tk.pick({hole:'bb:c5'}); tk.arm({kind:'part', type:'led-5mm', attrs:{color:'green'}}); tk.pick({hole:'bb:d9'}); tk.arm({kind:'part', type:'button-6mm', attrs:{}}); tk.pick({hole:'bb:h14'}); tk.arm({kind:'newwire', color:'#ff453a'}); tk.pick({hole:'uno:D13'}); tk.pick({hole:'bb:d5'}); tk.pick({hole:'bb:c5'}); tk.pick({hole:'bb:d5'}); tk.pick({hole:'bb:c9'}); tk.pick({hole:'bb:d9'}); tk.pick({hole:'bb:d10'}); tk.pick({hole:'bb:e10'}); tk.pick({hole:'bb:e10'}); tk.pick({hole:'uno:GND'}); document.getElementById('armCancel')?.click(); await new Promise(r => setTimeout(r, 400)); document.querySelector('[data-v=board]').click(); return { parts: tk.diagram.parts.map(p => p.id + ':' + JSON.stringify(p.at ?? {})), wires: tk.diagram.wires.map(w => w.from + '>' + w.to + (w.solder ? ' 焊锡' : '')) };"
+ },
+ {
+  "name": "3-run",
+  "wait": 1500,
+  "js": "await tk.start(); tk.setCursor(1.2); return { lights: Object.fromEntries(Object.entries(tk.run.lights).map(([k, v]) => [k, v.length])), err: document.querySelector('#code .warn')?.textContent };"
+ }
+]

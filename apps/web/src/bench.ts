@@ -60,6 +60,7 @@ export function espPlacement(def: PartDef, c0 = 3): Record<string, string> {
 export const TEMPLATES: Array<{ id: string; name: string; about: string; make: (defs: Record<string, PartDef>) => Pick<Project, 'diagram' | 'code'> }> = [
   { id: 'esp32', name: 'ESP32 + 面包板', about: '写 MicroPython，能连 Wi-Fi', make: (defs) => ({ diagram: { parts: [{ id: 'bb', type: 'breadboard-half' }, { id: 'esp', type: 'esp32-c3-devkitm-1', at: espPlacement(defs['esp32-c3-devkitm-1']) }], wires: [] }, code: DEFAULT_CODE.micropython }) },
   { id: 'uno', name: 'Arduino Uno + 面包板', about: '写 Arduino 程序，5V', make: () => ({ diagram: { parts: [{ id: 'uno', type: 'arduino-uno' }, { id: 'bb', type: 'breadboard-half' }], wires: [] }, code: DEFAULT_CODE.arduino }) },
+  { id: 'perf', name: 'Arduino Uno + 洞洞板', about: '焊上去的做法：孔互不相通，要自己用焊锡连', make: () => ({ diagram: { parts: [{ id: 'uno', type: 'arduino-uno' }, { id: 'bb', type: 'perfboard-5x7' }], wires: [] }, code: DEFAULT_CODE.arduino }) },
   { id: 'battery', name: '电池盒 + 面包板', about: '不写程序，只搭电路', make: () => ({ diagram: { parts: [{ id: 'bb', type: 'breadboard-half' }, { id: 'bat', type: 'battery-3aa', at: { POS: 'bb:bp.1', NEG: 'bb:bn.1' } }], wires: [] }, code: null }) },
   { id: 'blank', name: '只有面包板', about: '从零开始', make: () => ({ diagram: { parts: [{ id: 'bb', type: 'breadboard-half' }], wires: [] }, code: null }) },
 ];
@@ -113,16 +114,19 @@ export function benchLesson(p: Project, mine: string[] = []) {
 }
 
 /** 把一个元件放到面包板上：点的那个孔是第一只脚，其余的脚按元件的形状落在哪些孔。放不了返回原因 */
-export function footprint(def: PartDef, hole: string): Record<string, string> | string {
-  const m = /^(bb\d*):([a-j])(\d+)$/.exec(hole); if (!m) return '元件要插在中间的孔里（a–j 行）';
+export function footprint(def: PartDef, hole: string, perf = false): Record<string, string> | string {
+  // perf：这个孔在洞洞板上（24 列 × a–r 共 18 行，行距处处一样，没有中间那道槽）
+  const m = (perf ? /^(bb\d*):([a-r])(\d+)$/ : /^(bb\d*):([a-j])(\d+)$/).exec(hole); if (!m) return perf ? '点洞洞板上的一个孔' : '元件要插在中间的孔里（a–j 行）';
+  const PR = 'abcdefghijklmnopqr';
   const [, bb, row, c] = m, col = +c, kind = def.model?.kind, at = (r: string, k: number) => `${bb}:${r}${col + k}`;
-  const fits = (n: number) => col + n <= 30;
+  const fits = (n: number) => col + n <= (perf ? 24 : 30);
   // 元件定义里写了每只脚在第几列（第一只脚算 0）：照着排
   const plugged = (def.pins ?? []).filter((p: any) => !p.terminal) as any[];              // 插在面包板上的脚；螺丝端子上的脚不占孔
-  if (plugged.length && plugged.every((p: any) => typeof p.col === 'number')) { const span = Math.max(...plugged.map((p: any) => p.col)); const ROWS = 'abcdefghij', side = (d: number) => { const i = ROWS.indexOf(row), j = i + d; return j >= 0 && j < 10 && Math.floor(j / 5) === Math.floor(i / 5) ? ROWS[j] : ROWS[i - d]; };
+  if (plugged.length && plugged.every((p: any) => typeof p.col === 'number')) { const span = Math.max(...plugged.map((p: any) => p.col)); const ROWS = perf ? PR : 'abcdefghij', side = (d: number) => { const i = ROWS.indexOf(row), j = i + d; return perf ? ROWS[j] ?? ROWS[i - d] : j >= 0 && j < 10 && Math.floor(j / 5) === Math.floor(i / 5) ? ROWS[j] : ROWS[i - d]; };
     return fits(span) ? Object.fromEntries(plugged.map((p: any) => [p.id, at(p.row ? side(p.row) : row, p.col)])) : `右边放不下（它要占 ${span + 1} 列），换个孔`; }
   if (kind === 'diode') return fits(1) ? { [def.model.a]: hole, [def.model.k]: at(row, 1) } : '右边放不下另一只脚，换个孔';
   if (kind === 'resistor') return fits(4) ? { [def.model.a]: hole, [def.model.b]: at(row, 4) } : '右边放不下另一只脚（要隔 4 个孔），换个孔';
+  if (kind === 'switch' && perf) { const far = PR[PR.indexOf(row) + 3]; return !fits(2) ? '右边放不下，换个孔' : !far ? '后面放不下（按键前后两排脚隔 3 个孔），换靠前一点的孔' : { '1a': at(row, 0), '1b': at(far, 0), '2a': at(row, 2), '2b': at(far, 2) }; }      // 洞洞板没有槽：按键两排脚隔 3 个孔（7.62mm）
   if (kind === 'switch') return fits(2) ? { '1a': at('e', 0), '1b': at('f', 0), '2a': at('e', 2), '2b': at('f', 2) } : '右边放不下，换个孔';
   if (kind === 'i2c') { const pins = def.pins.map((p: any) => p.id as string); return fits(pins.length - 1) ? Object.fromEntries(pins.map((id: string, k: number) => [id, at(row, k)])) : '右边放不下这一排针，换个孔'; }
   return '这个元件不是插在面包板上的';

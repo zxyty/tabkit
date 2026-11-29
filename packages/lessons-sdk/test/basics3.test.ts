@@ -148,3 +148,10 @@ test('洞洞板：孔互不相通，照面包板的习惯焊上去一盏灯都�
   const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b)); assert.deepEqual(compareWiring(f.diagram, T, defs), { ok: true, items: [] });
   console.log('   开局对照：' + d0.items.length + ' 处；' + d0.items[0]);
 });
+
+test('洞洞板布局：开局灯是闪的但板上有 2 根飞线；把 LED 挪到电阻旁边以后一根飞线都没有，灯照样闪；只拆飞线不挪元件灯就不亮了', { skip }, async () => {
+  const L = load('50-perf-layout'), a = await run(L); assert.equal(passed(a, 'blink'), true, why(a)); assert.equal(passed(a, 'tidy'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b));
+  const cut = applyOps(L.start, [{ op: 'remove_wire', id: 'f1' }, { op: 'remove_wire', id: 'f2' }] as any), c = await run(L, cut, L.code); assert.equal(passed(c, 'tidy'), true, why(c)); assert.equal(passed(c, 'blink'), false, '只拆不挪：' + why(c));
+  console.log('   开局：' + a.checks.find((x: any) => x.promise === 'tidy').detail + '；修好：' + b.checks.find((x: any) => x.promise === 'tidy').detail);
+});

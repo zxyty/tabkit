@@ -267,6 +267,11 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const dead = Object.entries(state).some(([k, v]) => (k === x.active || k.startsWith(x.active + '#')) && v !== 'ok');
       return { ...x, pass: on === want, on, detail: dead ? `${label}已经坏了` : `第 ${x.at} 秒时${x.name ? '' : ' '}${label}${on ? (chans.length ? '亮着' : '在工作') : (chans.length ? '没亮' : '没有动')}` };
     }
+    if (x.jumpers) {                                                      // 洞洞板上的飞线（两头都焊在洞洞板上、又不是焊锡桥的导线）最多几根
+      const onPerf = (t: string) => !!defs[diagram.parts.find((p) => p.id === t.split(':')[0])?.type ?? '']?.breadboard?.isolated;
+      const fly = diagram.wires.filter((w: any) => !w.solder && onPerf(w.from) && onPerf(w.to));
+      return { ...x, pass: fly.length <= x.jumpers.max, detail: fly.length ? `板上有 ${fly.length} 根飞线` + (fly.length > x.jumpers.max ? `（最多 ${x.jumpers.max} 根）` : '') : '板上一根飞线都没有，全是焊锡桥' };
+    }
     if (x.damaged) { const bad = Object.entries(state).filter(([, s]) => s !== 'ok').map(([id]) => id), dead = x.running && crashed; return { ...x, pass: bad.length === 0 && !dead, bad, detail: bad.length ? `损坏：${bad.map(nameOf).join('、')}` : dead ? '程序出错停下了' : x.running ? '程序一直在跑，没有元件损坏' : '没有元件损坏' }; }
     return { ...x, pass: false, detail: '不认识的检查' };
   });
