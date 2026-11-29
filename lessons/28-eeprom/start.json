@@ -1,0 +1,36 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "btn1",
+      "type": "button-6mm",
+      "at": {
+        "1a": "bb:e12",
+        "2a": "bb:e14",
+        "1b": "bb:f12",
+        "2b": "bb:f14"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "k1",
+      "from": "uno:D2",
+      "to": "bb:a12",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "k2",
+      "from": "bb:a14",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    }
+  ]
+}

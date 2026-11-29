@@ -48,3 +48,17 @@ test('读数平滑：读数会跳时原程序在门限上乱闪；平均加回�
   const calm = await run(L, L.start, L.code, { ...L.lesson.scenarios[0], real: {} }), d = (r: any) => r.checks.find((c: any) => c.promise === 'steady').detail;
   console.log('   会跳：' + d(a) + '\n   平均加回差：' + d(b) + '\n   读数不跳时的原程序：' + d(calm));
 });
+
+test('排查故障：三处毛病要都修好才亮；只修其中一两处都不行', { skip }, async () => {
+  const L = load('27-troubleshoot'), a = await run(L); assert.equal(passed(a, 'press'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  for (const upto of [2, 3]) { const f = after(L, upto), r = await run(L, f.diagram, f.code); assert.equal(passed(r, 'press'), false, '修到第 ' + upto + ' 条提示还不该亮：' + why(r)); assert.equal(passed(r, 'alive'), true, why(r)); }
+  const f = after(L, 4), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b));
+});
+
+test('EEPROM：变量复位后归零；存进 EEPROM 能接着数但全新的板子先打印 count 0；认得 255 以后过关', { skip }, async () => {
+  const L = load('28-eeprom'), said = (r: any) => r.serial.map((s: any) => s.text).join(' / ');
+  const a = await run(L); assert.equal(passed(a, 'keep'), false, said(a)); assert.equal(passed(a, 'fresh'), true, said(a)); assert.ok(a.events.some((e: any) => e.kind === 'reset'));
+  const mid = after(L, 2), b = await run(L, mid.diagram, mid.code); assert.equal(passed(b, 'fresh'), false, said(b));
+  const f = after(L, 3), c = await run(L, f.diagram, f.code); assert.equal(c.pass, true, said(c) + ' | ' + why(c));
+  console.log('   变量：' + said(a) + '\n   只存不认 255：' + said(b) + '\n   修好：' + said(c));
+});

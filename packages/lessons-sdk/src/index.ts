@@ -59,9 +59,12 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
   const env = (scenario.steps ?? []).filter((s: any) => s.set).sort((a: any, b: any) => a.at - b.at);
   // { at, type: '一行字' } = 到这一刻往板子的串口里发这一行（带回车）
   const typing = (scenario.steps ?? []).filter((s: any) => typeof s.type === 'string').sort((a: any, b: any) => a.at - b.at);
+  // { at, reset: true } = 到这一刻按一下开发板的复位键
+  const resets = (scenario.steps ?? []).filter((s: any) => s.reset).sort((a: any, b: any) => a.at - b.at);
   const steps = Math.round(scenario.run / sim.dt);
   for (let k = 0; k < steps; k++) {
     while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; sim.press(a.id, a.pressed); }
+    while (resets.length && resets[0].at <= sim.t + 1e-9) { resets.shift(); sim.resetBoard(); }
     while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, e.value); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
     while (pokes.length && pokes[0].at <= sim.t + 1e-9) sim.pokeGarden(pokes.shift()!.garden);
     while (power.length && power[0].at <= sim.t + 1e-9) { const e = power.shift()!, a = sim.aps.find((q) => q.id === e.router); if (a) a.ap.off = e.power === 'off'; }
@@ -202,6 +205,10 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     if (x.supply) {                                                        // 板子的电源脚从头到尾带得动
       const over = sim.events.find((e) => e.kind === 'supply' && e.over) as any;
       return { ...x, pass: !over, detail: over ? `第 ${over.t.toFixed(2)} 秒起，开发板自己加上电源脚往外供的一共要 ${fmt(over.amps, 'A')}，超过了 USB 能给的 ${fmt(over.limit, 'A')}。实物上板子会重启，或者电脑把 USB 口断电` : '开发板的电源脚带得动' };
+    }
+    if (x.never != null) {                                                // 串口里从头到尾没出现过这段字
+      const hit = sim.events.find((e) => e.kind === 'serial' && !e.error && e.text.includes(String(x.never))) as any;
+      return { ...x, pass: !hit, detail: hit ? `第 ${hit.t.toFixed(1)} 秒串口打印了「${hit.text.slice(0, 40)}」` : `串口里没有出现过「${x.never}」` };
     }
     if (x.says != null) {                                                 // 串口里出现过这段字
       const hit = sim.events.find((e) => e.kind === 'serial' && !e.error && e.text.includes(String(x.says))) as any;

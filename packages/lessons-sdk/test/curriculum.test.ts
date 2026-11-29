@@ -36,3 +36,16 @@ test('课文里不写死课号；说「上一课」的地方，上一课确实�
     if (/上一课|下一课/.test(text)) assert.equal(order[order.indexOf(dir) - 1], previous[dir], dir + ' 提到了上一课');
   }
 });
+
+test('改代码的提示：照顺序都套完以后，没有哪一条又变回「还没做」（不然按钮会再亮起来，再点一次就把程序改坏）', () => {
+  let checked = 0;
+  for (const dir of dirs) {
+    const L = JSON.parse(read(dir + '/lesson.json')), file = L.start?.code?.arduino ?? L.start?.code?.micropython; if (!file) continue;
+    const fixes = (L.hints ?? []).filter((h: any) => h.fix?.code); if (!fixes.length) continue;
+    let code = read(dir + '/' + String(file).replace('./', ''));
+    for (const h of fixes) for (const c of h.fix.code) { assert.ok(code.includes(c.find), dir + ' 提示 ' + h.level + ' 在程序里找不到要改的那一段'); code = code.replace(c.find, c.replace); }
+    for (const h of fixes) for (const c of h.fix.code) assert.ok(!code.includes(c.find) || code.includes(c.replace), dir + ' 提示 ' + h.level + ' 套完以后又能再套一次');
+    checked++;
+  }
+  assert.ok(checked >= 8, '检查到的课太少：' + checked);
+});

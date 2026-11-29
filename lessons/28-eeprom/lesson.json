@@ -1,0 +1,186 @@
+{
+  "id": "28-eeprom",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "断电也记得住：EEPROM"
+  },
+  "learn": [
+    "变量在内存里，一断电就没了",
+    "EEPROM 里的东西断电还在",
+    "全新的 EEPROM 每一格是 255；变了才写"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "button-6mm",
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "keep",
+      "text": {
+        "zh-CN": "复位以后接着数：一共按 3 下，最后打印 count 3"
+      }
+    },
+    {
+      "id": "fresh",
+      "text": {
+        "zh-CN": "全新的板子第一次按是 1（不会打印 count 0）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "reset",
+      "name": {
+        "zh-CN": "按 2 下，第 2.5 秒按一下开发板的复位键，再按 1 下"
+      },
+      "run": 4.5,
+      "steps": [
+        {
+          "at": 0.6,
+          "press": "btn1",
+          "for": 0.2
+        },
+        {
+          "at": 1.4,
+          "press": "btn1",
+          "for": 0.2
+        },
+        {
+          "at": 2.5,
+          "reset": true
+        },
+        {
+          "at": 3.4,
+          "press": "btn1",
+          "for": 0.2
+        }
+      ],
+      "explain": {
+        "keep": {
+          "look": "打开「代码」看下面的串口：复位之前数到了几？复位以后第一次按，打印的是几？",
+          "think": "count 是一个普通变量，放在内存里。复位（或者断电再上电）以后程序从头跑，内存里的东西全部清掉，count 又从 0 开始。",
+          "part": "btn1"
+        },
+        "fresh": {
+          "look": "看串口里第一次按下时打印的数。",
+          "think": "全新的 EEPROM 里每一格都是 255，不是 0。读出来 255，再加 1，一个字节装不下，绕回了 0。",
+          "part": "btn1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "keep",
+          "says": "count 3"
+        },
+        {
+          "promise": "fresh",
+          "never": "count 0"
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "串口里：count 1、count 2，复位以后又是 count 1。想一想 count 这个数存在哪里。"
+      },
+      "part": "btn1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "把数存进 EEPROM：开机时用 EEPROM.read(0) 读回来；每次变了用 EEPROM.update(0, count) 写进去（update 只在数真的变了时才写）。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "  Serial.println(\"ready\");\n",
+            "replace": "  count = EEPROM.read(0);          // 把上次存的数读回来\n  Serial.println(\"ready\");\n"
+          },
+          {
+            "find": "      count++;\n",
+            "replace": "      count++;\n      EEPROM.update(0, count);     // 变了才写\n"
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "现在复位以后能接着数了，可第一次按下打印的是 count 0：全新的 EEPROM 每一格都是 255。读回来是 255 就当成 0。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "  Serial.println(\"ready\");\n}",
+            "replace": "  Serial.println(\"ready\");\n  if (count == 255) count = 0;     // 全新的芯片里每一格都是 255，当成还没存过\n}"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "Uno 上有 1024 个字节的 EEPROM，像一排带编号的小格子（0–1023），每格存一个 0–255 的数，断电也不丢。适合存设置：音量、亮度档位、标定出来的数。三件事要记住。第一，全新的格子里是 255，程序要认得「还没存过」。第二，每一格大约能写 10 万次，所以只在数变了的时候写，千万别放在 loop 里每圈都写——那样几分钟就写坏了；这里用的 update 会先比一比，没变就不写。第三，一格只能存 0–255，更大的数要用 EEPROM.put 和 EEPROM.get，它们会自动占好几格。这一课用复位键代替断电：对程序来说两者一样，都是内存清空、从头开始。ESP32 没有真的 EEPROM，同样的事用它闪存里的文件来做。仿真里没有算写入寿命，也没有模拟「正写到一半断电」。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "一个计数器"
+      },
+      "text": {
+        "zh-CN": "按一下，数加一，从串口打印出来。这样的东西很多：记档位、记用了几次、记上次的设置。按键接 D2。"
+      },
+      "view": "board",
+      "part": "btn1"
+    },
+    {
+      "title": {
+        "zh-CN": "问题：一断电就忘"
+      },
+      "text": {
+        "zh-CN": "打开右边的「代码」：数存在变量 count 里。板子一断电或者一复位，它就回到 0。"
+      },
+      "view": "board",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会按 2 下，然后按一下开发板的复位键（相当于断电再上电），再按 1 下。看串口打印了什么。"
+      },
+      "view": "desk"
+    }
+  ]
+}

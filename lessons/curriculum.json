@@ -49,7 +49,9 @@
         "23-debounce",
         "25-millis",
         "26-smoothing",
-        "24-servo-power"
+        "28-eeprom",
+        "24-servo-power",
+        "27-troubleshoot"
       ]
     },
     {
@@ -140,6 +142,12 @@
     ],
     "26-smoothing": [
       "22-servo"
+    ],
+    "27-troubleshoot": [
+      "23-debounce"
+    ],
+    "28-eeprom": [
+      "23-debounce"
     ]
   }
 }

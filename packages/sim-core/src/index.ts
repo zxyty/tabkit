@@ -17,6 +17,8 @@ export type SimEvent =
   | { t: number; kind: 'reading'; i: Record<string, number>; v: Record<string, number>; /** 电机这一刻的转速（弧度每秒） */ w?: Record<string, number> }
   | { t: number; kind: 'damage'; id: string; becomes: string; text: string; value: number; limit: number; over: string }
   | { t: number; kind: 'press'; id: string; pressed: boolean }
+  /** 按了开发板的复位键 */
+  | { t: number; kind: 'reset'; id: string }
   /** 按键触点弹跳：按下 / 松开后的几毫秒里又断开、接通了 flips 次 */
   | { t: number; kind: 'bounce'; id: string; pressed: boolean; flips: number; ms: number }
   /** 板子自己加上电源脚往外供的一共多少电流：over = 超过了 USB 能给的上限（实物上板子会重启或者 USB 口断电） */
@@ -292,6 +294,8 @@ export class Sim {
     if (env.temp != null) s.temp = env.temp; if (env.humidity != null) s.humidity = env.humidity;
     this.events.push({ t: this.t, kind: 'env', id, temp: s.temp, humidity: s.humidity });
   }
+  /** 按一下开发板的复位键（现在只有 Uno）：程序从头跑，内存里的变量清零，EEPROM 里的还在 */
+  resetBoard() { if (!this.board || !this.boardId) return; this.flushSerial(); this.board.reset(); this.unoDuty.clear(); this.unoIn.clear(); this.events.push({ t: this.t, kind: 'reset', id: this.boardId }); this.touch(); }
   /** 按下 / 松开一个按键 */
   /** 往板子的串口里送字（相当于在串口监视器里打字再回车） */
   sendSerial(text: string) { this.events.push({ t: this.t, kind: 'serial-in', text: text.trimEnd() }); if (this.board) this.board.sendSerial(text); else this.esp?.soc.send(text); }

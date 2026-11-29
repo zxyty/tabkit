@@ -1,5 +1,5 @@
 // Arduino Uno（ATmega328P，16MHz），封装 avr8js：跑真的 .hex 固件，把引脚变化报出来。
-import { CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig, AVRTimer, timer0Config, timer1Config, timer2Config, AVRUSART, usart0Config, PinState, AVRADC, adcConfig, AVRTWI, twiConfig } from 'avr8js';
+import { CPU, avrInstruction, AVRIOPort, portBConfig, portCConfig, portDConfig, AVRTimer, timer0Config, timer1Config, timer2Config, AVRUSART, usart0Config, PinState, AVRADC, adcConfig, AVRTWI, twiConfig, AVREEPROM, EEPROMMemoryBackend, eepromConfig } from 'avr8js';
 
 /** I2C 总线上的一个器件（和 ESP32 那边用的是同一套接口） */
 export interface I2cDevice { start?(read: boolean): void; write(byte: number): boolean | void; read(): number; stop?(): void }
@@ -53,6 +53,8 @@ export class Uno {
       readByte: () => { twi.completeRead(dev ? dev.read() : 0xff); },
     };
     this.adc = new AVRADC(this.cpu, adcConfig);
+    // 板上 1024 个字节的 EEPROM：全新的每一格都是 255；复位以后内容还在（这个对象不换）
+    new AVREEPROM(this.cpu, new EEPROMMemoryBackend(1024), eepromConfig);
     this.ports = [[d, (i) => `D${i}`], [b, (i) => (i <= 5 ? `D${i + 8}` : null)], [c, (i) => (i <= 5 ? `A${i}` : null)]];
     for (const [port, name] of this.ports) {
       const read = () => { for (let i = 0; i < 8; i++) { const pin = name(i); if (pin) this.update(pin, port.pinState(i)); } };
@@ -70,6 +72,13 @@ export class Uno {
     if (cur) this.onPin(next);
   }
 
+  /** 按一下复位键：寄存器和内存清零，程序从头跑；EEPROM 里的东西还在。
+   *  （真的断电再上电，对程序来说也是这样：内存里的变量都没了，EEPROM 还在。） */
+  reset() {
+    const cpu = this.cpu;
+    for (let a = 0x20; a < 0x100; a++) { if (a === 0xc6) continue; try { cpu.writeData(a, 0); } catch { /* 有的寄存器不让这么写，不要紧 */ } }      // 0xC6 是串口的数据寄存器，写它会真的发一个字节
+    cpu.data.fill(0); cpu.reset(); this.rx.length = 0; this.i2cUsed = false; this.edges = {};
+  }
   /** 外面的电路把一只输入脚拉高 / 拉低（digitalRead 读到的就是它） */
   setInput(pin: string, high: boolean) { for (const [port, name] of this.ports) for (let i = 0; i < 8; i++) if (name(i) === pin) port.setPin(i, high); }
   /** 模拟输入脚 A0–A5 上的电压（伏），analogRead 按 5V 参考换算成 0–1023 */
