@@ -1,0 +1,245 @@
+{
+  "id": "39-switch-path",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "手机开关灯",
+    "stage": 1,
+    "of": 3
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "手机打开 /on，灯就亮"
+  },
+  "learn": [
+    "板子也能当「网站」：在一个端口上等别人来连",
+    "一次请求长什么样：第一行说要哪个页面",
+    "只看自己要的那一段，别在整段话里找字"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "relay-5v"
+    },
+    {
+      "part": "button-6mm"
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "look",
+      "text": {
+        "zh-CN": "只是看一眼状态（/state），灯不能跟着变"
+      }
+    },
+    {
+      "id": "on",
+      "text": {
+        "zh-CN": "手机打开 /on，灯亮，回答是 on"
+      }
+    },
+    {
+      "id": "off",
+      "text": {
+        "zh-CN": "手机打开 /off，灯灭，回答是 off"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "phone",
+      "name": {
+        "zh-CN": "手机依次打开 /state、/on、/state、/off"
+      },
+      "run": 9.5,
+      "steps": [
+        {
+          "at": 3,
+          "router": "router",
+          "phone": "/state"
+        },
+        {
+          "at": 4.5,
+          "router": "router",
+          "phone": "/on"
+        },
+        {
+          "at": 6,
+          "router": "router",
+          "phone": "/state"
+        },
+        {
+          "at": 7.5,
+          "router": "router",
+          "phone": "/off"
+        }
+      ],
+      "explain": {
+        "look": {
+          "look": "点路由器，看第 3 秒手机发给板子的是什么、板子回的是什么；再点灯，看它这一刻亮不亮。打开「代码」看程序是怎么判断「要开灯」的。",
+          "think": "手机发来的不只是「/state」这几个字，是一整段话：第一行说要哪个页面，后面还有好几行附带的说明，里面有 Connection、Phone 这样的词。程序在整段话里找「on」这两个字母——到处都是。",
+          "part": "router"
+        }
+      },
+      "expect": [
+        {
+          "promise": "look",
+          "active": "lamp",
+          "name": "灯",
+          "at": 3.8,
+          "is": false
+        },
+        {
+          "promise": "look",
+          "phone": {
+            "router": "router",
+            "path": "/state",
+            "at": 3,
+            "within": 1,
+            "has": "off"
+          }
+        },
+        {
+          "promise": "on",
+          "active": "lamp",
+          "name": "灯",
+          "at": 5.3
+        },
+        {
+          "promise": "on",
+          "phone": {
+            "router": "router",
+            "path": "/on",
+            "at": 4.5,
+            "within": 1,
+            "has": "on"
+          }
+        },
+        {
+          "promise": "on",
+          "phone": {
+            "router": "router",
+            "path": "/state",
+            "at": 6,
+            "within": 1,
+            "has": "on"
+          }
+        },
+        {
+          "promise": "off",
+          "active": "lamp",
+          "name": "灯",
+          "at": 8.3,
+          "is": false
+        },
+        {
+          "promise": "off",
+          "phone": {
+            "router": "router",
+            "path": "/off",
+            "at": 7.5,
+            "within": 1,
+            "has": "off"
+          }
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "手机只是打开 /state 想看一眼，灯却亮了。点路由器看「空中的对话」里手机到底发了什么。"
+      },
+      "part": "router"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "一次请求的第一行长这样：GET /state HTTP/1.0。用空格切开，中间那一段才是手机要的页面。只拿这一段去比：等于 /on 才开，等于 /off 才关。后面那些行不要去翻。"
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "前面「从网络上取数据」那一课，是板子去找网关要东西；这一关反过来，板子自己在 80 端口上等着，手机来找它。两种做法都常见：板子去问，适合家里的设备往外面的服务器报数据；板子等人来连，适合在同一个 Wi-Fi 里直接控制它。这一关的毛病是做这类东西最常见的一种：拿整段收到的东西去「找字」。收到的数据是别人写的，里面有什么你管不了，所以只取格式里规定的那一段。真的浏览器发来的请求比这里长得多，还会自己多要一个 /favicon.ico（网页的小图标），程序都要经得住。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "项目：手机上开关一盏灯"
+      },
+      "text": {
+        "zh-CN": "这个项目分 3 关：让板子自己当一个小网站，手机在同一个 Wi-Fi 里打开它的页面就能开关灯；墙上的按键也照样能用；路由器坏了灯也得能开。电路三关不变。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "桌上有什么"
+      },
+      "text": {
+        "zh-CN": "板子的 GPIO5 控制继电器，继电器的触点接着一盏灯（黄色的 LED，用板子的 5V 供电）。按键接 GPIO4，这一关先不用。路由器旁边假想有一部手机，连着同一个热点。"
+      },
+      "view": "esp",
+      "part": "relay1"
+    },
+    {
+      "title": {
+        "zh-CN": "三个页面"
+      },
+      "text": {
+        "zh-CN": "手机打开 板子的地址/on 是开灯，/off 是关灯，/state 只是看一眼现在是开是关。板子回一个词：on 或者 off。"
+      },
+      "view": "desk",
+      "part": "router",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "这个项目没有「帮我改」"
+      },
+      "text": {
+        "zh-CN": "提示只讲方向，要自己改程序。点「通电运行」开始。"
+      },
+      "view": "desk"
+    }
+  ]
+}

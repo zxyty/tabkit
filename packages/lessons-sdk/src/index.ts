@@ -67,7 +67,7 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     while (resets.length && resets[0].at <= sim.t + 1e-9) { resets.shift(); sim.resetBoard(); }
     while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, e.value); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
     while (pokes.length && pokes[0].at <= sim.t + 1e-9) sim.pokeGarden(pokes.shift()!.garden);
-    while (power.length && power[0].at <= sim.t + 1e-9) { const e = power.shift()!, a = sim.aps.find((q) => q.id === e.router); if (a) { if (e.page) a.ap.pages[e.page] = String(e.body ?? ''); else a.ap.off = e.power === 'off'; } }      // { at, router, page, body } = 到这一刻把网关上的一个页面改掉
+    while (power.length && power[0].at <= sim.t + 1e-9) { const e = power.shift()!, a = sim.aps.find((q) => q.id === e.router); if (a) { if (e.phone) a.ap.browse(String(e.phone)); else if (e.page) a.ap.pages[e.page] = String(e.body ?? ''); else a.ap.off = e.power === 'off'; } }      // { at, router, phone: '/on' } = 到这一刻手机打开板子上的这个页面      // { at, router, page, body } = 到这一刻把网关上的一个页面改掉
     while (typing.length && typing[0].at <= sim.t + 1e-9) sim.sendSerial(String(typing.shift()!.type).slice(0, 200) + '\n');
     sim.step();
     for (const id of lit) { const b = +sim.light(id).toFixed(2); if (b !== last[id]) { last[id] = b; lights[id].push([+sim.t.toFixed(4), b]); } }
@@ -123,6 +123,12 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]), next = frames.find((e) => e.t > after && (!before || !same(e.ram, before.ram)));
       const pass = !!next && next.t <= after + within;
       return { ...x, pass, detail: !frames.length ? '屏幕一直是黑的' : pass ? `第 ${after} 秒以后，屏幕在 ${(next.t - after).toFixed(1)} 秒内换了画面` : next ? `第 ${after} 秒以后，屏幕过了 ${(next.t - after).toFixed(1)} 秒才换画面（要求 ${within} 秒内）` : `第 ${after} 秒以后屏幕再也没换过画面` };
+    }
+    if (x.phone) {                                                        // 手机在某一刻打开板子上的页面，within 秒内收到了回答（要的话还看内容里有没有某段字）
+      const { router, path, at, within, has } = x.phone, ev = sim.events.filter((e) => e.kind === 'wifi' && e.id === router && e.ssid === path && e.t >= at - 1e-6 && e.t <= at + within + 3.5) as any[];
+      const got = ev.find((e) => /^phone-\d+$/.test(e.code)), bad = ev.find((e) => ['phone-timeout', 'phone-refused', 'phone-nolink', 'phone-bad'].includes(e.code));
+      const okText = !!got && (has == null || String(got.body ?? '').includes(String(has))), intime = !!got && got.t <= at + within;
+      return { ...x, pass: !!got && got.code === 'phone-200' && okText && intime, detail: got ? (got.code !== 'phone-200' ? `手机在第 ${at} 秒打开 ${path}，板子回的是 ${got.code.slice(6)}` : !okText ? `手机在第 ${at} 秒打开 ${path}，收到的是「${String(got.body).slice(0, 30)}」，里面没有「${has}」` : !intime ? `手机在第 ${at} 秒打开 ${path}，等了 ${(got.t - at).toFixed(1)} 秒才收到回答（要求 ${within} 秒内）` : `手机在第 ${at} 秒打开 ${path}，${(got.t - at).toFixed(1)} 秒后收到「${String(got.body).slice(0, 30)}」`) : bad ? `手机在第 ${at} 秒打开 ${path}：${bad.what}` : `手机在第 ${at} 秒没有去打开 ${path}` };
     }
     if (x.reports) {                                                      // 网关一共收到几条上报
       const { router, path, count } = x.reports, n = reportsAt(router, path).length;

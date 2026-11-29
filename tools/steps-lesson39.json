@@ -1,0 +1,16 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-broken",
+  "js": "await tk.start(); tk.setCursor(tk.run.seconds - 0.1); tk.setRight('why'); await new Promise(r => setTimeout(r, 300)); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 1500
+ },
+ {
+  "name": "3-fixed",
+  "js": "tk.setCode(\"# 手机上开关一盏灯 第 1 关：手机打开 /on 灯就亮\\nimport network, socket, time\\nfrom machine import Pin\\n\\nrelay = Pin(5, Pin.OUT, value=0)      # 继电器：1 吸合，灯亮\\n\\ndef reply(cl):\\n    body = 'on' if relay.value() else 'off'\\n    cl.send(('HTTP/1.0 200 OK\\\\r\\\\nContent-Type: text/plain\\\\r\\\\nContent-Length: %d\\\\r\\\\n\\\\r\\\\n%s' % (len(body), body)).encode())\\n    cl.close()\\n\\nwlan = network.WLAN(network.STA_IF)\\nwlan.active(True)\\nwlan.connect('Tabkit-Lab')\\nwhile not wlan.isconnected():\\n    time.sleep_ms(100)\\nprint('板子的地址', wlan.ifconfig()[0])\\n\\nsrv = socket.socket()\\nsrv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\\nsrv.bind(('', 80))                    # 在 80 端口上等手机来连\\nsrv.listen(1)\\n\\nwhile True:\\n    cl, addr = srv.accept()           # 等一部手机连进来\\n    req = cl.recv(256).decode()\\n    path = req.split(' ')[1]          # 第一行是「GET /on HTTP/1.0」，中间那一段才是要的页面\\n    print('手机要', path)\\n    if path == '/on':\\n        relay.value(1)\\n    if path == '/off':\\n        relay.value(0)\\n    reply(cl)\\n\"); await new Promise(r => setTimeout(r, 300)); await tk.start(); tk.setCursor(tk.run.seconds - 0.1); tk.pick({ part: 'router' }); await new Promise(r => setTimeout(r, 700)); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 2000
+ }
+]

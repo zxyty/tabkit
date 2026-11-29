@@ -1,0 +1,198 @@
+{
+  "id": "41-switch-offline",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "手机开关灯",
+    "stage": 3,
+    "of": 3
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "没有网，灯也得能开"
+  },
+  "learn": [
+    "上电的顺序也是设计的一部分",
+    "连网可以在后面慢慢连，本机的功能先开工",
+    "网后来才有，功能也要后来能补上"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "relay-5v"
+    },
+    {
+      "part": "button-6mm"
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "nonet",
+      "text": {
+        "zh-CN": "路由器没开的时候，按开关灯照样亮"
+      }
+    },
+    {
+      "id": "later",
+      "text": {
+        "zh-CN": "路由器后来开了，手机还是能连上、能看到对的状态、能关灯"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "late",
+      "name": {
+        "zh-CN": "一开始路由器没开；第 2 秒按开关；第 5 秒路由器通电；第 11 秒手机看状态，第 12.5 秒手机关灯"
+      },
+      "run": 14.5,
+      "steps": [
+        {
+          "at": 0,
+          "router": "router",
+          "power": "off"
+        },
+        {
+          "at": 2,
+          "press": "btn1",
+          "for": 0.2
+        },
+        {
+          "at": 5,
+          "router": "router",
+          "power": "on"
+        },
+        {
+          "at": 11,
+          "router": "router",
+          "phone": "/state"
+        },
+        {
+          "at": 12.5,
+          "router": "router",
+          "phone": "/off"
+        }
+      ],
+      "explain": {
+        "nonet": {
+          "look": "第 2 秒按了开关，点灯看它亮没亮。看串口：程序打印过「板子的地址」吗？它现在停在哪几行？",
+          "think": "程序一上来先连 Wi-Fi，连不上就一直在那个小循环里等。读开关的代码在后面，根本没开始跑。",
+          "part": "btn1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "nonet",
+          "active": "lamp",
+          "name": "灯",
+          "at": 2.6
+        },
+        {
+          "promise": "later",
+          "phone": {
+            "router": "router",
+            "path": "/state",
+            "at": 11,
+            "within": 1,
+            "has": "on"
+          }
+        },
+        {
+          "promise": "later",
+          "phone": {
+            "router": "router",
+            "path": "/off",
+            "at": 12.5,
+            "within": 1,
+            "has": "off"
+          }
+        },
+        {
+          "promise": "later",
+          "active": "lamp",
+          "name": "灯",
+          "at": 13.3,
+          "is": false
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "路由器没开，板子就卡在「等连上网」那里，开关没人管。家里路由器坏了，这盏灯就再也开不了。"
+      },
+      "part": "router"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "上电以后不要等网：wlan.connect() 说一声「去连」就往下走，开关马上能用。网页服务先不开（记成 srv = None）；循环里每一圈看一眼 wlan.isconnected()，连上了再把网页服务开起来。没开网页服务的时候，这一圈就只管开关。"
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这个开关做完了：手机能开关、能看状态，墙上的开关任何时候都灵，没有网也能用，网来了手机又能连上。三关其实是同一句话的三种样子——本机能做的事，不许排在「等网络」后面：等手机来连，等连上热点，都一样。搬到实物上还要想的：真的灯是 220V，要用带隔离的继电器模块、装进绝缘的盒子里，零基础不要自己接市电；谁都能打开这个页面，同一个 Wi-Fi 里的人都能开你的灯，至少要加个口令；板子的地址是路由器分的，可能会变，实物上常用 mDNS 给它起个名字。仿真里那部手机只会发最简单的请求，每次只来一部。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 3 关：路由器没开"
+      },
+      "text": {
+        "zh-CN": "最后一关。情景一开始路由器是断电的，过 5 秒才通电。墙上的开关不能因为没网就失灵；网来了以后，手机也要能连上。"
+      },
+      "view": "desk",
+      "part": "router"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

@@ -1,0 +1,199 @@
+{
+  "id": "40-switch-button",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "手机开关灯",
+    "stage": 2,
+    "of": 3
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "墙上的开关也要能用"
+  },
+  "learn": [
+    "「等别人来连」也是一种等",
+    "给等待设一个很短的期限，没人来就先去忙别的",
+    "联网的功能不能把本来就有的功能挤掉"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "relay-5v"
+    },
+    {
+      "part": "button-6mm"
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "button",
+      "text": {
+        "zh-CN": "按一下墙上的开关，灯半秒内变"
+      }
+    },
+    {
+      "id": "phone",
+      "text": {
+        "zh-CN": "手机照样能开关、能看状态，看到的和灯一致"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "both",
+      "name": {
+        "zh-CN": "第 3 秒按一下开关，第 5 秒手机看状态，第 6.5 秒再按一下开关，第 8 秒手机开灯"
+      },
+      "run": 10,
+      "steps": [
+        {
+          "at": 3,
+          "press": "btn1",
+          "for": 0.2
+        },
+        {
+          "at": 5,
+          "router": "router",
+          "phone": "/state"
+        },
+        {
+          "at": 6.5,
+          "press": "btn1",
+          "for": 0.2
+        },
+        {
+          "at": 8,
+          "router": "router",
+          "phone": "/on"
+        }
+      ],
+      "explain": {
+        "button": {
+          "look": "把光标拖到第 3 秒往后，点灯看它有没有亮。再看串口：程序这时候停在哪一句？",
+          "think": "srv.accept() 的意思是「等到有手机连进来为止」。没有手机来，它就一直等在那里，后面读开关的那几行轮不到。",
+          "part": "btn1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "button",
+          "active": "lamp",
+          "name": "灯",
+          "at": 3.6
+        },
+        {
+          "promise": "phone",
+          "phone": {
+            "router": "router",
+            "path": "/state",
+            "at": 5,
+            "within": 1,
+            "has": "on"
+          }
+        },
+        {
+          "promise": "button",
+          "active": "lamp",
+          "name": "灯",
+          "at": 7.1,
+          "is": false
+        },
+        {
+          "promise": "phone",
+          "phone": {
+            "router": "router",
+            "path": "/on",
+            "at": 8,
+            "within": 1,
+            "has": "on"
+          }
+        },
+        {
+          "promise": "phone",
+          "active": "lamp",
+          "name": "灯",
+          "at": 8.8
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "按了开关，灯没反应；要等到手机来连一次，循环才往下走一圈。"
+      },
+      "part": "btn1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "给「等手机来连」设一个很短的期限：srv.settimeout(0.05)。到点没人来，accept 会报一个 OSError——用 try / except 接住它，然后回到循环开头去看开关。"
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "给一个本来就能用的东西加上联网，最容易犯的错就是这个：新功能把老功能挤掉了。墙上的开关是这盏灯最基本的用法，它必须任何时候都灵。办法还是那一个：不许无限期地等。等手机、等网关回话、等传感器，都要有期限。0.05 秒是说每一圈最多在这里停这么久，所以开关最慢 0.05 秒被看到一次，人感觉不出来。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 2 关：加上墙上的开关"
+      },
+      "text": {
+        "zh-CN": "按键接在 GPIO4 和地之间。按一下，灯变一次——和手机谁先谁后都行，灯只有一个状态。"
+      },
+      "view": "esp",
+      "part": "btn1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "程序在循环开头加了读开关的几行。点「通电运行」。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

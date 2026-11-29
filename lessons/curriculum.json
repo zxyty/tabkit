@@ -86,6 +86,15 @@
         "37-weather-alert",
         "38-weather-offline"
       ]
+    },
+    {
+      "title": "项目 · 手机开关灯",
+      "project": "手机开关灯",
+      "lessons": [
+        "39-switch-path",
+        "40-switch-button",
+        "41-switch-offline"
+      ]
     }
   ],
   "after": {
@@ -197,6 +206,16 @@
     ],
     "38-weather-offline": [
       "13-garden-online"
+    ],
+    "39-switch-path": [
+      "05-esp32-http",
+      "16-relay"
+    ],
+    "40-switch-button": [
+      "25-millis"
+    ],
+    "41-switch-offline": [
+      "38-weather-offline"
     ]
   }
 }

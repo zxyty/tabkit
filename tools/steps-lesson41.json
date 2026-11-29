@@ -1,0 +1,16 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-broken",
+  "js": "await tk.start(); tk.setCursor(tk.run.seconds - 0.1); tk.setRight('why'); await new Promise(r => setTimeout(r, 300)); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 1500
+ },
+ {
+  "name": "3-fixed",
+  "js": "tk.setCode(\"# 手机上开关一盏灯 第 3 关：没有网，灯也得能开\\nimport network, socket, time\\nfrom machine import Pin\\n\\nrelay = Pin(5, Pin.OUT, value=0)      # 继电器：1 吸合，灯亮\\nbutton = Pin(4, Pin.IN, Pin.PULL_UP)  # 墙上的开关：按下是 0\\nlast = 1\\n\\ndef reply(cl):\\n    body = 'on' if relay.value() else 'off'\\n    cl.send(('HTTP/1.0 200 OK\\\\r\\\\nContent-Type: text/plain\\\\r\\\\nContent-Length: %d\\\\r\\\\n\\\\r\\\\n%s' % (len(body), body)).encode())\\n    cl.close()\\n\\nwlan = network.WLAN(network.STA_IF)\\nwlan.active(True)\\nwlan.connect('Tabkit-Lab')            # 只管去连，不在这里等\\nsrv = None                            # 网页服务：连上网以后才开\\n\\ndef start_server():\\n    s = socket.socket()\\n    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\\n    s.bind(('', 80))\\n    s.listen(1)\\n    s.settimeout(0.05)\\n    print('板子的地址', wlan.ifconfig()[0])\\n    return s\\n\\nwhile True:\\n    now = button.value()              # 墙上的开关：从 1 变 0 算按了一下\\n    if now != last:\\n        last = now\\n        if now == 0:\\n            relay.value(0 if relay.value() else 1)\\n    if srv is None:                   # 还没开网页服务：连上网了就开，没连上就先只管开关\\n        if wlan.isconnected():\\n            srv = start_server()\\n        else:\\n            time.sleep_ms(20)\\n        continue\\n    try:\\n        cl, addr = srv.accept()       # 看一眼有没有手机连进来\\n    except OSError:\\n        continue                      # 没有：回去接着看开关\\n    req = cl.recv(256).decode()\\n    path = req.split(' ')[1]          # 第一行是「GET /on HTTP/1.0」，中间那一段才是要的页面\\n    print('手机要', path)\\n    if path == '/on':\\n        relay.value(1)\\n    if path == '/off':\\n        relay.value(0)\\n    reply(cl)\\n\"); await new Promise(r => setTimeout(r, 300)); await tk.start(); tk.setCursor(tk.run.seconds - 0.1); tk.pick({ part: 'router' }); await new Promise(r => setTimeout(r, 700)); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 2000
+ }
+]

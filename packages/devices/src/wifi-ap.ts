@@ -109,6 +109,10 @@ export class WifiAp {
   tick(t: number) {
     if (this.off) return;
     this.time = t;
+    { const c = this.phone; if (c) {                                     // 手机等不到回答：1 秒后重发一次连接请求，3 秒还没有就放弃
+      if (c.state === 'syn' && c.tries === 1 && t - c.t0 > 1) { c.tries = 2; this.phoneSeg(c.iss, 0, 2); }
+      else if (t - c.t0 > 3) { this.note('rx', c.state === 'syn' ? '板子一直没有回应手机的连接：它的程序这会儿没有在等连接' : '板子接了连接，却一直没把回答发完', 'phone-timeout', c.path); this.phone = null; }
+    } }
     if (t >= this.nextBeacon) { this.nextBeacon = t + 0.1024; if (!this.heardOn || this.heardOn === this.channel) this.send(this.mgmt(8, BROADCAST, [...this.describe(), 5, 4, 0, 1, 0, 0])); }
   }
 
@@ -162,6 +166,7 @@ export class WifiAp {
       const op = (p[6] << 8) | p[7], target = Array.from(p.subarray(24, 28)), sender = Array.from(p.subarray(14, 18));
       if (op !== 1) return;
       this.note('rx', `ARP：谁是 ${target.join('.')}？`);
+      if (target.every((x, i) => x === this.phoneIp[i])) { this.data(src, this.phoneMac, 0x0806, [0, 1, 8, 0, 6, 4, 0, 2, ...this.phoneMac, ...this.phoneIp, ...src, ...sender]); this.note('tx', `ARP：${this.phoneIp.join('.')} 是手机（${macText(this.phoneMac)}）`); return; }
       if (target.every((x, i) => x === this.ip[i])) { this.data(src, this.bssid, 0x0806, [0, 1, 8, 0, 6, 4, 0, 2, ...this.bssid, ...this.ip, ...src, ...sender]); this.note('tx', `ARP：${this.ip.join('.')} 是我（${macText(this.bssid)}）`); }
       return;
     }
@@ -174,6 +179,7 @@ export class WifiAp {
       return;
     }
     if (proto === 6 && to.every((x, i) => x === this.ip[i])) return this.tcp(src, p, ihl, l4);
+    if (proto === 6 && to.every((x, i) => x === this.phoneIp[i])) return this.phoneTcp(l4);
     if (!to.every((x, i) => x === this.ip[i]) && to[0] < 224 && to[3] !== 255) {   // 发往别的机器：这个网络里没有，也不通外网
       const k = to.join('.'); if (!this.noRoute.has(k)) { this.noRoute.add(k); this.note('rx', `有数据要发给 ${k}：这个网络里没有这台机器，也不通外网，没人应答`, 'no-route', k); }
     }
@@ -215,6 +221,47 @@ export class WifiAp {
       return;
     }
     if (flags & FIN) { c.rcv = (c.rcv + 1) >>> 0; this.segment(mac, from, 80, sport, c.snd, c.rcv, ACK); this.conns.delete(key); }
+  }
+  // ── 连在同一个热点上的一部手机：会主动去连板子（板子自己当网页服务器的时候用）──
+  phoneIp = [192, 168, 4, 3]; phoneMac = mac('02:54:4b:00:00:33');
+  /** 手机收到过的回答 */
+  phoneGot: Array<{ t: number; path: string; status: number; body: string }> = [];
+  private phone: null | { sport: number; iss: number; snd: number; rcv: number; state: 'syn' | 'open'; req: number[]; buf: number[]; path: string; t0: number; tries: number } = null; private phonePort = 50000;
+  /** 手机上的浏览器打开 http://板子的地址/path */
+  browse(path: string) {
+    if (this.off) return;
+    if (!this.station || !this.secured) { this.note('tx', `手机想打开板子上的 ${path}，可板子还没连上这个热点`, 'phone-nolink', path); return; }
+    const sport = this.phonePort++, iss = (0x7000 + sport * 16) >>> 0;
+    this.phone = { sport, iss, snd: (iss + 1) >>> 0, rcv: 0, state: 'syn', req: [...new TextEncoder().encode(`GET ${path} HTTP/1.0\r\nHost: ${this.lease.join('.')}\r\nUser-Agent: Phone\r\nConnection: close\r\n\r\n`)], buf: [], path, t0: this.time, tries: 1 };
+    this.note('tx', `手机打开 http://${this.lease.join('.')}${path}：向板子的 80 端口发起连接`, 'phone-req', path);
+    this.phoneSeg(iss, 0, 2);
+  }
+  private phoneSeg(seq: number, ack: number, flags: number, data: number[] = []) {
+    const c = this.phone; if (!c || !this.station) return;
+    const t = [...u16(c.sport), ...u16(80), (seq >>> 24) & 255, (seq >>> 16) & 255, (seq >>> 8) & 255, seq & 255, (ack >>> 24) & 255, (ack >>> 16) & 255, (ack >>> 8) & 255, ack & 255, 0x50, flags, 0x16, 0xd0, 0, 0, 0, 0, ...data];
+    const sum = checksum([...this.phoneIp, ...this.lease, 0, 6, ...u16(t.length), ...t]); t[16] = sum >> 8; t[17] = sum & 255;
+    this.data(this.station, this.phoneMac, 0x0800, this.ipv4(6, this.phoneIp, this.lease, t));
+  }
+  private phoneTcp(t: Uint8Array) {
+    const c = this.phone, dport = (t[2] << 8) | t[3], seq = ((t[4] << 24) | (t[5] << 16) | (t[6] << 8) | t[7]) >>> 0, flags = t[13], body = t.subarray((t[12] >> 4) * 4);
+    if (!c || dport !== c.sport) return;
+    if (flags & 4) { this.note('rx', '板子拒绝了手机的连接：它的 80 端口上没有程序在听', 'phone-refused', c.path); this.phone = null; return; }
+    if (c.state === 'syn') {
+      if ((flags & 0x12) !== 0x12) return;
+      c.rcv = (seq + 1) >>> 0; c.state = 'open';
+      this.phoneSeg(c.snd, c.rcv, 0x18, c.req); c.snd = (c.snd + c.req.length) >>> 0;
+      this.note('tx', `板子接了连接，手机发出请求：GET ${c.path}`, 'phone-get', c.path);
+      return;
+    }
+    if (body.length && seq === c.rcv) { c.buf.push(...body); c.rcv = (c.rcv + body.length) >>> 0; }
+    if (flags & 1) {                                                     // 板子说完了、关了连接：手机也关，然后看收到了什么
+      c.rcv = (c.rcv + 1) >>> 0; this.phoneSeg(c.snd, c.rcv, 0x11);
+      const text = new TextDecoder().decode(Uint8Array.from(c.buf)), status = +(/^HTTP\/1\.\d (\d+)/.exec(text)?.[1] ?? 0), cut = text.indexOf('\r\n\r\n'), content = (cut < 0 ? '' : text.slice(cut + 4)).trim();
+      this.phoneGot.push({ t: this.time, path: c.path, status, body: content });
+      this.note('rx', status ? `手机收到板子的回答：${status}，内容是「${content.slice(0, 60)}」` : `手机收到的东西不像网页的回答（开头是「${text.slice(0, 30).replace(/\s+/g, ' ')}」）`, status ? 'phone-' + status : 'phone-bad', c.path, content);
+      this.phone = null; return;
+    }
+    if (body.length) this.phoneSeg(c.snd, c.rcv, 0x10);
   }
   private ipv4(proto: number, from: number[], to: number[], payload: number[]): number[] {
     const h = [0x45, 0, ...u16(20 + payload.length), 0, 0, 0, 0, 64, proto, 0, 0, ...from, ...to], c = checksum(h); h[10] = c >> 8; h[11] = c & 255;
