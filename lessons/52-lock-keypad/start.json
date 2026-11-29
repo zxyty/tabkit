@@ -1,0 +1,179 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "kp1",
+      "type": "keypad-4x4"
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:h2",
+        "2": "bb:h6"
+      }
+    },
+    {
+      "id": "ledg",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "bb:i6",
+        "K": "bb:i7"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:h8",
+        "2": "bb:h12"
+      }
+    },
+    {
+      "id": "ledr",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:i12",
+        "K": "bb:i13"
+      }
+    },
+    {
+      "id": "sv1",
+      "type": "servo-sg90",
+      "at": {
+        "GND": "bb:c22",
+        "VCC": "bb:c23",
+        "SIG": "bb:c24"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "pw",
+      "from": "uno:5V",
+      "to": "bb:bp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "gw",
+      "from": "uno:GND",
+      "to": "bb:bn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "gt",
+      "from": "uno:GND2",
+      "to": "bb:tn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "kr1",
+      "from": "uno:A0",
+      "to": "kp1:R1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "kr2",
+      "from": "uno:A1",
+      "to": "kp1:R2",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "kr3",
+      "from": "uno:A2",
+      "to": "kp1:R3",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "kr4",
+      "from": "uno:A3",
+      "to": "kp1:R4",
+      "color": "#30d158"
+    },
+    {
+      "id": "kc1",
+      "from": "uno:D5",
+      "to": "kp1:C1",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "kc2",
+      "from": "uno:D4",
+      "to": "kp1:C2",
+      "color": "#bf5af2"
+    },
+    {
+      "id": "kc3",
+      "from": "uno:D3",
+      "to": "kp1:C3",
+      "color": "#f2f2f7"
+    },
+    {
+      "id": "kc4",
+      "from": "uno:D2",
+      "to": "kp1:C4",
+      "color": "#8e8e93"
+    },
+    {
+      "id": "g1",
+      "from": "uno:D7",
+      "to": "bb:j2",
+      "color": "#30d158"
+    },
+    {
+      "id": "g2",
+      "from": "bb:j7",
+      "to": "bb:tn.6",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "r1w",
+      "from": "uno:D8",
+      "to": "bb:j8",
+      "color": "#ff453a"
+    },
+    {
+      "id": "r2w",
+      "from": "bb:j13",
+      "to": "bb:tn.11",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "s1",
+      "from": "bb:bn.18",
+      "to": "bb:a22",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "s2",
+      "from": "bb:bp.19",
+      "to": "bb:a23",
+      "color": "#ff453a"
+    },
+    {
+      "id": "s3",
+      "from": "uno:D9",
+      "to": "bb:a24",
+      "color": "#ff9f0a"
+    }
+  ]
+}

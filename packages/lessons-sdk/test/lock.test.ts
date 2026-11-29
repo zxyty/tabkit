@@ -69,3 +69,17 @@ test('后面几关做完的程序，放回前面几关的情景里仍然对', { 
     const r = await run(all[early], all[late].solution); assert.equal(r.pass, true, `第 ${late + 1} 关做完的程序在第 ${early + 1} 关的情景里：` + why(r));
   }
 });
+
+test('第 5 关：换成 4×4 键盘。列线接反时按 2580 认成 369#，门不开；改对以后开门；前几关的规矩还在：连错三组锁死，锁死时按对也不开，开了门 2 秒自己锁', { skip }, async () => {
+  const L = load('52-lock-keypad'), said = (r: any) => r.serial.map((s: any) => s.text).join(' '), a = await run(L, L.code);
+  assert.equal(passed(a, 'open'), false, why(a)); assert.equal(passed(a, 'echo'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a)); assert.equal(said(a), 'key 3 key 6 key 9 key #');
+  assert.equal(hinted(L), L.solution); const b = await run(L, L.solution); assert.equal(b.pass, true, why(b)); assert.equal(said(b), 'key 2 key 5 key 8 key 0');
+  // 不改程序、把四根列线照程序的顺序重新插，也对
+  const rewired = { ...L.start, wires: L.start.wires.map((w: any) => (/^kc\d$/.test(w.id) ? { ...w, from: 'uno:D' + (1 + +w.id[2]) } : w)) };
+  const c = await run({ ...L, start: rewired }, L.code); assert.equal(c.pass, true, '改线：' + why(c));
+  const keys = (list: string, t0 = 0.5) => [...list].map((k, i) => ({ at: t0 + i * 0.3, press: 'kp1#' + k, for: 0.12 }));
+  const lock = await run(L, L.solution, { ...L.lesson.scenarios[0], run: 9, steps: [...keys('111122223333'), ...keys('2580', 4.6)], expect: [{ promise: 'open', active: 'ledr', at: 4.4, name: '红灯' }, { promise: 'open', servo_at: { id: 'sv1', at: [[6.2, 0]], tolerance: 6 } }, { promise: 'alive', damaged: [] }] });
+  assert.equal(lock.pass, true, '连错三组锁死：' + why(lock));
+  const relock = await run(L, L.solution, { ...L.lesson.scenarios[0], run: 6, expect: [{ promise: 'open', servo_at: { id: 'sv1', at: [[2.9, 90], [5.6, 0]], tolerance: 6 } }] }); assert.equal(relock.pass, true, '2 秒后自己锁：' + why(relock));
+  console.log('   接反：' + said(a) + '；改对：' + said(b));
+});

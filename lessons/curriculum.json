@@ -64,7 +64,8 @@
         "30-lock-code",
         "31-lock-relock",
         "32-lock-lockout",
-        "33-lock-memory"
+        "33-lock-memory",
+        "52-lock-keypad"
       ]
     },
     {
@@ -262,6 +263,10 @@
     ],
     "51-multimeter": [
       "19-series-parallel"
+    ],
+    "52-lock-keypad": [
+      "33-lock-memory",
+      "46-keypad"
     ]
   }
 }
