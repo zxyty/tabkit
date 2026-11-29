@@ -14,21 +14,40 @@ function lead(group: THREE.Group, from: THREE.Vector3, hole: THREE.Vector3, colo
   group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 72, 0.7, 10), std(color, 0.46)), rod(end, V(hole.x, hole.y - 3, hole.z), 0.32, mat.solder), box(2.4, 5, 2.4, mat.blackPlastic, hole.x, hole.y + 4.6, hole.z));
 }
 
+/** 一片叶子：中间鼓起来、叶尖往下垂、两边微微翘起（沿 x 伸出去，面朝 +z） */
+function leafGeo(len: number, wid: number) {
+  const g = new THREE.PlaneGeometry(1, 1, 12, 4), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const u = p.getX(i) + 0.5, v = p.getY(i) * 2, hw = (wid / 2) * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.72)), 0.8); p.setXYZ(i, u * len, v * hw, Math.sin(u * Math.PI) * len * 0.09 - u * u * len * 0.16 + Math.abs(v) * hw * 0.3); }
+  g.computeVertexNormals(); return g;
+}
 /** 花盆、土和一株小苗，加上插在土里的土壤湿度探头。湿度决定土色、叶子是挺着还是耷拉着 */
 export function buildGardenSensor(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), clay = std('#a5593a', 0.75);
+  // 陶盆：烧出来的颜色不均匀，有细砂点和拉坯留下的横纹，盆底一圈因为渗水颜色深，盆沿下面有泛出来的白碱
+  const clayTex = canvasTexture(512, 256, (g, W, H) => {
+    g.fillStyle = '#f4ece6'; g.fillRect(0, 0, W, H); let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let y = 0; y < H; y += 3) { g.fillStyle = 'rgba(120,70,40,' + (0.03 + rnd() * 0.07) + ')'; g.fillRect(0, y, W, 1 + rnd() * 2); }
+    for (let i = 0; i < 2600; i++) { const v = rnd(); g.fillStyle = v < 0.5 ? 'rgba(90,50,30,' + (0.1 + rnd() * 0.22) + ')' : 'rgba(255,245,235,' + (0.1 + rnd() * 0.25) + ')'; g.beginPath(); g.arc(rnd() * W, rnd() * H, 0.5 + rnd() * 1.6, 0, 7); g.fill(); }
+    for (let i = 0; i < 26; i++) { const x = rnd() * W, y = H * (0.55 + rnd() * 0.25), r = 14 + rnd() * 34, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,250,240,0.32)'); gr.addColorStop(1, 'rgba(255,250,240,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    const damp = g.createLinearGradient(0, 0, 0, H * 0.3); damp.addColorStop(0, 'rgba(60,30,18,0.5)'); damp.addColorStop(1, 'rgba(60,30,18,0)'); g.fillStyle = damp; g.fillRect(0, 0, W, H * 0.3);
+  }); clayTex.wrapS = THREE.RepeatWrapping;
+  const group = new THREE.Group(), clay = new THREE.MeshStandardMaterial({ color: '#b2603d', map: clayTex, roughness: 0.82 });
   const wall = new THREE.Mesh(new THREE.LatheGeometry([[R_BOT - 1, 0], [R_BOT, 0], [R_TOP, POT_H - 5], [R_TOP + 2.2, POT_H - 5], [R_TOP + 2.2, POT_H], [R_TOP - 1, POT_H], [R_TOP - 2.4, POT_H - 5], [R_BOT - 1.6, 1.4], [0.001, 1.4]].map(([x, y]) => new THREE.Vector2(x, y)), 56), clay); wall.position.copy(POT);
   const saucer = cyl(R_BOT + 5, 2, std('#8c4a30', 0.8), POT.x, 1, POT.z, 48, R_BOT + 4);
   const soilTex = canvasTexture(256, 256, (g) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 1400; i++) { const v = 150 + rnd() * 105; g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(rnd() * 256, rnd() * 256, 1 + rnd() * 3.4, 0, 7); g.fill(); } });
   const soilM = new THREE.MeshStandardMaterial({ color: '#7a5535', map: soilTex, roughness: 0.95 }), soil = cyl(R_TOP - 2.2, 2, soilM, POT.x, SOIL_Y - 1, POT.z, 56);
   const puddle = new THREE.Mesh(new THREE.CircleGeometry(R_TOP - 5, 48), new THREE.MeshPhysicalMaterial({ color: '#5d8fb8', roughness: 0.05, transparent: true, opacity: 0, depthWrite: false })); puddle.rotation.x = -Math.PI / 2; puddle.position.set(POT.x, SOIL_Y + 0.12, POT.z); puddle.userData.noShadow = true;
   group.add(saucer, wall, soil, puddle);
-  // 小苗：一根茎，四对叶子；缺水时叶子耷拉下去
-  const stemM = std('#4f8f3a', 0.7), leafM = new THREE.MeshStandardMaterial({ color: '#4fae3f', roughness: 0.6, side: THREE.DoubleSide });
-  const plantAt = V(POT.x - 6, SOIL_Y, POT.z - 2); group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([plantAt.clone(), plantAt.clone().add(V(1, 14, 0.5)), plantAt.clone().add(V(-0.5, 27, 0))]), 24, 0.9, 8), stemM));
+  // 土面不是平的：散着土块，还有几粒白色的珍珠岩
+  { let s = 23; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), perlite = std('#e9e5d9', 0.9);
+    for (let i = 0; i < 46; i++) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (R_TOP - 5), white = i % 6 === 0, lump = new THREE.Mesh(new THREE.IcosahedronGeometry(white ? 0.7 + rnd() * 0.5 : 0.9 + rnd() * 1.7, 0), white ? perlite : soilM); lump.position.set(POT.x + Math.cos(a) * r, SOIL_Y + 0.15, POT.z + Math.sin(a) * r); lump.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); lump.scale.y = 0.6; group.add(lump); } }
+  // 小苗：一根茎，五对叶子（有叶脉，越往上越小），顶上一个芽；缺水时叶子耷拉下去
+  const veins = canvasTexture(256, 128, (g, W, H) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H); const sh = g.createLinearGradient(0, 0, 0, H); sh.addColorStop(0, 'rgba(0,40,0,0.22)'); sh.addColorStop(0.5, 'rgba(0,40,0,0)'); sh.addColorStop(1, 'rgba(0,40,0,0.22)'); g.fillStyle = sh; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(225,255,205,0.9)'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke(); g.lineWidth = 1.4; g.strokeStyle = 'rgba(225,255,205,0.6)'; for (let k = 1; k < 8; k++) { const x = k * W / 8.5; for (const d of [-1, 1]) { g.beginPath(); g.moveTo(x, H / 2); g.quadraticCurveTo(x + 18, H / 2 + d * H * 0.2, x + 34, H / 2 + d * H * 0.46); g.stroke(); } } });
+  const stemM = std('#4f8f3a', 0.7), leafM = new THREE.MeshStandardMaterial({ color: '#4fae3f', map: veins, roughness: 0.55, side: THREE.DoubleSide }), leafG = leafGeo(16, 9.5);
+  const plantAt = V(POT.x - 6, SOIL_Y, POT.z - 2); group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([plantAt.clone(), plantAt.clone().add(V(1.2, 13, 0.6)), plantAt.clone().add(V(-0.8, 26, -0.4)), plantAt.clone().add(V(0.3, 37, 0))]), 32, 0.95, 8), stemM)); { const bud = new THREE.Mesh(new THREE.SphereGeometry(1.5, 12, 10), std('#63b548', 0.6)); bud.scale.set(0.8, 1.3, 0.8); bud.position.copy(plantAt).add(V(0.3, 38, 0)); group.add(bud); }
   const shape = new THREE.Shape(); shape.moveTo(0, 0); shape.quadraticCurveTo(5, 5.5, 14, 0.6); shape.quadraticCurveTo(7, -5.5, 0, 0);
   const leaves: THREE.Group[] = [];
-  [[9, 0.2, 1], [15, 1.9, 0.92], [20.5, 3.6, 0.8], [26.5, 5.2, 0.6]].forEach(([y, turn, k]) => { for (const side of [0, Math.PI]) { const holder = new THREE.Group(); holder.position.copy(plantAt).add(V(0.4, y, 0)); holder.rotation.y = turn + side; const tilt = new THREE.Group(), leaf = new THREE.Mesh(new THREE.ShapeGeometry(shape, 16), leafM); leaf.rotation.x = -Math.PI / 2; leaf.scale.setScalar(k); tilt.add(leaf); holder.add(tilt); group.add(holder); leaves.push(tilt); } });
+  [[8, 0.2, 0.82], [15, 1.9, 1], [22, 3.6, 0.92], [29, 5.2, 0.72], [34.5, 0.9, 0.48]].forEach(([y, turn, k]) => { for (const side of [0, Math.PI]) { const holder = new THREE.Group(); holder.position.copy(plantAt).add(V(0.4, y, 0)); holder.rotation.y = turn + side; const tilt = new THREE.Group(), leaf = new THREE.Mesh(leafG, leafM); leaf.rotation.x = -Math.PI / 2; leaf.scale.setScalar(k); tilt.add(leaf); holder.add(tilt); group.add(holder); leaves.push(tilt); } });
   // 探头：一块长条电路板插在土里，上面露出接插件
   const probe = new THREE.Group(), px = POT.x + 9, pz = POT.z + 6;
   const blade = new THREE.Shape(); blade.moveTo(-11.5, 0); blade.lineTo(11.5, 0); blade.lineTo(11.5, -86); blade.lineTo(0, -98); blade.lineTo(-11.5, -86); blade.closePath();      // 98 × 23mm（DFRobot SEN0193）

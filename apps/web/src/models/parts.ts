@@ -99,9 +99,12 @@ export function buildPlug(hole: THREE.Vector3, color: string): { group: THREE.Gr
 }
 
 /** 两个插头之间的导线走的曲线：从插头顶上直着出来，拱起一个弧再落下去 */
-export function wireCurve(a: THREE.Vector3, b: THREE.Vector3): THREE.Curve<THREE.Vector3> {
-  const flat = Math.hypot(b.x - a.x, b.z - a.z), lift = Math.min(26, 5 + flat * 0.2), high = Math.max(a.y, b.y) + lift;
-  const path = new THREE.CubicBezierCurve3(a.clone(), V(a.x + (b.x - a.x) * 0.06, high + lift * 0.22, a.z + (b.z - a.z) * 0.06), V(b.x - (b.x - a.x) * 0.06, high + lift * 0.22, b.z - (b.z - a.z) * 0.06), b.clone());
+/** seed：每根线一个固定的数。杜邦线是有点硬的软线，插上以后没有两根弯得一模一样：拱起的高度、往哪边歪、哪一头更陡都略有不同。不给 seed 就是居中的标准弧线 */
+export function wireCurve(a: THREE.Vector3, b: THREE.Vector3, seed?: number): THREE.Curve<THREE.Vector3> {
+  const frac = (x: number) => x - Math.floor(x), r1 = seed == null ? 0.5 : frac(Math.sin(seed * 12.9898) * 43758.5453), r2 = seed == null ? 0.5 : frac(Math.sin(seed * 78.233) * 12543.21), r3 = seed == null ? 0.5 : frac(Math.sin(seed * 39.425) * 24634.63);
+  const dx = b.x - a.x, dz = b.z - a.z, flat = Math.hypot(dx, dz), lift = Math.min(26, 5 + flat * 0.2) * (0.86 + 0.28 * r1), high = Math.max(a.y, b.y) + lift;
+  const sway = flat > 1 ? (r2 - 0.5) * Math.min(11, flat * 0.13) : 0, nx = flat > 1 ? -dz / flat : 0, nz = flat > 1 ? dx / flat : 0, lean = 0.03 + 0.08 * r3;
+  const path = new THREE.CubicBezierCurve3(a.clone(), V(a.x + dx * lean + nx * sway, high + lift * 0.22, a.z + dz * lean + nz * sway), V(b.x - dx * (0.11 - lean) + nx * sway * 0.7, high + lift * (0.1 + 0.2 * r2), b.z - dz * (0.11 - lean) + nz * sway * 0.7), b.clone());
   return path;
 }
 

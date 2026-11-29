@@ -162,6 +162,9 @@ export function buildRouter(def: any, ssid: string, locked: boolean): RouterMode
   // 背面：两个网口和一个电源口
   for (const x of [-15, 0]) { group.add(box(12, 9.5, 0.5, dark, x, 1.4 + bh * 0.48, -bd / 2 - 0.05), box(9.6, 6.6, 0.3, mat.blackMatte, x, 1.4 + bh * 0.5, -bd / 2 - 0.32), box(6, 0.5, 0.2, mat.gold, x, 1.4 + bh * 0.66, -bd / 2 - 0.46)); }
   const jack = cyl(3.2, 0.7, dark, 16, 1.4 + bh * 0.48, -bd / 2 - 0.1, 24); jack.rotation.x = Math.PI / 2; const hole = cyl(1.8, 0.4, mat.blackMatte, 16, 1.4 + bh * 0.48, -bd / 2 - 0.5, 20); hole.rotation.x = Math.PI / 2; group.add(jack, hole);
+  // 电源线：圆插头插在背面的电源口上，线落到桌面往后走（路由器是要插电的）
+  { const y = 1.4 + bh * 0.48, z = -bd / 2, plugM = std('#1b1c1f', 0.5), barrel = cyl(2.5, 9, plugM, 16, y, z - 5.2, 18); barrel.rotation.x = Math.PI / 2; const relief = cyl(1.7, 5, plugM, 16, y, z - 12, 14, 2.3); relief.rotation.x = -Math.PI / 2;
+    const cord = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(16, y, z - 13), V(16.5, y - 1.5, z - 22), V(19, 1.6, z - 36), V(27, 1.3, z - 60), V(22, 1.3, z - 100), V(34, 1.3, z - 170)]), 64, 1.15, 10), std('#1d1e21', 0.6)); group.add(barrel, relief, cord); }
   // 天线：机身后角上的转轴 + 上细下粗的天线棒
   for (const s of [-1, 1]) {
     const x = s * (bw / 2 - 8), y = 1.4 + bh * 0.72, z = -bd / 2 - 3;

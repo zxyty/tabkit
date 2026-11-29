@@ -241,7 +241,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       const color = new THREE.Color(w.color ?? '#e5c07b'), hex = '#' + color.getHexString();
       const ends = ([['from', a], ['to', b]] as const).map(([end, hole]) => { if (EXTRA.has(w[end]) && !HEADER.has(w[end])) { const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.4, 10), metal); tip.rotation.x = Math.PI / 2; tip.position.set(hole.x, hole.y, hole.z - 1.0); tip.userData.wire = w.id; tip.userData.end = end; dyn.add(tip); return hole.clone().add(new THREE.Vector3(0, 0, 0.6)); }      // 接在螺丝端子上的那一头：剥出来的线芯插进进线口，没有杜邦头
         const m = buildPlug(hole, hex); m.group.traverse((o) => { o.userData.wire = w.id; o.userData.end = end; }); dyn.add(shadow(m.group)); return m.exit; });
-      const curve = wireCurve(ends[0], ends[1]);
+      const curve = wireCurve(ends[0], ends[1], [...w.id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7));
       const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0 });
       const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.7, 12), mat); tube.userData.wire = w.id; dyn.add(shadow(tube));
       // 电流：沿线跑的小亮点，密度和速度跟电流大小走
