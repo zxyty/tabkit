@@ -1,0 +1,101 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bb2",
+      "type": "perfboard-5x7",
+      "attrs": {
+        "dock": "right"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c5",
+        "2": "bb:c9"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:d9",
+        "K": "bb:d10"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb2:c5",
+        "2": "bb2:c9"
+      }
+    },
+    {
+      "id": "led2",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "bb2:d9",
+        "K": "bb2:d10"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "k1",
+      "from": "uno:D9",
+      "to": "bb:a5",
+      "color": "#ff453a"
+    },
+    {
+      "id": "g1",
+      "from": "bb:a10",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "k2",
+      "from": "uno:D10",
+      "to": "bb2:d5",
+      "color": "#30d158"
+    },
+    {
+      "id": "s1",
+      "from": "bb2:c5",
+      "to": "bb2:d5",
+      "solder": true
+    },
+    {
+      "id": "g2",
+      "from": "bb2:e10",
+      "to": "uno:GND2",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "s3",
+      "from": "bb2:d10",
+      "to": "bb2:e10",
+      "solder": true
+    }
+  ]
+}

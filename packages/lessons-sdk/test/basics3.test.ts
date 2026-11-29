@@ -168,3 +168,10 @@ test('小夜灯两关：空板子通电不出错只是没做到；只做感光�
   // 洞洞板上照面包板的习惯摆（脚落在同一列但不连焊锡）：不亮
   const f = after(B, 3), lazy = { ...f.diagram, wires: f.diagram.wires.filter((w: any) => !w.solder) }, c = await run(B, lazy, f.code); assert.equal(passed(c, 'night'), false, '不连焊锡：' + why(c));
 });
+
+test('总览课：面包板和洞洞板摆在一起，同一个电路。面包板上的灯亮，洞洞板上的不亮（挨着的两个孔没连）；补一道焊锡两盏都亮', { skip }, async () => {
+  const { compareWiring } = await import('../../board/src/schematic.ts');
+  const L = load('55-overview'), a = await run(L); assert.equal(passed(a, 'bread'), true, why(a)); assert.equal(passed(a, 'perf'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  assert.equal(compareWiring(L.start, L.lesson.target, defs).items.length, 1);
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b)); assert.equal(compareWiring(f.diagram, L.lesson.target, defs).ok, true);
+});

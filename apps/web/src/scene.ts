@@ -467,7 +467,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     if (name === 'field' && fieldCfg) { const [W, H] = fieldCfg.arena as [number, number], cx = FIELD_X + W * 5; controls.maxDistance = 6000; scene.fog = null; camera.far = 12000; camera.updateProjectionMatrix(); controls.target.set(cx, FLOOR_Y + 40, 0); camera.position.set(cx - W * 0.6, FLOOR_Y + W * 10.5, H * 10 * 1.9); return; }
     controls.maxDistance = 520; if (!scene.fog) scene.fog = new THREE.Fog('#17140f', 520, 1100); camera.far = 3000; camera.updateProjectionMatrix();
     if (name === 'esp' && espAt) { camera.position.set(espAt.x - 6, 62, espAt.z + 70); controls.target.copy(espAt); return; }
-    if (uno && VIEWS[name]) { camera.position.copy(VIEWS[name][0]); controls.target.copy(VIEWS[name][1]); if (name === 'desk' && diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'keypad')) { camera.position.add(new THREE.Vector3(0, 42, 62)); controls.target.add(new THREE.Vector3(0, 0, 34)); } return; }      // 键盘摆在前面的桌面上：镜头退远、往前看一点
+    if (uno && VIEWS[name]) { camera.position.copy(VIEWS[name][0]); controls.target.copy(VIEWS[name][1]); if (name === 'desk' && diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'keypad')) { camera.position.add(new THREE.Vector3(0, 42, 62)); controls.target.add(new THREE.Vector3(0, 0, 34)); }
+      if (name === 'desk' || name === 'top') { const far = Math.max(...[...BBS.values()].map((b) => b.x)) - BB.x; if (far > 10) { const k = name === 'top' ? 1.2 : 0.78; camera.position.add(new THREE.Vector3(far / 2, far * k, name === 'top' ? 0 : far * 1.05)); controls.target.add(new THREE.Vector3(far / 2, 0, 0)); } }      // 右边还拼着一块板：镜头往右挪、退远，两块都装下
+      return; }      // 键盘摆在前面的桌面上：镜头退远、往前看一点
     // 没有 Uno：按面包板（和电池盒）占的范围取景
     const xs = [...BBS.values()].map((b) => b.x), zs = [...BBS.values()].map((b) => b.z), hasBat = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'battery'), hasAp = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'wifi-ap');
     const hasGarden = diagram.parts.some((p) => p.type === 'soil-sensor' || p.type === 'water-pump');          // 花盆和水箱摆在面包板右边，路由器在这种场景里挪到了后面

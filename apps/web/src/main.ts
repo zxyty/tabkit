@@ -89,7 +89,7 @@ document.body.classList.toggle('bench', BENCH);
   ($('lessonPick') as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; location.search = v[0] === 'L' ? `?lesson=${v.slice(1)}` : `?bench=${v[0] === 'N' ? newProject(v.slice(1), defs).id : v.slice(1)}`; }; }
 let xray = false;
 const keyName = (id: string) => (id.includes('#') && defs[diagram.parts.find((p) => p.id === id.split('#')[0])?.type ?? '']?.model?.kind === 'keypad' ? `${id.slice(id.indexOf('#') + 1)} 键` : id);
-const BOARD_NAME = startDiagram.parts.some((p: any) => defs[p.type]?.breadboard?.isolated) ? '洞洞板' : '面包板';
+const BOARD_NAME = !startDiagram.parts.some((p: any) => defs[p.type]?.breadboard?.isolated) ? '面包板' : startDiagram.parts.some((p: any) => defs[p.type]?.breadboard && !defs[p.type].breadboard.isolated) ? '板子' : '洞洞板';
 function setXray(on: boolean) { xray = on; scene.xray(on); $('xrayBtn')?.setAttribute('aria-pressed', String(on)); }
 function setView(v: string) { scene.view(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.v === v))); }
 put($('views'), ...(isEsp ? [['desk', '桌面'], ['esp', '开发板'], ['top', '俯视']] : hasBoard ? [['desk', '桌面'], ['uno', '开发板'], ['board', BOARD_NAME], ['top', '俯视']] : [['desk', '桌面'], ['board', BOARD_NAME], ['top', '俯视']]).map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: () => setView(v) }, t)),
