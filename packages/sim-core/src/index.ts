@@ -317,8 +317,8 @@ export class Sim {
     const c = this.circuit.comps.find((x) => x.id === id) as Resistor | undefined; if (!c || c.kind !== 'resistor') throw new Error(`没有按键 ${id}`);
     c.ohms = pressed ? SWITCH_ON : SWITCH_OFF; this.touch(); this.events.push({ t: this.t, kind: 'press', id, pressed });
     if (!this.real.bounce) return;
-    // 金属触点碰上 / 分开时会弹几下：1–3 次，每次断开约 1 毫秒，5 毫秒左右稳定（实物从不到 1 毫秒到十几毫秒都有，这里的时间精度是 1 毫秒）
-    const flips = 1 + Math.floor(this.rand() * 3);
+    // 金属触点碰上 / 分开时会弹几下：1–2 次，每次断开约 1 毫秒，最多 4 毫秒稳定。欧姆龙 B3F 手册写弹跳时间最长 5 毫秒；便宜的按键会更久。这里的时间精度是 1 毫秒
+    const flips = 1 + Math.floor(this.rand() * 2);
     for (let k = 0; k < flips; k++) { this.later.push({ t: this.t + (2 * k + 1) * this.dt, fn: () => { c.ohms = pressed ? SWITCH_OFF : SWITCH_ON; this.touch(); } }, { t: this.t + (2 * k + 2) * this.dt, fn: () => { c.ohms = pressed ? SWITCH_ON : SWITCH_OFF; this.touch(); } }); }
     this.later.sort((a, b) => a.t - b.t); this.events.push({ t: this.t, kind: 'bounce', id, pressed, flips, ms: 2 * flips });
   }

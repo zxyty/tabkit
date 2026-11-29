@@ -30,7 +30,7 @@
       "470u": {
         "farads": 0.00047,
         "dia": 8,
-        "h": 12,
+        "h": 11.5,
         "pitch": 3.5,
         "mark": "470µF",
         "label": "470µF"
@@ -124,5 +124,13 @@
     },
     "price_cny": 0.1
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "sources": [
+    "https://www.nichicon.co.jp/english/series_items/catalog_pdf/e-uvr.pdf"
+  ],
+  "mechanical": {
+    "note": {
+      "zh-CN": "尺寸对照 Nichicon UVR 系列的手册（16V 这一档）：470µF 是 8 × 11.5mm，1000µF 是 10 × 16mm；引脚间距随直径走——6.3mm 的是 2.5mm，8mm 的是 3.5mm，10mm 的是 5.0mm；引脚直径 0.5–0.6mm。10µF（5 × 11）和 100µF（6.3 × 11）这两档在读到的表里没找到 16V 的那一行，是照常见实物画的。"
+    }
+  }
 }

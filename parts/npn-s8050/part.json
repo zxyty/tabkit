@@ -106,5 +106,10 @@
   "license": "Apache-2.0",
   "sources": [
     "https://mccsemi.com/pdf/products/S8050(TO-92)-V1.pdf"
-  ]
+  ],
+  "mechanical": {
+    "note": {
+      "zh-CN": "TO-92 外壳按 MCC 的 S8050 手册外形图：高 4.30–4.70mm、宽 4.30–4.70mm、厚 3.30–3.70mm，引脚 0.38–0.55mm、长至少 12.7mm；这里画的是 4.5 × 4.5 × 3.5mm。三只脚原本相隔 1.27mm，插面包板时掰开成相邻三个孔。"
+    }
+  }
 }

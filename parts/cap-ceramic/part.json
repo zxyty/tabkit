@@ -83,5 +83,13 @@
     },
     "price_cny": 0.05
   },
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "sources": [
+    "https://www.vishay.com/docs/45171/kseries.pdf"
+  ],
+  "mechanical": {
+    "note": {
+      "zh-CN": "对照 Vishay K 系列径向独石电容手册的 20 号尺寸：宽最大 5.0mm、高最大 5.0mm、厚最大 3.2mm，引脚间距 2.5 或 5.0mm、直径 0.5mm。这里画的是直径 4.6mm、厚 1.5mm 的圆片，在上限以内；实物有圆片形的（瓷片）也有小方块形的（独石），外形不止一种。"
+    }
+  }
 }

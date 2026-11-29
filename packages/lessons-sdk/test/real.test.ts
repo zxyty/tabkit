@@ -38,7 +38,7 @@ test('按键弹跳：不处理时按 3 下数出不止 3 次；等 20 毫秒再�
   assert.ok(lastNumber(raw) > 3, '开了弹跳、不消抖应该多数：' + lastNumber(raw));
   assert.equal(lastNumber(fixed), 3, '消抖以后：' + lastNumber(fixed));
   const b = raw.events.filter((e: any) => e.kind === 'bounce') as any[];
-  assert.equal(b.length, 6); assert.ok(b.every((e) => e.flips >= 1 && e.flips <= 3 && e.ms <= 6));
+  assert.equal(b.length, 6); assert.ok(b.every((e) => e.flips >= 1 && e.flips <= 2 && e.ms <= 5), '弹跳不超过手册的 5 毫秒');
   const again = await run(diagram, COUNT(false), { ...THREE, real: { bounce: true } }); assert.equal(lastNumber(again), lastNumber(raw), '同样的情景每次结果一样');
   console.log(`   干净的按键 ${lastNumber(clean)} 次；有弹跳不处理 ${lastNumber(raw)} 次；消抖后 ${lastNumber(fixed)} 次`);
 });

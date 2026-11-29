@@ -127,7 +127,7 @@ function bead(t: any, c: Ctx): Built {
 }
 /** TO-92：一面削平的黑色小半圆柱，平面上印着型号（三极管样子的传感器：霍尔、LM35、DS18B20 这一类外壳） */
 function to92(t: any, c: Ctx): Built {
-  const group = new THREE.Group(), R = 2.4, flat = 1.35, H = 4.7, y0 = c.top + 4.6, a = Math.acos(flat / R);
+  const group = new THREE.Group(), R = 2.25, flat = 1.25, H = 4.5, y0 = c.top + 4.6, a = Math.acos(flat / R);
   const sh = new THREE.Shape(); sh.absarc(0, 0, R, -Math.PI / 2 + a, -Math.PI / 2 - a + Math.PI * 2, false); sh.closePath();      // 轮廓在 x–y 平面，slab 把 y 转成 −z：缺口朝 +z（朝着人）
   const body = slab(sh, H, std('#161618', 0.5), 0.12); body.position.set(c.cx, y0, c.cz); group.add(body);
   if (t.mark) { const lines = String(t.mark).split(/\s+/).slice(0, 2); lines.forEach((ln, k) => { const tt = textTex(ln, '#b9bcc3', 48), hh = Math.min(1.25, 3.6 / tt.ratio), o = new THREE.Mesh(new THREE.PlaneGeometry(hh * tt.ratio, hh), new THREE.MeshBasicMaterial({ map: tt.tex, transparent: true, depthWrite: false })); o.position.set(c.cx, y0 + H - 1.3 - k * 1.45, c.cz + flat + 0.02); o.userData.noShadow = true; group.add(o); }); }

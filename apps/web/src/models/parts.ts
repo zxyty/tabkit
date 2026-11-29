@@ -76,7 +76,7 @@ export function buildButton(pins: THREE.Vector3[]): ButtonModel {
     group.add(box(0.5, 1.5, 0.12, mat.steel, c.x + dx * 2.4, y0 + 2.7, c.z + dz * 3.04));       // 盖板折下来扣住底座的小耳朵
   }
   group.add(cyl(1.98, 0.5, mat.blackPlastic, c.x, y0 + 3.25, c.z, 36));
-  const cap = new THREE.Group(), capY = y0 + 4.1;
+  const cap = new THREE.Group(), capY = y0 + 3.5;      // 按帽顶离安装面 4.3mm（欧姆龙 B3F 外形图）
   cap.add(cyl(1.72, 1.35, std('#26262b', 0.34), 0, -0.05, 0, 40), cyl(1.52, 0.18, std('#2c2c32', 0.28), 0, 0.7, 0, 40, 1.72));
   cap.position.set(c.x, capY, c.z); group.add(cap);
   for (const q of pins) {
