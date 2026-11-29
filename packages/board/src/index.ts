@@ -69,7 +69,8 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
     return t;
   };
   for (const p of diagram.parts) for (const [pin, hole] of Object.entries(p.at ?? {})) union(`${p.id}:${pin}`, canon(hole));
-  for (const w of diagram.wires) union(canon(w.from), canon(w.to));
+  for (const w of diagram.wires) { if ((w as any).broken) { canon(w.from); canon(w.to); continue; }      // 里面断了的导线：两头都插着，但是不通（外表看不出来，要用万用表量）
+    union(canon(w.from), canon(w.to)); }
   // 元件内部本来就连在一起的脚：按键同一侧的两只脚、开发板上同一路电源的几根针
   for (const p of diagram.parts) {
     const def = defs[p.type]; if (!def) continue;

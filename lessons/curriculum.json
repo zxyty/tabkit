@@ -5,6 +5,7 @@
       "lessons": [
         "00-breadboard",
         "19-series-parallel",
+        "51-multimeter",
         "20-capacitor"
       ]
     },
@@ -258,6 +259,9 @@
     ],
     "50-perf-layout": [
       "49-perfboard"
+    ],
+    "51-multimeter": [
+      "19-series-parallel"
     ]
   }
 }

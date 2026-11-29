@@ -24,7 +24,7 @@ test('D13 → 电阻 → LED → 地：画成一行，LED 的方向对，最后�
 
 test('每一课的开局电路都排得出来：每个元件恰好出现一次，每只脚标的网络和电路里的一致，没有重叠', () => {
   for (const dir of lessons) {
-    const d = JSON.parse(read(`lessons/${dir}/start.json`)), s = schematic(d, defs), net = buildNetlist(d, defs);
+    const d = JSON.parse(read(`lessons/${dir}/start.json`)), s = schematic(d, defs), net = buildNetlist({ ...d, wires: d.wires.map(({ broken, ...w }: any) => w) }, defs);      // 原理图画的是「接成了什么样」，里面断了的线照样算接着
     const want = d.parts.filter((p: any) => !defs[p.type].breadboard && (defs[p.type].mcu || (defs[p.type].pins?.length && defs[p.type].model))).map((p: any) => p.id).sort();
     assert.deepEqual(s.syms.map((x) => x.id).sort(), want, dir);
     for (const m of s.syms) for (const p of m.pins) assert.equal(p.net, net.netOf(`${m.id}:${p.id}`), `${dir} ${m.id}:${p.id}`);

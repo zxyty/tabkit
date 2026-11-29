@@ -14,8 +14,9 @@ const text = (v: any) => (v && typeof v === 'object' ? String(Object.values(v)[0
 const eng = (v: number, unit: string) => { const a = Math.abs(v); const [k, s] = a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'k'] : a >= 1 || a === 0 ? [1, ''] : a >= 1e-3 ? [1e-3, 'm'] : a >= 1e-6 ? [1e-6, 'µ'] : a >= 1e-9 ? [1e-9, 'n'] : [1e-12, 'p']; return `${+(v / k).toPrecision(3)}${s}${unit}`; };
 const COLOR: Record<string, string> = { red: '红', green: '绿', yellow: '黄', blue: '蓝', white: '白' };
 
-export function schematic(diagram: Diagram, defs: Record<string, PartDef>): Schematic {
-  const net = buildNetlist(diagram, defs), board = diagram.parts.find((p) => defs[p.type]?.mcu), bdef = board ? defs[board.type] : null;
+const whole = (d: Diagram): Diagram => ({ ...d, wires: d.wires.map((w: any) => { const { broken, ...rest } = w; return rest; }) });
+export function schematic(shown: Diagram, defs: Record<string, PartDef>): Schematic {
+  const diagram = whole(shown), net = buildNetlist(diagram, defs), board = diagram.parts.find((p) => defs[p.type]?.mcu), bdef = board ? defs[board.type] : null;
   const pinName = (pin: any) => String(pin.label ?? pin.id).replace(/^GND\d+$/, 'GND');
   // ── 每个网络叫什么 ──
   const names: Record<string, string> = {}, kind: Record<string, 'gnd' | 'power' | 'signal'> = {}; let auto = 0;
@@ -100,7 +101,7 @@ export type WiringDiff = { ok: boolean; items: string[] };
 /** 桌上现在的接法和目标接法差在哪。只比谁和谁连在一起：插在哪个孔、用了几根线、走不走电源轨都不管；电阻、按键、瓷片电容两头对调不算错 */
 export function compareWiring(now: Diagram, target: Diagram, defs: Record<string, PartDef>): WiringDiff {
   const groups = (d: Diagram) => {
-    const net = buildNetlist(d, defs), out: string[][] = [];
+    const net = buildNetlist(whole(d), defs), out: string[][] = [];
     for (const terms of Object.values(net.nets)) {
       const keys: string[] = [];
       for (const t of terms) { const [id, pin] = t.split(':'), p = d.parts.find((q) => q.id === id), def = p && defs[p.type]; if (!p || !def || def.breadboard) continue; const q = (def.pins ?? []).find((x: any) => x.id === pin); if (!q) continue;
