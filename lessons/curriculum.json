@@ -51,6 +51,7 @@
         "26-smoothing",
         "28-eeprom",
         "24-servo-power",
+        "29-motor-driver",
         "27-troubleshoot"
       ]
     },
@@ -148,6 +149,10 @@
     ],
     "28-eeprom": [
       "23-debounce"
+    ],
+    "29-motor-driver": [
+      "24-servo-power",
+      "18-pwm-flyback"
     ]
   }
 }

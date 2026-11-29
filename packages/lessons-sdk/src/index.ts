@@ -165,6 +165,11 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const { id, volts, what } = x.spike_max, peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'peak' && e.id === id) as any[]).map((e) => e.volts), ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => { const c = sim.circuit.comps.find((q) => q.id === id) as any; return c ? (e.v[c.c] ?? 0) - (e.v[c.e] ?? 0) : 0; }));
       return { ...x, pass: peak <= volts, peak, detail: peak <= volts ? `${what}最高 ${peak.toFixed(1)}V` : `${what}冲到过 ${peak.toFixed(1)}V，超过了 ${volts}V` };
     }
+    if (x.spin) {                                                         // 马达在指定的几个时刻往哪边转：1 正转、-1 反转、0 停着
+      const { motor, at } = x.spin as { motor: string; at: Array<[number, number]> }, rs = sim.events.filter((e) => e.kind === 'reading') as any[], names: Record<string, string> = { '1': '正转', '-1': '反转', '0': '停着' };
+      const seen = at.map(([t, want]) => { const wv = [...rs].reverse().find((e) => e.t <= t)?.w?.[motor] ?? 0; return { t, want, got: Math.abs(wv) < 20 ? 0 : wv > 0 ? 1 : -1 }; }), bad = seen.find((q) => q.got !== q.want);
+      return { ...x, pass: !bad, detail: bad ? `第 ${bad.t} 秒时马达${names[bad.got]}，应该${names[bad.want]}` : seen.map((q) => `第 ${q.t} 秒${names[q.got]}`).join('，') };
+    }
     if (x.speeds) {                                                       // 电机在两段时间里的平均转速：快的那段要转得快，慢的那段要明显慢、但没停
       const { motor, fast, slow, ratio, min } = x.speeds, rs = sim.events.filter((e) => e.kind === 'reading') as any[];
       const avg = ([a, b]: [number, number]) => { let sum = 0; const n = 100; for (let k = 0; k < n; k++) { const t = a + ((k + 0.5) / n) * (b - a); sum += Math.abs([...rs].reverse().find((e) => e.t <= t)?.w?.[motor] ?? 0); } return sum / n; };

@@ -62,3 +62,13 @@ test('EEPROM：变量复位后归零；存进 EEPROM 能接着数但全新的板
   const f = after(L, 3), c = await run(L, f.diagram, f.code); assert.equal(c.pass, true, said(c) + ' | ' + why(c));
   console.log('   变量：' + said(a) + '\n   只存不认 255：' + said(b) + '\n   修好：' + said(c));
 });
+
+test('电机驱动板：开局能正转但不会反转、从板子取电超限；改接电池后供电过关；改对程序后正转、停、反转、停', { skip }, async () => {
+  const L = load('29-motor-driver'), a = await run(L);
+  assert.equal(passed(a, 'dir'), false, why(a)); assert.equal(passed(a, 'supply'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  const mid = after(L, 2), b = await run(L, mid.diagram, mid.code); assert.equal(passed(b, 'supply'), true, why(b)); assert.equal(passed(b, 'dir'), false, why(b));
+  const f = after(L, 3), c = await run(L, f.diagram, f.code); assert.equal(c.pass, true, why(c));
+  const ws = (c.events.filter((e: any) => e.kind === 'reading') as any[]).map((e) => e.w?.m1 ?? 0), amps = Math.max(...(c.events.filter((e: any) => e.kind === 'reading') as any[]).map((e) => Math.abs(e.i.m1 ?? 0)));
+  assert.ok(Math.max(...ws) > 300 && Math.min(...ws) < -300, '正反两个方向都要转起来：' + Math.max(...ws) + ' / ' + Math.min(...ws));
+  console.log('   开局：' + why(a) + '\n   修好：' + why(c) + '\n   最高转速 ' + Math.round(Math.max(...ws) * 9.55) + ' / ' + Math.round(Math.min(...ws) * 9.55) + ' 转每分，马达电流最大 ' + amps.toFixed(2) + 'A');
+});

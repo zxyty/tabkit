@@ -122,6 +122,14 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
         { id: p.id + '#no', kind: 'resistor', a: n('com'), b: n('no'), ohms: SWITCH_OFF, ratings, label: `${text(def.name)}的常开触点` });
       for (const k of ['', '#in', '#nc', '#no']) owner[p.id + k] = { part: p.id };
     }
+    else if (m?.kind === 'hbridge') {                                     // 电机驱动（H 桥）：两个输出各有一只上管（接电源）和一只下管（接地），哪只导通由 sim-core 按输入脚决定
+      const n = (k: string) => netOf(`${p.id}:${m[k]}`), P = m.params, name = text(def.name);
+      comps.push({ id: p.id, kind: 'resistor', a: n('vcc'), b: n('gnd'), ohms: P.idle_ohms, label: name },
+        { id: p.id + '#ia', kind: 'resistor', a: n('ia'), b: n('gnd'), ohms: P.in_ohms, label: `${name}的输入 A` }, { id: p.id + '#ib', kind: 'resistor', a: n('ib'), b: n('gnd'), ohms: P.in_ohms, label: `${name}的输入 B` },
+        { id: p.id + '#ha', kind: 'resistor', a: n('vcc'), b: n('oa'), ohms: SWITCH_OFF, label: `${name}的输出 A` }, { id: p.id + '#la', kind: 'resistor', a: n('oa'), b: n('gnd'), ohms: SWITCH_OFF, label: `${name}的输出 A` },
+        { id: p.id + '#hb', kind: 'resistor', a: n('vcc'), b: n('ob'), ohms: SWITCH_OFF, label: `${name}的输出 B` }, { id: p.id + '#lb', kind: 'resistor', a: n('ob'), b: n('gnd'), ohms: SWITCH_OFF, label: `${name}的输出 B` });
+      for (const k of ['', '#ia', '#ib', '#ha', '#la', '#hb', '#lb']) owner[p.id + k] = { part: p.id };
+    }
     else if (m?.kind === 'battery') { comps.push({ id: p.id, kind: 'vsource', a: netOf(`${p.id}:${m.pos}`), b: netOf(`${p.id}:${m.neg}`), volts: m.volts, rs: m.rs, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     else if (m?.kind === 'switch') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: attrs.pressed ? SWITCH_ON : SWITCH_OFF, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     if (def.mcu) {

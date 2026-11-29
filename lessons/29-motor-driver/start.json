@@ -1,0 +1,84 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bat",
+      "type": "battery-2aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "drv",
+      "type": "motor-driver-l9110",
+      "at": {
+        "VCC": "bb:c8",
+        "GND": "bb:c9",
+        "IA": "bb:c10",
+        "IB": "bb:c11",
+        "OA": "bb:c13",
+        "OB": "bb:c14"
+      }
+    },
+    {
+      "id": "m1",
+      "type": "motor-130",
+      "at": {
+        "POS": "bb:c26",
+        "NEG": "bb:c27"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "pv",
+      "from": "uno:5V",
+      "to": "bb:a8",
+      "color": "#ff453a"
+    },
+    {
+      "id": "g1",
+      "from": "bb:bn.9",
+      "to": "bb:a9",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "cg",
+      "from": "uno:GND",
+      "to": "bb:bn.3",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "ia",
+      "from": "uno:D5",
+      "to": "bb:a10",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "ib",
+      "from": "uno:D6",
+      "to": "bb:a11",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "oa",
+      "from": "bb:a13",
+      "to": "bb:a26",
+      "color": "#30d158"
+    },
+    {
+      "id": "ob",
+      "from": "bb:b14",
+      "to": "bb:b27",
+      "color": "#0a84ff"
+    }
+  ]
+}

@@ -288,6 +288,20 @@ export class Sim {
       this.touch(); this.events.push({ t: this.t, kind: 'state', id: r.id, on });
     }
   }
+  /** 电机驱动（H 桥）：电源够了才工作。输入一高一低，对应的输出接电源、另一个接地；都低或者都高，两个输出都接地（刹车）。用的是上一毫秒的电压 */
+  private bridges: Array<{ id: string; m: any; net: (k: string) => string; ia: boolean; ib: boolean; key: string }> | null = null;
+  private watchBridges(s: Solution) {
+    this.bridges ??= this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'hbridge').map((p) => { const m = this.defs[p.type].model; return { id: p.id, m, net: (k: string) => this.net.netOf(`${p.id}:${m[k]}`), ia: false, ib: false, key: '' }; });
+    for (const r of this.bridges) {
+      const v = (k: string) => (s.v[r.net(k)] ?? 0) - (s.v[r.net('gnd')] ?? 0), P = r.m.params, level = (k: string, was: boolean) => (v(k) >= P.in_high_volts ? true : v(k) <= P.in_low_volts ? false : was);
+      r.ia = level('ia', r.ia); r.ib = level('ib', r.ib);
+      const on = v('vcc') >= P.min_volts, a = on && r.ia && !r.ib, b = on && r.ib && !r.ia, key = [on, a, b].join();
+      if (key === r.key) continue; r.key = key;
+      const set = (id: string, ohms: number) => { const c = this.circuit.comps.find((x) => x.id === id) as Resistor | undefined; if (c) c.ohms = ohms; };
+      set(r.id + '#ha', a ? P.high_ohms : SWITCH_OFF); set(r.id + '#la', on && !a ? P.low_ohms : SWITCH_OFF); set(r.id + '#hb', b ? P.high_ohms : SWITCH_OFF); set(r.id + '#lb', on && !b ? P.low_ohms : SWITCH_OFF);
+      this.touch(); this.events.push({ t: this.t, kind: 'state', id: r.id, on: a || b });
+    }
+  }
   /** 改传感器周围的环境（情景里安排的，或者学生自己拨的） */
   setEnv(id: string, env: { temp?: number; humidity?: number }) {
     const s = this.sensors.get(id); if (!s) throw new Error(`没有传感器 ${id}`);
@@ -371,7 +385,7 @@ export class Sim {
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
-    this.watchLoads(s); this.watchRelays(s); this.watchSupply(s); if (this.timed.length) this.tickTimed(); if (this.garden) this.tickGarden();
+    this.watchLoads(s); this.watchRelays(s); this.watchBridges(s); this.watchSupply(s); if (this.timed.length) this.tickTimed(); if (this.garden) this.tickGarden();
     for (const [id, v] of Object.entries(s.vpeak ?? {})) if (v > (this.peakSeen[id] ?? 0) + 0.3) { this.peakSeen[id] = v; this.events.push({ t: this.t, kind: 'peak', id, volts: +v.toFixed(2) }); }
     // 电机转没转（转速超过每秒 20 弧度，约每分钟 190 转，才算转起来）
     const w = this.circuit.omega; for (const [id, v] of Object.entries(w)) { const on = Math.abs(v) > 20; if (on !== !!this.spinning[id]) { this.spinning[id] = on; this.events.push({ t: this.t, kind: 'state', id, on }); } }
