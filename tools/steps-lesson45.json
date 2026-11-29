@@ -1,0 +1,16 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-broken",
+  "js": "await tk.start(); tk.setCursor(tk.run.seconds - 0.05); tk.setRight('why'); await new Promise(r => setTimeout(r, 400)); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), field: document.getElementById('field')?.innerText.replace(/\\s+/g, ' '), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 1500
+ },
+ {
+  "name": "3-fixed",
+  "js": "tk.setCode(\"// 避障小车 第 4 关：太近了要先倒车\\nconst int L_A = 5, L_B = 6;      // 左轮驱动板的两个输入\\nconst int R_A = 9, R_B = 10;     // 右轮驱动板的两个输入\\nconst int TRIG = 7, ECHO = 8;    // 车头的超声波\\n\\n// 一个轮子：speed 是 -255 到 255，正的往前，负的往后，0 是停\\nvoid wheel(int a, int b, int speed) {\\n  if (speed >= 0) {\\n    analogWrite(a, speed);\\n    digitalWrite(b, LOW);\\n  } else {\\n    digitalWrite(a, LOW);\\n    analogWrite(b, -speed);\\n  }\\n}\\n\\nvoid drive(int left, int right) {\\n  wheel(L_A, L_B, left);\\n  wheel(R_A, R_B, -right);       // 右轮的马达是对着装的：要它往前滚，得反着转\\n}\\n\\n// 车头前面有多远（厘米）；量不到返回 0\\nlong distance() {\\n  digitalWrite(TRIG, LOW);\\n  delayMicroseconds(2);\\n  digitalWrite(TRIG, HIGH);\\n  delayMicroseconds(10);\\n  digitalWrite(TRIG, LOW);\\n  unsigned long us = pulseIn(ECHO, HIGH, 30000UL);\\n  return us / 58;                // 声音走了来回\\n}\\n\\nvoid setup() {\\n  pinMode(L_A, OUTPUT); pinMode(L_B, OUTPUT);\\n  pinMode(R_A, OUTPUT); pinMode(R_B, OUTPUT);\\n  pinMode(TRIG, OUTPUT); pinMode(ECHO, INPUT);\\n}\\n\\nbool turning = false;            // 是不是正在躲\\n\\nvoid loop() {\\n  long cm = distance();\\n  if (cm > 0 && cm < 8) {                    // 太近了，转不开：先倒车\\n    drive(-150, -150);\\n    delay(400);\\n    return;\\n  }\\n  if (cm > 0 && cm < 20) turning = true;     // 前面不到 20 厘米：开始躲\\n  if (cm == 0 || cm > 35) turning = false;   // 前面空出 35 厘米以上：躲完了\\n  if (turning) {\\n    drive(150, -150);            // 左轮往前、右轮往后：原地往右转\\n  } else {\\n    drive(150, 150);\\n  }\\n  delay(60);\\n}\\n\"); await new Promise(r => setTimeout(r, 300)); await tk.start(); tk.setCursor(tk.run.seconds - 0.05); tk.pick({ part: 'sonar1' }); await new Promise(r => setTimeout(r, 700)); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), field: document.getElementById('field')?.innerText.replace(/\\s+/g, ' '), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 2000
+ }
+]

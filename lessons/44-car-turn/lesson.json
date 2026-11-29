@@ -1,0 +1,174 @@
+{
+  "id": "44-car-turn",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "避障小车",
+    "stage": 3,
+    "of": 4
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "停下以后转开"
+  },
+  "learn": [
+    "两轮车转弯的三种办法：一快一慢、一动一停、一正一反",
+    "离墙近的时候只有原地转才转得开",
+    "转到前面空了为止，不是转一个固定的时间"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half",
+      "count": 2
+    },
+    {
+      "part": "motor-driver-l9110",
+      "count": 2
+    },
+    {
+      "part": "gearmotor-tt",
+      "count": 2
+    },
+    {
+      "part": "hcsr04"
+    },
+    {
+      "part": "battery-2aa"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 20
+    }
+  ],
+  "promises": [
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "12 秒里一次都没有撞上"
+      }
+    },
+    {
+      "id": "roam",
+      "text": {
+        "zh-CN": "一共跑出 250 厘米以上（没有卡在哪里不动）"
+      }
+    },
+    {
+      "id": "power",
+      "text": {
+        "zh-CN": "开发板的电源脚带得动（马达的电不从开发板取）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "roam",
+      "name": {
+        "zh-CN": "通电 12 秒，车在场地里自己跑"
+      },
+      "run": 12,
+      "real": {
+        "supply": true
+      },
+      "car": {
+        "left": "mL",
+        "right": "mR",
+        "sonar": "sonar1",
+        "mirrored": [
+          "mR"
+        ],
+        "gear": 48,
+        "wheel": 3.25,
+        "track": 15,
+        "nose": 10,
+        "width": 18,
+        "arena": [
+          200,
+          120
+        ],
+        "start": [
+          30,
+          60,
+          0
+        ]
+      },
+      "explain": {
+        "safe": {
+          "look": "看场地图上车到墙跟前以后走的那条线：它拐的弯有多大？车头是在哪里碰到墙的？",
+          "think": "「右轮慢一点」拐出来的是一个大弯。开始拐的时候车头离墙只有不到 20 厘米，这个弯还没拐过来，车头的角已经蹭到墙上了。",
+          "part": "mR"
+        }
+      },
+      "expect": [
+        {
+          "promise": "safe",
+          "car": {
+            "safe": 1
+          }
+        },
+        {
+          "promise": "roam",
+          "car": {
+            "travel": 250
+          }
+        },
+        {
+          "promise": "power",
+          "supply": true
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "车是在拐弯，可拐的弯太大，没拐过来就撞了。两个轮子一个往前、一个往后，车会绕着自己的中心原地转，不用往前挪一步。"
+      },
+      "part": "mR"
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "两轮车转弯有三种办法：两个轮子一快一慢，拐一个大弯；一个转一个停，绕着停住的那个轮子转；一正一反，原地转。离障碍近的时候只有最后一种转得开。程序里「转到前面空出 35 厘米为止」比「转半秒」可靠：不管地面滑不滑、电池足不足，都是转到够了才停。开始躲和躲完了用了两个不同的距离（20 和 35），这又是回差，不然车会在 20 厘米那条线上抖。超声波只看正前方很窄的一条：车斜着靠近墙的时候，正前方还很远，车头的角却可能先碰上——实物上常在两边再各加一只传感器。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 3 关：别停在那儿"
+      },
+      "text": {
+        "zh-CN": "停下不算完，要转开接着走。这一关车要在场地里自己跑 12 秒，一次都不能撞。"
+      },
+      "view": "desk",
+      "part": "sonar1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "程序里前面有东西时让右轮慢一点，想往右拐。点「通电运行」，看场地图上它走出来的路线。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import { Ssd1306 } from '../../devices/src/ssd1306.ts';
 import { Aht20 } from '../../devices/src/aht20.ts';
 import { WifiAp } from '../../devices/src/wifi-ap.ts';
 import { Garden, type GardenConfig } from '../../devices/src/garden.ts';
+import { Car, type CarConfig } from '../../devices/src/car.ts';
 import { Servo, HcSr04, Dht11 } from '../../devices/src/timed.ts';
 
 export type SimEvent =
@@ -35,6 +36,8 @@ export type SimEvent =
   /** DHT11 被读了一次：它给出去的数 */
   | { t: number; kind: 'dht'; id: string; temp: number; humidity: number }
   /** 花盆现在的样子：探头那层的湿度、表面还没渗下去的水、水泵开着没、探头在不在土里 */
+  /** 小车这一刻在场地的哪里、朝哪边、车头前面还有多远、是不是顶在墙上 */
+  | { t: number; kind: 'car'; x: number; y: number; deg: number; front: number; hit: boolean; path: number }
   | { t: number; kind: 'garden'; moisture: number; surface: number; pumping: boolean; probe: boolean; pumped: number }
   /** 人往串口里打的字 */
   | { t: number; kind: 'serial-in'; text: string }
@@ -228,6 +231,16 @@ export class Sim {
       const a = Math.round(e.servo.angle); if (a !== e.shown && e.servo.target != null) { e.shown = a; this.events.push({ t: this.t, kind: 'servo', id: e.id, angle: a, us: Math.round(e.servo.lastUs) }); }
     }
   }
+  /** 小车（情景里写了 car 才有）：两只马达的转速决定车怎么走；车头到墙的距离交给超声波 */
+  car: Car | null = null; private carShown = ''; private carAt = -1;
+  setCar(c: CarConfig) { this.car = new Car(c); this.tickCar(true); }
+  private tickCar(first = false) {
+    const car = this.car!, c = car.c, w = this.circuit.omega;
+    if (!first) car.step(this.dt, w[c.left] ?? 0, w[c.right] ?? 0);
+    const front = car.front(), e = c.sonar ? this.timed.find((x) => x.id === c.sonar) : null; if (e?.sonar) e.sonar.distance = Math.max(0, Math.min(500, front));
+    const key = [Math.round(car.x * 2), Math.round(car.y * 2), Math.round(car.deg), car.hit].join();
+    if (key !== this.carShown && (this.t - this.carAt >= 0.02 || first)) { this.carShown = key; this.carAt = this.t; this.events.push({ t: this.t, kind: 'car', x: +car.x.toFixed(2), y: +car.y.toFixed(2), deg: +car.deg.toFixed(1), front: +front.toFixed(1), hit: car.hit, path: +car.path.toFixed(1) }); }
+  }
   /** 花盆（情景里写了 garden 才有）：水泵动没动决定浇没浇水，湿度反过来改土壤传感器的输出 */
   garden: Garden | null = null; private gardenRig: { sensor?: string; pump?: string; applied: number; last: string; at: number } | null = null;
   setGarden(c: Partial<GardenConfig> & { sensor?: string; pump?: string }) {
@@ -288,18 +301,27 @@ export class Sim {
       this.touch(); this.events.push({ t: this.t, kind: 'state', id: r.id, on });
     }
   }
-  /** 电机驱动（H 桥）：电源够了才工作。输入一高一低，对应的输出接电源、另一个接地；都低或者都高，两个输出都接地（刹车）。用的是上一毫秒的电压 */
-  private bridges: Array<{ id: string; m: any; net: (k: string) => string; ia: boolean; ib: boolean; key: string }> | null = null;
+  /** 电机驱动（H 桥）：电源够了才工作。输入 A 高、B 低，输出 A 接电源、B 接地；反过来就反过来；都低或者都高，两个输出都接地（刹车）。
+   *  输入脚上是 PWM 的话，输出也按同样的占空比开关（关的那一段两头都接地，电流在马达里续着）。用的是上一毫秒的电压 */
+  private bridges: Array<{ id: string; m: any; net: (k: string) => string; ia: boolean; ib: boolean; key: string; draw: number; on: boolean }> | null = null;
   private watchBridges(s: Solution) {
-    this.bridges ??= this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'hbridge').map((p) => { const m = this.defs[p.type].model; return { id: p.id, m, net: (k: string) => this.net.netOf(`${p.id}:${m[k]}`), ia: false, ib: false, key: '' }; });
+    this.bridges ??= this.diagram.parts.filter((p) => this.defs[p.type]?.model?.kind === 'hbridge').map((p) => { const m = this.defs[p.type].model; return { id: p.id, m, net: (k: string) => this.net.netOf(`${p.id}:${m[k]}`), ia: false, ib: false, key: '', draw: 0, on: false }; });
     for (const r of this.bridges) {
       const v = (k: string) => (s.v[r.net(k)] ?? 0) - (s.v[r.net('gnd')] ?? 0), P = r.m.params, level = (k: string, was: boolean) => (v(k) >= P.in_high_volts ? true : v(k) <= P.in_low_volts ? false : was);
-      r.ia = level('ia', r.ia); r.ib = level('ib', r.ib);
-      const on = v('vcc') >= P.min_volts, a = on && r.ia && !r.ib, b = on && r.ib && !r.ia, key = [on, a, b].join();
-      if (key === r.key) continue; r.key = key;
-      const set = (id: string, ohms: number) => { const c = this.circuit.comps.find((x) => x.id === id) as Resistor | undefined; if (c) c.ohms = ohms; };
-      set(r.id + '#ha', a ? P.high_ohms : SWITCH_OFF); set(r.id + '#la', on && !a ? P.low_ohms : SWITCH_OFF); set(r.id + '#hb', b ? P.high_ohms : SWITCH_OFF); set(r.id + '#lb', on && !b ? P.low_ohms : SWITCH_OFF);
-      this.touch(); this.events.push({ t: this.t, kind: 'state', id: r.id, on: a || b });
+      // 输入脚上要是接着一只正在输出 PWM 的引脚，就用它的占空比；不然按电压判高低
+      const pwm = (k: string) => this.circuit.comps.find((c) => c.kind === 'pin' && c.mode === 'out' && (c as Pin).duty != null && (c as Pin).node === r.net(k) && !c.id.startsWith(r.id + '#')) as Pin | undefined;
+      const pa = pwm('ia'), pb = pwm('ib'); if (!pa) r.ia = level('ia', r.ia); if (!pb) r.ib = level('ib', r.ib);
+      const da = pa ? pa.duty! : r.ia ? 1 : 0, db = pb ? pb.duty! : r.ib ? 1 : 0, vcc = v('vcc'), on = vcc >= P.min_volts;
+      const outA = on ? da * (1 - db) : 0, outB = on ? db * (1 - da) : 0, freq = pa?.freq ?? pb?.freq, vq = Math.round(vcc * 20) / 20;
+      const key = [on, outA.toFixed(3), outB.toFixed(3), vq].join();
+      if (key !== r.key) {
+        r.key = key;
+        for (const [k, d] of [['#oa', outA], ['#ob', outB]] as const) { const c = this.circuit.comps.find((x) => x.id === r.id + k) as Pin | undefined; if (!c) continue; c.mode = on ? 'out' : 'in'; c.vhigh = vq; if (d > 0.001 && d < 0.999) { c.duty = d; c.freq = freq; c.level = 1; } else { c.duty = undefined; c.freq = undefined; c.level = d >= 0.999 ? 1 : 0; } }
+        this.touch(); const active = outA > 0 || outB > 0; if (active !== r.on) { r.on = active; this.events.push({ t: this.t, kind: 'state', id: r.id, on: active }); }
+      }
+      // 输出给了多少电流，就从模块电源那里取多少（按占空比算平均）：改 VCC–GND 之间那只电阻
+      const iout = Math.abs(s.i[r.id + '#oa'] ?? 0) * outA + Math.abs(s.i[r.id + '#ob'] ?? 0) * outB, draw = on ? iout : 0;
+      if (Math.abs(draw - r.draw) > Math.max(0.002, r.draw * 0.04)) { r.draw = draw; const c = this.circuit.comps.find((x) => x.id === r.id) as Resistor | undefined; if (c) { c.ohms = draw > 1e-5 ? Math.max(0.2, Math.min(P.idle_ohms, vcc / draw)) : P.idle_ohms; this.touch(); } }
     }
   }
   /** 改传感器周围的环境（情景里安排的，或者学生自己拨的） */
@@ -385,7 +407,7 @@ export class Sim {
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
-    this.watchLoads(s); this.watchRelays(s); this.watchBridges(s); this.watchSupply(s); if (this.timed.length) this.tickTimed(); if (this.garden) this.tickGarden();
+    this.watchLoads(s); this.watchRelays(s); this.watchBridges(s); this.watchSupply(s); if (this.timed.length) this.tickTimed(); if (this.garden) this.tickGarden(); if (this.car) this.tickCar();
     for (const [id, v] of Object.entries(s.vpeak ?? {})) if (v > (this.peakSeen[id] ?? 0) + 0.3) { this.peakSeen[id] = v; this.events.push({ t: this.t, kind: 'peak', id, volts: +v.toFixed(2) }); }
     // 电机转没转（转速超过每秒 20 弧度，约每分钟 190 转，才算转起来）
     const w = this.circuit.omega; for (const [id, v] of Object.entries(w)) { const on = Math.abs(v) > 20; if (on !== !!this.spinning[id]) { this.spinning[id] = on; this.events.push({ t: this.t, kind: 'state', id, on }); } }

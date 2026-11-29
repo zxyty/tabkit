@@ -1,0 +1,180 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bb2",
+      "type": "breadboard-half",
+      "attrs": {
+        "dock": "back"
+      }
+    },
+    {
+      "id": "bat",
+      "type": "battery-2aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "drvL",
+      "type": "motor-driver-l9110",
+      "at": {
+        "VCC": "bb:a8",
+        "GND": "bb:a9",
+        "IA": "bb:a10",
+        "IB": "bb:a11"
+      }
+    },
+    {
+      "id": "drvR",
+      "type": "motor-driver-l9110",
+      "at": {
+        "VCC": "bb:a16",
+        "GND": "bb:a17",
+        "IA": "bb:a18",
+        "IB": "bb:a19"
+      }
+    },
+    {
+      "id": "mL",
+      "type": "gearmotor-tt",
+      "at": {
+        "POS": "bb2:h4",
+        "NEG": "bb2:h5"
+      }
+    },
+    {
+      "id": "mR",
+      "type": "gearmotor-tt",
+      "at": {
+        "POS": "bb2:h24",
+        "NEG": "bb2:h25"
+      }
+    },
+    {
+      "id": "sonar1",
+      "type": "hcsr04",
+      "attrs": {
+        "distance": 160
+      },
+      "at": {
+        "VCC": "bb2:c12",
+        "TRIG": "bb2:c13",
+        "ECHO": "bb2:c14",
+        "GND": "bb2:c15"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "cg",
+      "from": "uno:GND",
+      "to": "bb:bn.2",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "lv",
+      "from": "bb:bp.3",
+      "to": "bb:c8",
+      "color": "#ff453a"
+    },
+    {
+      "id": "lg",
+      "from": "bb:bn.3",
+      "to": "bb:c9",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "la",
+      "from": "uno:D5",
+      "to": "bb:c10",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "lb",
+      "from": "uno:D6",
+      "to": "bb:c11",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "rv",
+      "from": "bb:bp.4",
+      "to": "bb:c16",
+      "color": "#ff453a"
+    },
+    {
+      "id": "rg",
+      "from": "bb:bn.4",
+      "to": "bb:c17",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "ra",
+      "from": "uno:D9",
+      "to": "bb:c18",
+      "color": "#30d158"
+    },
+    {
+      "id": "rb",
+      "from": "uno:D10",
+      "to": "bb:c19",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "lo1",
+      "from": "drvL:OA",
+      "to": "bb2:j4",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "lo2",
+      "from": "drvL:OB",
+      "to": "bb2:j5",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "ro1",
+      "from": "drvR:OA",
+      "to": "bb2:j24",
+      "color": "#30d158"
+    },
+    {
+      "id": "ro2",
+      "from": "drvR:OB",
+      "to": "bb2:j25",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "sv",
+      "from": "uno:5V",
+      "to": "bb2:a12",
+      "color": "#ff453a"
+    },
+    {
+      "id": "st",
+      "from": "uno:D7",
+      "to": "bb2:a13",
+      "color": "#bf5af2"
+    },
+    {
+      "id": "se",
+      "from": "uno:D8",
+      "to": "bb2:a14",
+      "color": "#f2f2f7"
+    },
+    {
+      "id": "sg",
+      "from": "uno:GND2",
+      "to": "bb2:a15",
+      "color": "#1c1c1e"
+    }
+  ]
+}

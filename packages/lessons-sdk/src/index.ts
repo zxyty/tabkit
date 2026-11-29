@@ -44,6 +44,7 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
   if (scenario.real) sim.real = { ...scenario.real };
   const preflight = sim.circuit.preflight();
   if (scenario.garden) sim.setGarden(scenario.garden);
+  if (scenario.car) sim.setCar(scenario.car);
   // { at, router: id, power: 'off' | 'on' } = 到这一刻路由器断电 / 来电
   const power = (scenario.steps ?? []).filter((s: any) => s.router).sort((a: any, b: any) => a.at - b.at);
   // { at, garden: { dry?, probe? } } = 到这一刻花盆出点事
@@ -185,6 +186,20 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     if (x.spike_max) {                                                    // 开关瞬间三极管两端的电压从头到尾没超过上限（线圈的反冲）
       const { id, volts, what } = x.spike_max, peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'peak' && e.id === id) as any[]).map((e) => e.volts), ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => { const c = sim.circuit.comps.find((q) => q.id === id) as any; return c ? (e.v[c.c] ?? 0) - (e.v[c.e] ?? 0) : 0; }));
       return { ...x, pass: peak <= volts, peak, detail: peak <= volts ? `${what}最高 ${peak.toFixed(1)}V` : `${what}冲到过 ${peak.toFixed(1)}V，超过了 ${volts}V` };
+    }
+    if (x.car) {                                                          // 小车在场地里：走了多远、偏了多少、离墙多近、最后停在哪
+      const q = x.car as { forward?: { by: number; min: number; turn: number }; safe?: number; stop?: { at: number; front: [number, number] }; travel?: number; turned?: { by: number; min: number } }, ev = sim.events.filter((e) => e.kind === 'car') as any[];
+      if (!ev.length) return { ...x, pass: false, detail: '这个情景里没有小车' };
+      const at = (t: number) => ev.filter((e) => e.t <= t + 1e-9).at(-1) ?? ev[0], s0 = ev[0], norm = (d: number) => ((d + 540) % 360) - 180;
+      if (q.forward) { const e = at(q.forward.by), th = (s0.deg * Math.PI) / 180, along = (e.x - s0.x) * Math.cos(th) + (e.y - s0.y) * Math.sin(th), turn = Math.abs(norm(e.deg - s0.deg)), pass = along >= q.forward.min && turn <= q.forward.turn;
+        return { ...x, pass, detail: pass ? `到第 ${q.forward.by} 秒往前走了 ${Math.round(along)} 厘米，车头偏了 ${Math.round(turn)} 度` : along < q.forward.min && e.path < 3 && turn > 45 ? `到第 ${q.forward.by} 秒车在原地打转（转了 ${Math.round(Math.abs(e.deg - s0.deg))} 度），没往前走` : along < q.forward.min ? `到第 ${q.forward.by} 秒只往前走了 ${Math.round(along)} 厘米（要 ${q.forward.min} 厘米以上）${along < -3 ? '：它在倒着走' : ''}` : `往前走了 ${Math.round(along)} 厘米，可车头偏了 ${Math.round(turn)} 度（最多 ${q.forward.turn} 度）` }; }
+      if (q.safe != null) { const hit = ev.find((e) => e.hit), near = ev.reduce((a, e) => (e.front < a.front ? e : a), ev[0]);
+        return { ...x, pass: !hit && near.front >= q.safe, detail: hit ? `第 ${hit.t.toFixed(1)} 秒车头撞上了` : near.front < q.safe ? `第 ${near.t.toFixed(1)} 秒车头离前面只有 ${near.front.toFixed(0)} 厘米（至少要留 ${q.safe} 厘米）` : `没有撞上，车头离前面最近时还有 ${near.front.toFixed(0)} 厘米` }; }
+      if (q.stop) { const e = at(q.stop.at), b = at(q.stop.at - 0.3), still = Math.hypot(e.x - b.x, e.y - b.y) < 0.6 && Math.abs(norm(e.deg - b.deg)) < 2, ok = still && e.front >= q.stop.front[0] && e.front <= q.stop.front[1];
+        return { ...x, pass: ok, detail: !still ? `第 ${q.stop.at} 秒车还在动` : ok ? `第 ${q.stop.at} 秒车停着，车头离前面 ${e.front.toFixed(0)} 厘米` : `第 ${q.stop.at} 秒车停着，可车头离前面 ${e.front.toFixed(0)} 厘米（要在 ${q.stop.front[0]}–${q.stop.front[1]} 厘米之间）` }; }
+      if (q.travel != null) { const p = ev.at(-1).path; return { ...x, pass: p >= q.travel, detail: `一共跑了 ${Math.round(p)} 厘米${p >= q.travel ? '' : `（要 ${q.travel} 厘米以上）`}` }; }
+      if (q.turned) { const e = at(q.turned.by), d = Math.abs(e.deg - s0.deg); return { ...x, pass: d >= q.turned.min, detail: `到第 ${q.turned.by} 秒车头一共转了 ${Math.round(d)} 度${d >= q.turned.min ? '' : `（要 ${q.turned.min} 度以上）`}` }; }
+      return { ...x, pass: false, detail: '不认识的小车检查' };
     }
     if (x.spin) {                                                         // 马达在指定的几个时刻往哪边转：1 正转、-1 反转、0 停着
       const { motor, at } = x.spin as { motor: string; at: Array<[number, number]> }, rs = sim.events.filter((e) => e.kind === 'reading') as any[], names: Record<string, string> = { '1': '正转', '-1': '反转', '0': '停着' };

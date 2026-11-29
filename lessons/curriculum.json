@@ -95,6 +95,16 @@
         "40-switch-button",
         "41-switch-offline"
       ]
+    },
+    {
+      "title": "项目 · 避障小车",
+      "project": "避障小车",
+      "lessons": [
+        "42-car-straight",
+        "43-car-stop",
+        "44-car-turn",
+        "45-car-reverse"
+      ]
     }
   ],
   "after": {
@@ -216,6 +226,13 @@
     ],
     "41-switch-offline": [
       "38-weather-offline"
+    ],
+    "42-car-straight": [
+      "29-motor-driver",
+      "17-ultrasonic"
+    ],
+    "44-car-turn": [
+      "26-smoothing"
     ]
   }
 }

@@ -72,3 +72,12 @@ test('电机驱动板：开局能正转但不会反转、从板子取电超限�
   assert.ok(Math.max(...ws) > 300 && Math.min(...ws) < -300, '正反两个方向都要转起来：' + Math.max(...ws) + ' / ' + Math.min(...ws));
   console.log('   开局：' + why(a) + '\n   修好：' + why(c) + '\n   最高转速 ' + Math.round(Math.max(...ws) * 9.55) + ' / ' + Math.round(Math.min(...ws) * 9.55) + ' 转每分，马达电流最大 ' + amps.toFixed(2) + 'A');
 });
+
+test('驱动板调速：输入脚给 PWM，马达慢下来但还在转；占空比越大越快；反过来给另一只脚就反转', { skip }, async () => {
+  const L = load('29-motor-driver'), fixed = after(L, 3);
+  const sketch = (a: string, b: string) => `void setup() { pinMode(5, OUTPUT); pinMode(6, OUTPUT); ${a} ${b} } void loop() {}`;
+  const speed = async (a: string, b: string) => { const r = await run(L, fixed.diagram, sketch(a, b), { run: 1.2, real: {}, expect: [] }); return (r.events.filter((e: any) => e.kind === 'reading') as any[]).at(-1).w.m1 as number; };
+  const full = await speed('digitalWrite(5, HIGH);', 'digitalWrite(6, LOW);'), half = await speed('analogWrite(5, 128);', 'digitalWrite(6, LOW);'), low = await speed('analogWrite(5, 60);', 'digitalWrite(6, LOW);'), back = await speed('digitalWrite(5, LOW);', 'analogWrite(6, 128);');
+  console.log('   全速 ' + Math.round(full * 9.55) + '，128 时 ' + Math.round(half * 9.55) + '，60 时 ' + Math.round(low * 9.55) + '，另一只脚 128 时 ' + Math.round(back * 9.55) + ' 转每分');
+  assert.ok(full > 800, '全速 ' + full); assert.ok(half > 0.25 * full && half < 0.95 * full, '128：' + half); assert.ok(low > 20 && low < half, '60：' + low); assert.ok(back < -0.25 * full && back > -0.95 * full, '反转：' + back);
+});

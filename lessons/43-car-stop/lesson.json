@@ -1,0 +1,180 @@
+{
+  "id": "43-car-stop",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "避障小车",
+    "stage": 2,
+    "of": 4
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "看见墙就停"
+  },
+  "learn": [
+    "车在动的时候，「隔多久看一眼」就是「隔多远看一眼」",
+    "反应的间隔要比危险来得快",
+    "别用拉大安全距离来掩盖反应慢"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half",
+      "count": 2
+    },
+    {
+      "part": "motor-driver-l9110",
+      "count": 2
+    },
+    {
+      "part": "gearmotor-tt",
+      "count": 2
+    },
+    {
+      "part": "hcsr04"
+    },
+    {
+      "part": "battery-2aa"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 20
+    }
+  ],
+  "promises": [
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "车头离墙始终不少于 8 厘米，没有撞上"
+      }
+    },
+    {
+      "id": "stop",
+      "text": {
+        "zh-CN": "最后停在离墙 8 到 25 厘米的地方"
+      }
+    },
+    {
+      "id": "power",
+      "text": {
+        "zh-CN": "开发板的电源脚带得动（马达的电不从开发板取）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "wall",
+      "name": {
+        "zh-CN": "通电 6 秒，车朝着 1.4 米外的墙开过去"
+      },
+      "run": 6,
+      "real": {
+        "supply": true
+      },
+      "car": {
+        "left": "mL",
+        "right": "mR",
+        "sonar": "sonar1",
+        "mirrored": [
+          "mR"
+        ],
+        "gear": 48,
+        "wheel": 3.25,
+        "track": 15,
+        "nose": 10,
+        "width": 18,
+        "arena": [
+          200,
+          120
+        ],
+        "start": [
+          54,
+          60,
+          0
+        ]
+      },
+      "explain": {
+        "safe": {
+          "look": "拖时间轴，看场地图上车头前面的距离是怎么一格一格变的；打开「代码」看 loop 最后那一行。",
+          "think": "车一秒钟走三十多厘米。程序每量一次就睡一秒，这一秒里车又往前走了三十多厘米：上一次量还有三十多厘米「没事」，下一次还没轮到量，车已经撞上了。",
+          "part": "sonar1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "safe",
+          "car": {
+            "safe": 8
+          }
+        },
+        {
+          "promise": "stop",
+          "car": {
+            "stop": {
+              "at": 5.8,
+              "front": [
+                8,
+                25
+              ]
+            }
+          }
+        },
+        {
+          "promise": "power",
+          "supply": true
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "车会停，可是停得太晚。它不是没看见墙，是看得太稀：算一算 delay(1000) 的这一秒里车走了多远。超声波两次测量之间隔 60 毫秒就够了。"
+      },
+      "part": "sonar1"
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "会动的东西，「隔多久看一眼」要换算成「隔多远看一眼」来想：车速每秒三十多厘米，一秒看一次就是三十多厘米才看一次，比 20 厘米的安全距离还大，撞上是迟早的事。隔 60 毫秒看一次，是每 2 厘米看一次。把安全距离拉大到 60 厘米也能不撞，可那是在掩盖问题：车在离墙半米多的地方就停了，而且换一个更快的车又会撞。实物上超声波还有这里没有的毛病：对着斜面、软的东西量不到，量程以外读到的是 0，所以程序里把 0 当成「没东西」是有风险的。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 2 关：前面有墙"
+      },
+      "text": {
+        "zh-CN": "车朝着 1.4 米外的墙开过去。超声波量到不到 20 厘米就停。"
+      },
+      "view": "board",
+      "part": "sonar1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」，看场地图。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

@@ -1,0 +1,166 @@
+{
+  "id": "45-car-reverse",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "避障小车",
+    "stage": 4,
+    "of": 4
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "太近了要先倒车"
+  },
+  "learn": [
+    "车身是有大小的：转弯要地方",
+    "先判断最紧急的情况",
+    "把需求变成程序，没有现成的错可以改"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half",
+      "count": 2
+    },
+    {
+      "part": "motor-driver-l9110",
+      "count": 2
+    },
+    {
+      "part": "gearmotor-tt",
+      "count": 2
+    },
+    {
+      "part": "hcsr04"
+    },
+    {
+      "part": "battery-2aa"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 20
+    }
+  ],
+  "promises": [
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "8 秒里一次都没有撞上"
+      }
+    },
+    {
+      "id": "roam",
+      "text": {
+        "zh-CN": "从墙根脱身，一共跑出 120 厘米以上"
+      }
+    },
+    {
+      "id": "power",
+      "text": {
+        "zh-CN": "开发板的电源脚带得动（马达的电不从开发板取）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "corner",
+      "name": {
+        "zh-CN": "通电 8 秒，车一开始就停在墙根：车头离墙只有 3 厘米"
+      },
+      "run": 8,
+      "real": {
+        "supply": true
+      },
+      "car": {
+        "left": "mL",
+        "right": "mR",
+        "sonar": "sonar1",
+        "mirrored": [
+          "mR"
+        ],
+        "gear": 48,
+        "wheel": 3.25,
+        "track": 15,
+        "nose": 10,
+        "width": 18,
+        "arena": [
+          200,
+          120
+        ],
+        "start": [
+          187,
+          60,
+          0
+        ]
+      },
+      "explain": {
+        "safe": {
+          "look": "看场地图：车头几乎贴着墙。它开始原地转的时候，车头的两个角扫过的范围碰到墙了吗？",
+          "think": "原地转是绕着两个轮子中间的那一点转，车头的角离这一点有 13 厘米多，比车头正中（10 厘米）伸得远。车头离墙只有 3 厘米的时候，这个圈画不出来。",
+          "part": "sonar1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "safe",
+          "car": {
+            "safe": 0
+          }
+        },
+        {
+          "promise": "roam",
+          "car": {
+            "travel": 120
+          }
+        },
+        {
+          "promise": "power",
+          "supply": true
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [],
+  "explain_pass": {
+    "zh-CN": "这辆小车做完了：两个轮子一起往前，看见墙停得住，转得开，贴得太近知道先退一步。最后一关没有现成的错可以改，是从一句需求写出来的，这才是做项目平常的样子。程序里先判断最紧急的情况（太近了），再判断一般的情况（有东西），顺序不能反。搬到实物上，这辆车还差的东西都在前面说过：两只马达不一样快要校；轮子会打滑，转多少度靠不住；超声波只看正前方，量不到斜面和软东西；电池电压掉下去以后速度会变，所有按时间算的动作（倒车 0.4 秒）都会跟着变。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 4 关：只给需求"
+      },
+      "text": {
+        "zh-CN": "车一开始就停在墙根，车头离墙只有 3 厘米。需求：前面不到 8 厘米时，先倒车 0.4 秒，再照原来的办法转开。这一关没有提示。"
+      },
+      "view": "desk",
+      "part": "sonar1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "程序是上一关做完的样子。点「通电运行」看它现在会怎样，再自己把需求加进去。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

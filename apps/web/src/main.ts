@@ -244,7 +244,7 @@ function tick() {
   const fresh = m.damaged.find((d) => !burned.has(d.id)); if (fresh) burned.add(fresh.id);
   scene.power(!!run); scene.setMoment(m, playing && fresh ? fresh.id : undefined);
   $('clock').textContent = run ? `${cursor.toFixed(2)} 秒` : '没通电';
-  drawScrub(); liveReadout(m); markChain(); if (meter.on) renderMeter(m);
+  drawScrub(); liveReadout(m); markChain(); if (meter.on) renderMeter(m); if (scenario.car) renderField();
   requestAnimationFrame(tick);
 }
 
@@ -315,6 +315,21 @@ function edit(ops: Op[], say?: string) {
   undo.push({ diagram: before, source }); if (undo.length > 60) undo.shift(); persist();
   run = null; cursor = 0; playing = false; cancelArm(); relink(); render(); if (say) toast(say);
 }
+// ── 小车的场地：从上往下看的一张小图。车现在在哪、朝哪边、走过的路、车头前面量到多远；跟着时间轴的光标走 ──
+const fieldBox = el('div', { id: 'field', hidden: true }); document.querySelector('.stage')!.append(fieldBox); let fieldShown = '';
+function renderField() {
+  const c = (scenario as any).car; if (!c) return;
+  const ev = ((run?.events ?? []) as any[]).filter((e) => e.kind === 'car'), upto = ev.filter((e) => e.t <= cursor + 1e-9), now = upto.at(-1) ?? { x: c.start[0], y: c.start[1], deg: c.start[2], front: NaN, hit: false, path: 0 };
+  const key = [run ? 1 : 0, upto.length, now.x, now.y, now.deg].join(); if (key === fieldShown) return; fieldShown = key; fieldBox.hidden = false;
+  const [W, H] = c.arena as [number, number], Y = (y: number) => H - y, th = (now.deg * Math.PI) / 180, nx = now.x + c.nose * Math.cos(th), ny = now.y + c.nose * Math.sin(th), far = Number.isFinite(now.front) ? now.front : 0;
+  const trail = upto.filter((_, k) => k % 3 === 0 || k === upto.length - 1).map((e) => `${e.x.toFixed(1)},${Y(e.y).toFixed(1)}`).join(' ');
+  const body = `<g transform="translate(${now.x} ${Y(now.y)}) rotate(${-now.deg})"><rect x="${-c.nose * 0.35}" y="${-c.width / 2}" width="${c.nose * 1.35}" height="${c.width}" rx="2" fill="${now.hit ? '#ff5f72' : '#f0b429'}" stroke="#141418" stroke-width="0.8"/><rect x="-4" y="${-c.track / 2 - 1.6}" width="8" height="3.2" rx="1" fill="#1c1c1e"/><rect x="-4" y="${c.track / 2 - 1.6}" width="8" height="3.2" rx="1" fill="#1c1c1e"/><rect x="${c.nose - 3}" y="-5" width="3" height="10" fill="#4f8fe0"/></g>`;
+  fieldBox.innerHTML = `<div class="fhead"><b>场地（从上往下看）</b><span>${!run ? '还没通电' : now.hit ? '撞上了' : `前面 ${Math.round(now.front)} 厘米`}</span></div><svg viewBox="-3 -3 ${W + 6} ${H + 6}"><rect x="0" y="0" width="${W}" height="${H}" fill="#2b2f36" stroke="#8b919c" stroke-width="2"/>`
+    + ((c.boxes ?? []) as number[][]).map(([bx, by, bw, bh]) => `<rect x="${bx}" y="${Y(by + bh)}" width="${bw}" height="${bh}" fill="#8a6a45" stroke="#c9a66b" stroke-width="1"/>`).join('')
+    + (trail ? `<polyline points="${trail}" fill="none" stroke="#59e3a0" stroke-width="1.2" stroke-dasharray="3 2" opacity=".8"/>` : '')
+    + (run && far > 0 ? `<line x1="${nx}" y1="${Y(ny)}" x2="${nx + far * Math.cos(th)}" y2="${Y(ny + far * Math.sin(th))}" stroke="#6ab0ff" stroke-width="0.8" stroke-dasharray="2 2"/>` : '') + body + '</svg>';
+}
+
 // ── 万用表：两支表笔，量任意两点之间的电压，看它们是不是直接连着 ──
 // 红表笔比黑表笔高多少伏；时间轴的光标在哪一刻，量的就是哪一刻。只量电压和通断：电流点导线或者元件就能看，不用把表串进去。
 const meter: { on: boolean; red: string | null; black: string | null; next: 'red' | 'black'; shown: string } = { on: false, red: null, black: null, next: 'red', shown: '' };

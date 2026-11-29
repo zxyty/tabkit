@@ -1,0 +1,90 @@
+{
+  "$schema": "../../packages/parts-sdk/schema/part.schema.json",
+  "id": "gearmotor-tt",
+  "name": {
+    "zh-CN": "减速马达（TT，带轮子）",
+    "en": "TT gear motor with wheel"
+  },
+  "short": {
+    "zh-CN": "减速马达"
+  },
+  "category": "output",
+  "shape": "motor",
+  "pins": [
+    {
+      "id": "POS",
+      "name": {
+        "zh-CN": "红线"
+      },
+      "col": 0
+    },
+    {
+      "id": "NEG",
+      "name": {
+        "zh-CN": "黑线"
+      },
+      "col": 1
+    }
+  ],
+  "model": {
+    "kind": "motor",
+    "a": "POS",
+    "b": "NEG",
+    "params": {
+      "ohms": 1.43,
+      "kv": 0.00216,
+      "j": 2.6e-7,
+      "drag": 2.97e-7,
+      "friction": 0.00015,
+      "l": 0.0005
+    },
+    "active": {
+      "says": {
+        "zh-CN": "在转"
+      }
+    }
+  },
+  "ratings": {
+    "v_max": {
+      "value": 3,
+      "unit": "V",
+      "note": {
+        "zh-CN": "手册给的工作范围是 1.5–3V"
+      }
+    }
+  },
+  "docs": {
+    "zh-CN": "小车的轮子就是它带的：马达转 48 圈，轮子才转 1 圈，所以转得慢、力气大。两只这样的马达在车上是对着装的（一左一右、轴朝外），所以给它们同样的电，两个轮子一个往前滚、一个往后滚——其中一只要反着接，或者在程序里反着给。它吃的电比开发板引脚给得起的多得多，要用电机驱动板，电从电池来。"
+  },
+  "limits": {
+    "zh-CN": "电气参数照 130 小马达的手册；减速比 1:48、轮径 65mm 是这类马达最常见的规格，不是某一款的数。减速箱的效率、齿轮的空程、轮子打滑都没有模拟。"
+  },
+  "mechanical": {
+    "can": [
+      20.1,
+      15.1,
+      25
+    ],
+    "note": {
+      "zh-CN": "小车上最常见的黄色减速马达：一只 130 小马达加一个塑料减速箱，常见的减速比是 1:48，配直径 65mm 的轮子。电气上按里面那只 130 马达算（万宝至 FA-130RA 的手册），转动惯量和阻力比光马达大一些，是把减速箱、轮子和一小部分车重折算进去估的，没有对照这种减速马达的手册。画面上还是 130 马达带小风扇的样子，没有画减速箱和轮子。"
+    },
+    "gear": 48,
+    "wheel_mm": 65
+  },
+  "visual": {
+    "model3d": "apps/web/src/models/parts2.ts"
+  },
+  "buy": {
+    "search": {
+      "zh-CN": "TT 减速马达 1:48 带轮子 智能小车"
+    },
+    "price_cny": 6
+  },
+  "license": "Apache-2.0",
+  "sources": [
+    "https://www.pololu.com/file/0J11/fa_130ra.pdf"
+  ],
+  "provenance": {
+    "zh-CN": "里面那只马达的参数有手册依据；减速箱和轮子是通用规格，没有对照手册。"
+  }
+}
