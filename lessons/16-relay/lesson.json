@@ -8,7 +8,6 @@
       "arduino": "./sketch.ino"
     }
   },
-  "no": 11,
   "title": {
     "zh-CN": "继电器：控制另一个电路"
   },

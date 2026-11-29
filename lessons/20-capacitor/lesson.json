@@ -1,7 +1,6 @@
 {
   "id": "20-capacitor",
   "signals": true,
-  "no": 15,
   "start": {
     "diagram": "./start.json"
   },

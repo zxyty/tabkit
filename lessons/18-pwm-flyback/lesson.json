@@ -2,7 +2,6 @@
   "id": "18-pwm-flyback",
   "board": "arduino-uno",
   "signals": true,
-  "no": 13,
   "start": {
     "diagram": "./start.json",
     "code": {

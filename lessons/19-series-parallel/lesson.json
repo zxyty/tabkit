@@ -1,7 +1,6 @@
 {
   "id": "19-series-parallel",
   "signals": true,
-  "no": 14,
   "start": {
     "diagram": "./start.json"
   },

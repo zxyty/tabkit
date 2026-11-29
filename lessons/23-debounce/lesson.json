@@ -1,0 +1,189 @@
+{
+  "id": "23-debounce",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "按键消抖：按一下，为什么变了好几次"
+  },
+  "learn": [
+    "触点会弹：按一下不止一次通断",
+    "等它弹完再读一次",
+    "仿真里干净，实物上不干净的事"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "button-6mm",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "press",
+      "text": {
+        "zh-CN": "按一下，灯恰好变一次"
+      }
+    },
+    {
+      "id": "quiet",
+      "text": {
+        "zh-CN": "没按的时候，灯不许自己变"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "press3",
+      "name": {
+        "zh-CN": "4 秒里按 3 下（按键和实物一样会弹）"
+      },
+      "run": 4,
+      "real": {
+        "bounce": true
+      },
+      "steps": [
+        {
+          "at": 0.8,
+          "press": "btn1",
+          "for": 0.3
+        },
+        {
+          "at": 1.8,
+          "press": "btn1",
+          "for": 0.3
+        },
+        {
+          "at": 2.8,
+          "press": "btn1",
+          "for": 0.3
+        }
+      ],
+      "explain": {
+        "press": {
+          "look": "看时间轴上 D2 输入那一行：把光标拖到按下的那一刻，按下的头几毫秒里它是不是高低高低跳了几下？",
+          "think": "按键里面是两片金属。碰上的一瞬间会弹开再碰上，几毫秒里通断好几次。程序一圈只要几微秒，每一次通断它都看得见，都当成「按了一下」。",
+          "part": "btn1"
+        },
+        "quiet": {
+          "look": "看松手那一刻（按下之后 0.3 秒）灯有没有变。",
+          "think": "松手时触点同样会弹：断开、又碰上、再断开。那一下「又碰上」在程序眼里就是又按了一次。",
+          "part": "btn1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "press",
+          "light": "led1",
+          "each_press": "btn1",
+          "within": 0.2
+        },
+        {
+          "promise": "quiet",
+          "light": "led1",
+          "quiet_except": "btn1",
+          "within": 0.2
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "接线和程序的思路都没错：这段程序配一个「理想的」按键是好的。问题出在按键本身。通电后看每次按下，灯变了几次。"
+      },
+      "part": "btn1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "触点一碰上会弹几下，几毫秒后才稳。程序发现 D2 变了以后，别马上当真：先等 20 毫秒让它弹完，再读一次，以这一次为准。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "在 if (now != last) 的下一行加上：delay(20); now = digitalRead(BUTTON); 这样弹跳那几毫秒就被跳过去了。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "  if (now != last) {\n",
+            "replace": "  if (now != last) {\n    delay(20);                    // 等触点弹完\n    now = digitalRead(BUTTON);    // 再读一次，以这次为准\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这叫「消抖」。触点弹跳一般在几毫秒内结束，差的按键能到十几毫秒，所以常用的等待是 10 到 50 毫秒；人按一下至少要几十毫秒，等 20 毫秒不会漏掉。这一课的情景打开了「按键会弹」，和实物一样；别的课里按键是干净的，所以同样的程序在那里不会出这个问题，搬到实物上才会。以后凡是「数按了几下」「按一下切换」的程序，都要消抖。用 delay 等是最简单的办法，缺点是这 20 毫秒里程序什么都干不了；要同时做别的事，得改用记时间的办法（millis）。这里的弹跳按 1 毫秒一格算，每次弹 1 到 3 下；实物弹得更快更乱，各个按键也不一样。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "一个看起来没问题的电路"
+      },
+      "text": {
+        "zh-CN": "按键接在 D2 和地之间，用内部上拉；红灯经 220Ω 接在 D8。想要的效果：按一下，灯亮；再按一下，灯灭。"
+      },
+      "view": "board",
+      "part": "btn1"
+    },
+    {
+      "title": {
+        "zh-CN": "程序是怎么想的"
+      },
+      "text": {
+        "zh-CN": "打开右边的「代码」：每一圈读一次 D2，和上一次比。从高变低，说明刚刚按下，就把灯翻过来。"
+      },
+      "view": "board",
+      "part": "led1",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会按 3 下。这一课的按键和真的一样，按下、松开的瞬间触点会弹。"
+      },
+      "view": "desk"
+    }
+  ]
+}

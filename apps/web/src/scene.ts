@@ -14,7 +14,8 @@ import { buildCustom } from './models/custom.ts';
 import { attrsOf } from '../../../packages/board/src/index.ts';
 
 export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; /** 通电中途改过的元件属性、负载动没动 */ attrs?: Record<string, Record<string, any>>; states?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
-type Opts = { defs: Record<string, PartDef>; onPick: (hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) => void; onHover?: (hole: string | null) => void };
+type Hit = { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string };
+type Opts = { defs: Record<string, PartDef>; onPick: (hit: Hit | null) => void; onHover?: (hole: string | null) => void; /** 按下的那一刻问一声：这一下是不是要拖东西（拉线、拖插头、拖元件）。返回 true 就不转镜头，后面由问的人接管 */ onGrab?: (hit: Hit & { near: string | null }, e: PointerEvent) => boolean };
 
 const P = 2.54;
 const BB = { x: 28, z: 0, cols: BB_SIZE.cols, w: BB_SIZE.w, d: BB_SIZE.d };   // 第一块面包板的中心；外形见 models/breadboard.ts
@@ -241,6 +242,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       w.mat.emissiveIntensity = selected === `wire:${id}` ? 0.5 : 0;
     }
     const now = performance.now();
+    for (let i = pulses.length - 1; i >= 0; i--) { const q = pulses[i], k = (now - q.born) / 420; if (k > 1) { scene.remove(q.mesh); q.mesh.geometry.dispose(); pulses.splice(i, 1); continue; } q.mesh.scale.setScalar(1 + k * 3.2); (q.mesh.material as THREE.MeshBasicMaterial).opacity = 1 - k; }
     for (let i = smoke.length - 1; i >= 0; i--) { const s = smoke[i], k = (now - s.born) / 1800; if (k < 0) { s.mesh.visible = false; continue; } s.mesh.visible = true; if (k > 1) { scene.remove(s.mesh); smoke.splice(i, 1); continue; } s.mesh.position.y = s.at.y + k * 26; s.mesh.scale.setScalar(1 + k * 3); (s.mesh.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - k); }
   }
 
@@ -251,20 +253,65 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     holes.forEach((h, i) => holeIM.setColorAt(i, !on || busy.has(h) ? cBase : bad.has(h) ? cBad : cArm));
     holeIM.instanceColor!.needsUpdate = true; (holeIM.material as THREE.MeshStandardMaterial).emissive.set(on ? '#1d6b43' : '#000'); (holeIM.material as THREE.MeshStandardMaterial).emissiveIntensity = on ? 0.6 : 0;
   }
-  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down: [number, number] | null = null;
-  canvas.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-  canvas.addEventListener('pointerup', (e) => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;       // 拖动是转视角，不算点
-    const r = canvas.getBoundingClientRect(); ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, camera);
-    if (armed) { const hit = ray.intersectObject(holeIM)[0]; if (hit?.instanceId != null) { opts.onPick({ hole: holes[hit.instanceId] }); return; } }
+  const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down: [number, number] | null = null, grabbed = false;
+  const aim = (x: number, y: number) => { const r = canvas.getBoundingClientRect(); ptr.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, camera); };
+  /** 页面上这一点底下是什么：元件、导线（哪一头的插头）、孔 */
+  function hitAt(x: number, y: number): Hit | null {
+    aim(x, y);
     for (const hit of ray.intersectObjects([dyn, boards], true)) {
       let o: THREE.Object3D | null = hit.object; while (o && !o.userData.part && !o.userData.wire) o = o.parent;
-      if (o?.userData.wire) { opts.onPick({ wire: o.userData.wire, end: o.userData.end }); return; }
-      if (o?.userData.part) { opts.onPick({ part: o.userData.part }); return; }
+      if (o?.userData.wire) return { wire: o.userData.wire, end: o.userData.end };
+      if (o?.userData.part) return { part: o.userData.part };
     }
-    const bare = ray.intersectObject(holeIM)[0]; if (bare?.instanceId != null) { opts.onPick({ hole: holes[bare.instanceId] }); return; }
-    opts.onPick(null);
+    const bare = ray.intersectObject(holeIM)[0]; return bare?.instanceId != null ? { hole: holes[bare.instanceId] } : null;
+  }
+  /** 离页面上这一点最近的孔 / 针脚（max 像素以内）。孔很小，拖的时候靠它吸附 */
+  let holeXY: Array<[number, number]> | null = null;
+  function holeNear(x: number, y: number, max = 16): string | null {
+    if (!holeXY) { camera.updateMatrixWorld(); const r = canvas.getBoundingClientRect(), v = new THREE.Vector3(); holeXY = holes.map((h) => { v.copy(terminalPos(h)!).project(camera); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; }); }
+    let best = -1, bd = max * max; holeXY.forEach(([hx, hy], i) => { const d = (hx - x) ** 2 + (hy - y) ** 2; if (d < bd) { bd = d; best = i; } });
+    return best < 0 ? null : holes[best];
+  }
+  // 捕获阶段先问：要拖东西的话，赶在转镜头的控制器看到这次按下之前把它停掉
+  canvas.addEventListener('pointerdown', (e) => {
+    down = [e.clientX, e.clientY]; holeXY = null; grabbed = false;
+    if (!opts.onGrab || e.button > 0) return;
+    const hit = hitAt(e.clientX, e.clientY) ?? {};
+    if (opts.onGrab({ ...hit, near: holeNear(e.clientX, e.clientY, e.pointerType === 'touch' ? 22 : 12) }, e)) { grabbed = true; controls.enabled = false; }
+  }, { capture: true });
+  canvas.addEventListener('pointerup', (e) => {
+    const moved = !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6;
+    if (grabbed) { grabbed = false; controls.enabled = true; }
+    if (moved) return;                                                                   // 拖动是转视角（或者在拖东西），不算点
+    aim(e.clientX, e.clientY);
+    if (armed) { const hit = ray.intersectObject(holeIM)[0]; if (hit?.instanceId != null) { opts.onPick({ hole: holes[hit.instanceId] }); return; } }
+    opts.onPick(hitAt(e.clientX, e.clientY));
   });
+  canvas.addEventListener('pointercancel', () => { if (grabbed) { grabbed = false; controls.enabled = true; } });
+  // 拖的时候画的东西：一根跟着手走的线、落点上的圈、元件的影子、接上那一下的光圈
+  const dragG = new THREE.Group(), ghostG = new THREE.Group(); scene.add(dragG, ghostG);
+  const wipe = (g: THREE.Group) => { g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); g.clear(); };
+  const glowMat = (c: string, opacity = 0.9) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.7, roughness: 0.4, transparent: true, opacity, depthWrite: false });
+  function rubber(from: string | null, to: string | null, xy: [number, number] | null, color = '#3ad17f') {
+    wipe(dragG); const a = from && terminalPos(from); if (!a) return;
+    let b = to ? terminalPos(to) : null;
+    if (!b && xy) { aim(xy[0], xy[1]); b = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -TOP), new THREE.Vector3()); }
+    if (!b) return;
+    const lift = 7, mat = glowMat(color), up = (p: THREE.Vector3) => p.clone().setY(p.y + lift);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(wireCurve(up(a), up(b)), 28, 0.75, 8), mat); tube.renderOrder = 7; dragG.add(tube);
+    for (const p of [a, b]) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, lift, 8), glowMat(color)); pin.position.set(p.x, p.y + lift / 2, p.z); dragG.add(pin); }
+    if (to) { const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.32, 8, 28), glowMat(color, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(b.x, b.y + 0.4, b.z); ring.renderOrder = 8; dragG.add(ring); }
+  }
+  /** 元件的影子：每只脚一根针，上面一块半透明的身子。ok 决定绿还是红 */
+  function ghost(list: string[], ok = true) {
+    wipe(ghostG); const pts = list.map((h) => terminalPos(h)).filter(Boolean) as THREE.Vector3[]; if (!pts.length) return;
+    const c = ok ? '#3ad17f' : '#ff5f72';
+    for (const p of pts) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 8), glowMat(c)); pin.position.set(p.x, p.y + 3, p.z); ghostG.add(pin); const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.25, 8, 20), glowMat(c, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(p.x, p.y + 0.4, p.z); ghostG.add(ring); }
+    const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z), w = Math.max(...xs) - Math.min(...xs) + 3.2, d = Math.max(...zs) - Math.min(...zs) + 3.2;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, 4.5, d), glowMat(c, 0.45)); body.position.set((Math.max(...xs) + Math.min(...xs)) / 2, pts[0].y + 8, (Math.max(...zs) + Math.min(...zs)) / 2); ghostG.add(body);
+  }
+  const pulses: Array<{ mesh: THREE.Mesh; born: number }> = [];
+  function pulse(t: string, color = '#3ad17f') { const p = terminalPos(t); if (!p) return; const mesh = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.3, 8, 28), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, depthTest: false })); mesh.rotation.x = Math.PI / 2; mesh.position.set(p.x, p.y + 0.6, p.z); mesh.renderOrder = 9; scene.add(mesh); pulses.push({ mesh, born: performance.now() }); }
   // 鼠标滑过一个孔：它所在的那条金属片亮一下（触屏上靠点）
   let hoverAt = 0;
   canvas.addEventListener('pointermove', (e) => {
@@ -300,7 +347,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     else { camera.position.set(cx - 2, 100 * k, cz + 118 * k); controls.target.set(cx, 8, cz + 2); }
   }
   return {
-    build, setMoment, armHoles,
+    build, setMoment, armHoles, hitAt, holeNear, rubber, ghost, pulse,
+    /** 现在是不是「看内部」 */
+    get xrayOn() { return xrayOn; },
     inset(left: number, top: number, bottom: number) { covered = { left, top, bottom }; resize(); },
     /** 板子有没有通电（电源灯亮不亮） */
     power(on: boolean) { powered = on; },

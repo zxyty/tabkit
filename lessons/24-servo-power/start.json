@@ -1,0 +1,142 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bat",
+      "type": "battery-4aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "sv1",
+      "type": "servo-sg90",
+      "at": {
+        "GND": "bb:c3",
+        "VCC": "bb:c4",
+        "SIG": "bb:c5"
+      }
+    },
+    {
+      "id": "sv2",
+      "type": "servo-sg90",
+      "at": {
+        "GND": "bb:c18",
+        "VCC": "bb:c19",
+        "SIG": "bb:c20"
+      }
+    },
+    {
+      "id": "sv3",
+      "type": "servo-sg90",
+      "at": {
+        "GND": "bb:h10",
+        "VCC": "bb:h11",
+        "SIG": "bb:h12"
+      }
+    },
+    {
+      "id": "sv4",
+      "type": "servo-sg90",
+      "at": {
+        "GND": "bb:h25",
+        "VCC": "bb:h26",
+        "SIG": "bb:h27"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "pw",
+      "from": "uno:5V",
+      "to": "bb:tp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "gw",
+      "from": "uno:GND",
+      "to": "bb:tn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "g1",
+      "from": "bb:tn.3",
+      "to": "bb:a3",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "v1",
+      "from": "bb:tp.4",
+      "to": "bb:a4",
+      "color": "#ff453a"
+    },
+    {
+      "id": "s1",
+      "from": "uno:D3",
+      "to": "bb:a5",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "g2",
+      "from": "bb:tn.18",
+      "to": "bb:a18",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "v2",
+      "from": "bb:tp.19",
+      "to": "bb:a19",
+      "color": "#ff453a"
+    },
+    {
+      "id": "s2",
+      "from": "uno:D5",
+      "to": "bb:a20",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "g3",
+      "from": "bb:tn.10",
+      "to": "bb:g10",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "v3",
+      "from": "bb:tp.11",
+      "to": "bb:g11",
+      "color": "#ff453a"
+    },
+    {
+      "id": "s3",
+      "from": "uno:D6",
+      "to": "bb:g12",
+      "color": "#30d158"
+    },
+    {
+      "id": "g4",
+      "from": "bb:tn.25",
+      "to": "bb:g25",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "v4",
+      "from": "bb:tp.26",
+      "to": "bb:g26",
+      "color": "#ff453a"
+    },
+    {
+      "id": "s4",
+      "from": "uno:D9",
+      "to": "bb:g27",
+      "color": "#0a84ff"
+    }
+  ]
+}

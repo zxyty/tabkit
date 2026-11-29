@@ -8,7 +8,6 @@
       "arduino": "./sketch.ino"
     }
   },
-  "no": 12,
   "title": {
     "zh-CN": "超声波测距：做一个倒车雷达"
   },

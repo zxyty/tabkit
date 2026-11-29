@@ -1,0 +1,137 @@
+{
+  "stages": [
+    {
+      "title": "一 · 电路入门（不用开发板）",
+      "lessons": [
+        "00-breadboard",
+        "19-series-parallel",
+        "20-capacitor"
+      ]
+    },
+    {
+      "title": "二 · 让程序指挥电路（Arduino）",
+      "lessons": [
+        "01-light-an-led",
+        "14-transistor",
+        "21-doorbell",
+        "22-servo",
+        "17-ultrasonic"
+      ]
+    },
+    {
+      "title": "三 · 马达和继电器",
+      "lessons": [
+        "15-motor",
+        "18-pwm-flyback",
+        "16-relay"
+      ]
+    },
+    {
+      "title": "四 · ESP32、屏幕和数据手册",
+      "lessons": [
+        "02-esp32-button",
+        "03-esp32-oled",
+        "08-read-datasheet"
+      ]
+    },
+    {
+      "title": "五 · 联网",
+      "lessons": [
+        "04-esp32-wifi",
+        "05-esp32-http",
+        "06-esp32-wpa2",
+        "07-esp32-sensor"
+      ]
+    },
+    {
+      "title": "六 · 做项目的基本功",
+      "lessons": [
+        "23-debounce",
+        "24-servo-power"
+      ]
+    },
+    {
+      "title": "项目 · 自动浇花",
+      "project": "自动浇花",
+      "lessons": [
+        "09-garden-read",
+        "10-garden-pump",
+        "11-garden-auto",
+        "12-garden-safe",
+        "13-garden-online"
+      ]
+    }
+  ],
+  "after": {
+    "19-series-parallel": [
+      "00-breadboard"
+    ],
+    "20-capacitor": [
+      "19-series-parallel"
+    ],
+    "01-light-an-led": [
+      "00-breadboard"
+    ],
+    "14-transistor": [
+      "01-light-an-led"
+    ],
+    "21-doorbell": [
+      "14-transistor",
+      "20-capacitor"
+    ],
+    "22-servo": [
+      "01-light-an-led"
+    ],
+    "17-ultrasonic": [
+      "01-light-an-led"
+    ],
+    "15-motor": [
+      "14-transistor"
+    ],
+    "18-pwm-flyback": [
+      "15-motor"
+    ],
+    "16-relay": [
+      "15-motor"
+    ],
+    "02-esp32-button": [
+      "00-breadboard",
+      "01-light-an-led"
+    ],
+    "03-esp32-oled": [
+      "02-esp32-button"
+    ],
+    "08-read-datasheet": [
+      "02-esp32-button"
+    ],
+    "04-esp32-wifi": [
+      "02-esp32-button"
+    ],
+    "05-esp32-http": [
+      "04-esp32-wifi"
+    ],
+    "06-esp32-wpa2": [
+      "04-esp32-wifi"
+    ],
+    "07-esp32-sensor": [
+      "03-esp32-oled",
+      "05-esp32-http"
+    ],
+    "09-garden-read": [
+      "08-read-datasheet"
+    ],
+    "10-garden-pump": [
+      "16-relay"
+    ],
+    "13-garden-online": [
+      "05-esp32-http"
+    ],
+    "23-debounce": [
+      "21-doorbell"
+    ],
+    "24-servo-power": [
+      "22-servo",
+      "15-motor"
+    ]
+  }
+}

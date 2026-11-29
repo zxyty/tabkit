@@ -2,7 +2,6 @@
   "id": "22-servo",
   "board": "arduino-uno",
   "signals": true,
-  "no": 17,
   "start": {
     "diagram": "./start.json",
     "code": {

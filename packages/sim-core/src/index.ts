@@ -17,6 +17,10 @@ export type SimEvent =
   | { t: number; kind: 'reading'; i: Record<string, number>; v: Record<string, number>; /** 电机这一刻的转速（弧度每秒） */ w?: Record<string, number> }
   | { t: number; kind: 'damage'; id: string; becomes: string; text: string; value: number; limit: number; over: string }
   | { t: number; kind: 'press'; id: string; pressed: boolean }
+  /** 按键触点弹跳：按下 / 松开后的几毫秒里又断开、接通了 flips 次 */
+  | { t: number; kind: 'bounce'; id: string; pressed: boolean; flips: number; ms: number }
+  /** 板子自己加上电源脚往外供的一共多少电流：over = 超过了 USB 能给的上限（实物上板子会重启或者 USB 口断电） */
+  | { t: number; kind: 'supply'; id: string; over: boolean; amps: number; limit: number }
   | { t: number; kind: 'input'; id: string; level: 0 | 1; floating: boolean; volts: number }
   | { t: number; kind: 'floating'; id: string; floating: boolean }
   | { t: number; kind: 'serial'; text: string; error?: boolean }
@@ -79,6 +83,10 @@ export class Sim {
   private floating: Set<string> | null = null;
   private serialLine = ''; private serialErr = false;
   private seed = 0x9e3779b9;
+  /** 实物才有的脾气，默认都关着（老课程照旧）：bounce 按键触点弹跳；noise 模拟输入的读数在跳；supply 板子电源脚的总电流有上限 */
+  real: { bounce?: boolean; noise?: boolean; supply?: boolean } = {};
+  private later: Array<{ t: number; fn: () => void }> = [];
+  private supplyOver = 0; private supplyPeak = 0; private supplyTold = false;
 
   constructor({ diagram, defs, firmware }: { diagram: Diagram; defs: Record<string, PartDef>; firmware?: Firmware }) {
     this.diagram = diagram; this.defs = defs;
@@ -290,6 +298,21 @@ export class Sim {
   press(id: string, pressed: boolean) {
     const c = this.circuit.comps.find((x) => x.id === id) as Resistor | undefined; if (!c || c.kind !== 'resistor') throw new Error(`没有按键 ${id}`);
     c.ohms = pressed ? SWITCH_ON : SWITCH_OFF; this.touch(); this.events.push({ t: this.t, kind: 'press', id, pressed });
+    if (!this.real.bounce) return;
+    // 金属触点碰上 / 分开时会弹几下：1–3 次，每次断开约 1 毫秒，5 毫秒左右稳定（实物从不到 1 毫秒到十几毫秒都有，这里的时间精度是 1 毫秒）
+    const flips = 1 + Math.floor(this.rand() * 3);
+    for (let k = 0; k < flips; k++) { this.later.push({ t: this.t + (2 * k + 1) * this.dt, fn: () => { c.ohms = pressed ? SWITCH_OFF : SWITCH_ON; this.touch(); } }, { t: this.t + (2 * k + 2) * this.dt, fn: () => { c.ohms = pressed ? SWITCH_ON : SWITCH_OFF; this.touch(); } }); }
+    this.later.sort((a, b) => a.t - b.t); this.events.push({ t: this.t, kind: 'bounce', id, pressed, flips, ms: 2 * flips });
+  }
+  /** 模拟输入上的噪声（伏）：两个均匀分布相加，大致是个小山包。Uno 约 ±2 个读数（±10mV）；ESP32 的 ADC 吵得多，约 ±30mV */
+  private jitter(volts: number) { return this.real.noise ? (this.rand() + this.rand() - 1) * volts : 0; }
+  /** 板子电源脚的总电流：USB 口按 500mA 算（USB 2.0 的规定，Uno 板上的自恢复保险丝也是 500mA）。连着超 20 毫秒才算，躲开开关瞬间 */
+  private watchSupply(s: Solution) {
+    if (!this.real.supply || !this.boardId) return;
+    const limit = 0.5, self = this.board ? 0.05 : 0.08;            // 板子自己用掉的：Uno 约 50mA；ESP32-C3 开着 Wi-Fi 平均约 80mA（发射的瞬间更高，这里没算）
+    const amps = self + this.circuit.comps.filter((c) => c.kind === 'vsource' && c.id.startsWith(this.boardId + ':')).reduce((a, c) => a + Math.abs(s.i[c.id] ?? 0), 0);
+    if (amps > limit) { this.supplyOver++; this.supplyPeak = Math.max(this.supplyPeak, amps); if (this.supplyOver >= 20 && !this.supplyTold) { this.supplyTold = true; this.events.push({ t: this.t, kind: 'supply', id: this.boardId, over: true, amps: +this.supplyPeak.toFixed(3), limit }); } }
+    else { if (this.supplyTold) this.events.push({ t: this.t, kind: 'supply', id: this.boardId, over: false, amps: +this.supplyPeak.toFixed(3), limit }); this.supplyOver = 0; this.supplyPeak = 0; this.supplyTold = false; }
   }
 
   /** 电路里的电压回到芯片：输入脚按阈值判高低（带回差），悬空的脚读到噪声；ADC 通道拿到节点电压 */
@@ -297,7 +320,7 @@ export class Sim {
     const e = this.esp!; this.floating ??= this.circuit.floatingNodes();
     for (const [gpio, c] of e.pinOf) {
       const v = s.v[c.node] ?? 0;
-      if (gpio <= 5) e.soc.adcVolts[gpio] = Math.max(0, v);
+      if (gpio <= 5) e.soc.adcVolts[gpio] = Math.max(0, v + this.jitter(0.03));
       if (c.mode !== 'in' || !e.used.has(gpio) || e.bus.has(gpio)) { e.inputs.delete(c.id); continue; }      // 总线上的脚由 I2C 控制器管，不当普通输入读
       const st = e.inputs.get(c.id) ?? { level: 0 as 0 | 1, floating: false, until: 0 }, floating = this.floating.has(c.node) && !c.pull;
       if (floating !== st.floating) { this.events.push({ t: this.t, kind: 'floating', id: c.id, floating }); st.until = 0; }
@@ -327,7 +350,7 @@ export class Sim {
       if (level !== st.level || fresh) { uno.setInput(pin, !!level); this.events.push({ t: this.t, kind: 'input', id: c.id, level, floating, volts: +v.toFixed(3) }); }
       st.level = level; st.floating = floating; this.unoIn.set(pin, st);
     }
-    for (let ch = 0; ch < 6; ch++) { const c = this.circuit.comps.find((x) => x.id === `${id}:A${ch}`) as Pin | undefined; if (c) uno.setAnalog(ch, s.v[c.node] ?? 0); }
+    for (let ch = 0; ch < 6; ch++) { const c = this.circuit.comps.find((x) => x.id === `${id}:A${ch}`) as Pin | undefined; if (c) uno.setAnalog(ch, (s.v[c.node] ?? 0) + this.jitter(0.01)); }
     for (const ch of uno.takeSerial()) { if (ch === '\n') this.flushSerial(); else if (ch !== '\r') this.serialLine += ch; }
   }
   private drainSerial() {
@@ -339,11 +362,12 @@ export class Sim {
   private flushSerial() { if (this.serialLine && this.serialLine !== '>') this.events.push({ t: this.t, kind: 'serial', text: this.serialLine, error: this.serialErr || undefined }); this.serialLine = ''; }
 
   step(): DamageEvent[] {
+    while (this.later.length && this.later[0].t <= this.t + 1e-9) this.later.shift()!.fn();
     if (this.esp) { this.esp.soc.run(this.esp.t0 + this.t + this.dt - this.esp.soc.time); for (const a of this.aps) a.ap.tick(this.t); this.drainSerial(); } else this.board?.runUntil(this.t + this.dt);
     let s = this.circuit.solve();
     if (this.esp) { this.feedInputs(s); s = this.circuit.solve(); }
     else if (this.board) { this.unoSync(s); s = this.circuit.solve(); }
-    this.watchLoads(s); this.watchRelays(s); if (this.timed.length) this.tickTimed(); if (this.garden) this.tickGarden();
+    this.watchLoads(s); this.watchRelays(s); this.watchSupply(s); if (this.timed.length) this.tickTimed(); if (this.garden) this.tickGarden();
     for (const [id, v] of Object.entries(s.vpeak ?? {})) if (v > (this.peakSeen[id] ?? 0) + 0.3) { this.peakSeen[id] = v; this.events.push({ t: this.t, kind: 'peak', id, volts: +v.toFixed(2) }); }
     // 电机转没转（转速超过每秒 20 弧度，约每分钟 190 转，才算转起来）
     const w = this.circuit.omega; for (const [id, v] of Object.entries(w)) { const on = Math.abs(v) > 20; if (on !== !!this.spinning[id]) { this.spinning[id] = on; this.events.push({ t: this.t, kind: 'state', id, on }); } }

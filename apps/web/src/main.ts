@@ -10,6 +10,7 @@ import { buildNetlist, ohmsNow, attrsOf, type Diagram, type PartDef } from '../.
 import { Circuit, fmt } from '../../../packages/circuit/src/index.ts';
 import { applyOps, type Op, type Run, type Step, type Firmware } from '../../../packages/lessons-sdk/src/index.ts';
 
+import CURRICULUM from '../../../lessons/curriculum.json';
 const LESSONS = import.meta.glob('../../../lessons/*/lesson.json', { eager: true, import: 'default' }) as Record<string, any>;
 const STARTS = import.meta.glob('../../../lessons/*/start.json', { eager: true, import: 'default' }) as Record<string, any>;
 const RAW = import.meta.glob('../../../lessons/*/*.{ino,hex,py}', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -19,6 +20,10 @@ const params = new URLSearchParams(location.search);
 const BENCH = params.has('bench');
 let project: Project | null = null;
 if (BENCH) { project = loadProject(params.get('bench')!) ?? listProjects()[0] ?? newProject('esp32', defs); if (project.id !== params.get('bench')) history.replaceState(null, '', `?bench=${project.id}`); }
+/** 课程表 lessons/curriculum.json 决定分哪几个阶段、先学什么，课号按它算。目录名只是固定的编号：链接和学习记录靠它，挪顺序不改 */
+const dirOf = (k: string) => k.split('/').at(-2)!, keyOf = (dir: string) => `../../../lessons/${dir}/lesson.json`;
+const ORDER = CURRICULUM.stages.flatMap((s) => s.lessons), COURSE = CURRICULUM.stages.filter((s) => !s.project).flatMap((s) => s.lessons);
+const lessonLabel = (k: string) => (LESSONS[k].project ? `第 ${LESSONS[k].project.stage} 关` : `第 ${COURSE.indexOf(dirOf(k))} 课`);
 const wanted = params.get('lesson') ?? '00';
 const lessonKey = Object.keys(LESSONS).sort().find((k) => k.split('/').at(-2)!.startsWith(wanted)) ?? Object.keys(LESSONS).sort()[0];
 const lessonDir = lessonKey.slice(0, lessonKey.lastIndexOf('/') + 1), lesson = BENCH ? benchLesson(project!, Object.keys(customDefs())) : LESSONS[lessonKey], startDiagram = BENCH ? project!.diagram : STARTS[lessonDir + 'start.json'];
@@ -69,15 +74,14 @@ let hintLevel = 0, rightTab = 'why', uid = 1;
 let demo: null | { say: string; mine: { diagram: Diagram; run: Run | null } } = null;
 const scenario = (lesson as any).scenarios[0];
 
-const scene = createScene($('scene') as HTMLCanvasElement, { defs, onPick, onHover: (hole) => { if (!selected?.hole) scene.strip(hole); } });
+const scene = createScene($('scene') as HTMLCanvasElement, { defs, onPick, onGrab: (hit, e) => onGrab(hit, e), onHover: (hole) => { if (!selected?.hole && !drag) scene.strip(hole); } });
 $('lessonTitle').textContent = T((lesson as any).title);
-$('lessonNo').textContent = BENCH ? '工程' : lesson.project ? `${lesson.project.name} ${lesson.project.stage}/${lesson.project.of}` : `第 ${lesson.no ?? +lessonKey.split('/').at(-2)!.slice(0, 2)} 课`;
+$('lessonNo').textContent = BENCH ? '工程' : lesson.project ? `${lesson.project.name} ${lesson.project.stage}/${lesson.project.of}` : lessonLabel(lessonKey);
 document.body.classList.toggle('bench', BENCH);
 { const group = (label: string, ...kids: any[]) => { const g = el('optgroup', { label }); g.append(...kids); return g; };
-  const num2 = (k: string) => k.split('/').at(-2)!.slice(0, 2), done = doneLessons(), opt = (k: string, label: string) => el('option', { value: 'L' + num2(k), selected: !BENCH && k === lessonKey }, (done.has(LESSONS[k].id) ? '✓ ' : '') + label), keys = Object.keys(LESSONS).sort(), projects = [...new Set(keys.map((k) => LESSONS[k].project?.name).filter(Boolean))] as string[];
+  const num2 = (k: string) => k.split('/').at(-2)!.slice(0, 2), done = doneLessons(), opt = (k: string, label: string) => el('option', { value: 'L' + num2(k), selected: !BENCH && k === lessonKey }, (done.has(LESSONS[k].id) ? '✓ ' : '') + label);
   ($('lessonPick') as HTMLSelectElement).replaceChildren(
-    group('课程', ...keys.filter((k) => !LESSONS[k].project).map((k) => opt(k, `第 ${LESSONS[k].no ?? +num2(k)} 课 · ${T(LESSONS[k].title)}`))),
-    ...projects.map((name) => group(`项目：${name}`, ...keys.filter((k) => LESSONS[k].project?.name === name).map((k) => opt(k, `第 ${LESSONS[k].project.stage} 关 · ${T(LESSONS[k].title)}`)))),
+    ...CURRICULUM.stages.map((s) => group(s.title, ...s.lessons.map((d) => opt(keyOf(d), `${lessonLabel(keyOf(d))} · ${T(LESSONS[keyOf(d)].title)}`)))),
     group('自由搭建：我的工程', ...listProjects().map((p) => el('option', { value: 'P' + p.id, selected: BENCH && p.id === project!.id }, p.name)), ...TEMPLATES.map((t) => el('option', { value: 'N' + t.id }, `＋ 新建：${t.name}`))));
   ($('lessonPick') as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; location.search = v[0] === 'L' ? `?lesson=${v.slice(1)}` : `?bench=${v[0] === 'N' ? newProject(v.slice(1), defs).id : v.slice(1)}`; }; }
 let xray = false;
@@ -246,6 +250,12 @@ function tick() {
 /** 过了的课记在这台设备上 */
 function doneLessons(): Set<string> { try { const x = JSON.parse(localStorage.getItem('tabkit.done.v1') ?? '[]'); return new Set(Array.isArray(x) ? x : []); } catch { return new Set(); } }
 function markDone(id: string) { try { const d = doneLessons(); d.add(id); localStorage.setItem('tabkit.done.v1', JSON.stringify([...d])); } catch { /* 存储用不了就不记 */ } }
+/** 过关以后接着学哪一课（按课程表的顺序） */
+function nextLesson() {
+  const next = ORDER[ORDER.indexOf(dirOf(lessonKey)) + 1]; if (!next) return null;
+  const L = LESSONS[keyOf(next)], lead = L.project ? `下一步做项目「${L.project.name}」` : '下一课';
+  return el('button', { class: 'primary nextlesson', onclick: () => { location.search = `?lesson=${next.slice(0, 2)}`; } }, `${lead}：${T(L.title)}`);
+}
 /** 项目课过关以后：几关过了几关，下一关在哪 */
 function nextStage() {
   const P = lesson.project, mine = Object.keys(LESSONS).sort().filter((k) => LESSONS[k].project?.name === P.name), done = doneLessons(), next = mine.find((k) => LESSONS[k].project.stage === P.stage + 1);
@@ -269,7 +279,8 @@ function renderNav() {
     const used = diagram.parts.filter((p) => same(p, b)).length, left = (b.count ?? 1) - used, def = defs[b.part];
     const label = b.part === 'resistor' ? `电阻 ${fmt(b.attrs.ohms, 'Ω')}` : `${T(def.name)}`;
     const on = arming?.kind === 'part' && arming.type === b.part && JSON.stringify(arming.attrs) === JSON.stringify(b.attrs ?? {});
-    return el('button', { class: 'boxitem' + (on ? ' on' : ''), disabled: left <= 0 || busy, onclick: () => arm({ kind: 'part', type: b.part, attrs: b.attrs ?? {} }) }, el('i', { class: 'ico ' + b.part }), el('span', {}, label), el('small', {}, `还有 ${left} 个`));
+    const take = () => arm({ kind: 'part', type: b.part, attrs: b.attrs ?? {} });
+    return el('button', { class: 'boxitem' + (on ? ' on' : ''), disabled: left <= 0 || busy, onclick: take, onpointerdown: (e: PointerEvent) => boxGrab(e, take), title: '点一下再点孔，或者直接拖到板上' }, el('i', { class: 'ico ' + b.part }), el('span', {}, label), el('small', {}, `还有 ${left} 个`));
   }));
   const extra = diagram.parts.filter((p) => defs[p.type]?.breadboard).slice(1), lastBb = extra.at(-1), inUse = (id: string) => [...occupied()].some((h) => h.startsWith(id + ':'));
   $('box').append(el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2, onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
@@ -286,6 +297,7 @@ function renderNav() {
 // ── 接线编辑：点导线插头再点孔 = 挪线；点元件盒再点孔 = 放元件 ──
 function occupied() { const s = new Set<string>(); for (const p of diagram.parts) for (const h of Object.values(p.at ?? {})) s.add(h); for (const w of diagram.wires) { s.add(w.from); s.add(w.to); } return s; }
 function arm(a: NonNullable<typeof arming>) {
+  if (probing) { probed = a; return; }
   if (demo) { toast('现在是 AI 老师的演示，先点「回到我的电路」'); return; }
   arming = a; scene.armHoles(true, new Set(), occupied());
   $('armbar').hidden = false; $('armText').textContent = a.kind === 'wire' ? '点一个孔，把这头插过去' : a.kind === 'newwire' ? (a.from ? '再点另一个孔，线就接好了' : '点导线的第一个孔（面包板的孔，或者开发板上的针脚）') : placeHint(defs[a.type]);
@@ -300,6 +312,111 @@ function edit(ops: Op[], say?: string) {
   try { diagram = applyOps(diagram, ops); } catch (e: any) { toast(e.message); return; }
   undo.push({ diagram: before, source }); if (undo.length > 60) undo.shift(); persist();
   run = null; cursor = 0; playing = false; cancelArm(); relink(); render(); if (say) toast(say);
+}
+// ── 拖着接：从孔里拉出一根线、拖导线的插头、拖元件（盒子里的，或者板上已有的）──
+// 手还没松开就先算一遍：落点能不能插、接上以后和谁连在一起、会不会短路或者烧东西。
+type Drag = ({ kind: 'newwire'; from: string } | { kind: 'wire'; wire: string; end: 'from' | 'to'; anchor: string } | { kind: 'part'; type: string; attrs: Record<string, any> } | { kind: 'move'; part: string })
+  & { x0: number; y0: number; id: number; touch: boolean; live: boolean; xray: boolean; hole?: string | null; verdict?: Verdict };
+type Verdict = { level: 'ok' | 'warn' | 'bad' | 'none'; text: string; ops?: Op[]; holes?: string[] };
+let drag: Drag | null = null, probing = false, probed: NonNullable<typeof arming> | null = null;
+const AUTO_COLORS = ['#ff9f0a', '#ffd60a', '#30d158', '#0a84ff', '#bf5af2'];
+const dragTip = el('div', { id: 'dragTip', hidden: true }); document.body.append(dragTip);
+let audio: AudioContext | null = null;
+function blip(ok = true) { try { audio ??= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(ok ? 720 : 200, t); if (ok) o.frequency.exponentialRampToValueAtTime(1180, t + 0.06); g.gain.setValueAtTime(0.07, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.12); } catch { /* 没有声音也不要紧 */ } }
+/** 一个孔 / 针脚叫什么，上面现在连着谁 */
+function describe(t: string): string {
+  const [pid, pin] = t.split(':'), bbm = /^([a-j])(\d+)$/.exec(pin), rail = /^([tb])([pn])\./.exec(pin), p = diagram.parts.find((x) => x.id === pid);
+  const name = bbm ? `第 ${bbm[2]} 列` : rail ? `${rail[1] === 't' ? '上' : '下'}面的${rail[2] === 'p' ? '红色（＋）' : '蓝色（−）'}电源轨` : p && defs[p.type]?.mcu ? pin : t;
+  const mates = (net.nets[net.netOf(t)] ?? []).filter((x) => !/^bbd*:/.test(x) && x !== t).map(partName);
+  return mates.length ? `${name}，和${[...new Set(mates)].slice(0, 3).join('、')}连在一起` : name;
+}
+/** 新线该是什么颜色：接到地的黑，接到电源正极的红，别的轮着给 */
+function autoColor(a: string, b: string): string {
+  const nodes = [net.netOf(a), net.netOf(b)], rails = [a, b].map((t) => /:([tb])([pn])./.exec(t)?.[2]);
+  if (nodes.includes('0') || rails.includes('n')) return '#1c1c1e';
+  if (rails.includes('p') || (net.comps as any[]).some((c) => c.kind === 'vsource' && nodes.includes(c.a))) return '#ff453a';
+  return AUTO_COLORS[diagram.wires.filter((w) => AUTO_COLORS.includes(w.color ?? '')).length % AUTO_COLORS.length];
+}
+function judge(d: Drag, hole: string | null): Verdict {
+  const isPart = d.kind === 'part' || d.kind === 'move';
+  if (!hole) return { level: 'none', text: isPart ? '拖到面包板中间的孔上' : '拖到一个孔或者开发板的针脚上' };
+  const mine = new Set<string>(d.kind === 'move' ? Object.values(diagram.parts.find((p) => p.id === d.part)?.at ?? {}) : d.kind === 'wire' ? [diagram.wires.find((w) => w.id === d.wire)![d.end]] : []);
+  const taken = occupied(); for (const h of mine) taken.delete(h);
+  let ops: Op[], holes: string[] | undefined, a = '', b = '';
+  if (isPart) {
+    const part = d.kind === 'move' ? diagram.parts.find((p) => p.id === d.part)! : null, def = defs[part?.type ?? (d as any).type], at = footprint(def, hole);
+    if (typeof at === 'string') return { level: 'bad', text: at };
+    holes = Object.values(at);
+    if (holes.some((h) => taken.has(h))) return { level: 'bad', text: '要用到的孔里已经插了东西，换个位置', holes };
+    if (new Set(holes.map((h) => stripOf(h))).size < holes.length && def.pins.length === 2) return { level: 'warn', text: '两只脚落在同一条金属片上，会被短接，电流不经过它', holes, ops: part ? [{ op: 'move_part', id: part.id, at }] : [{ op: 'add_part', part: { id: freshId(diagram, (d as any).type), type: (d as any).type, attrs: { ...(d as any).attrs }, at } }] };
+    ops = part ? [{ op: 'move_part', id: part.id, at }] : [{ op: 'add_part', part: { id: freshId(diagram, (d as any).type), type: (d as any).type, attrs: { ...(d as any).attrs }, at } }];
+  } else {
+    a = d.kind === 'newwire' ? d.from : d.anchor; b = hole;
+    if (b === a) return { level: 'none', text: '拖到另一个孔上' };
+    if (taken.has(b)) return { level: 'bad', text: '这个孔已经插了东西' };
+    ops = d.kind === 'newwire' ? [{ op: 'add_wire', wire: { id: freshId(diagram, 'wire'), from: a, to: b, color: autoColor(a, b) } }] : [{ op: 'move_wire', wire: d.wire, end: d.end, to: b }];
+    if (stripOf(a) && stripOf(a) === stripOf(b)) return { level: 'warn', text: '这两个孔本来就在同一条金属片上，接了等于没接', ops };
+  }
+  // 试着接上，先算一遍
+  let next: Diagram; try { next = applyOps(diagram, ops); } catch (e: any) { return { level: 'bad', text: e.message, holes }; }
+  const n2 = buildNetlist(next, defs);
+  if (!isPart) {
+    const na = net.netOf(a), nb = net.netOf(b), plus = (node: string) => (net.comps as any[]).some((c) => c.kind === 'vsource' && c.a === node && c.b === (node === na ? nb : na));
+    if (na !== nb && (plus(na) || plus(nb))) return { level: 'warn', text: '这样接，电源的正极和负极就直接连在一起了（短路）', ops };
+  }
+  let found: ReturnType<Circuit['preflight']> = []; try { found = new Circuit(structuredClone(n2.comps)).preflight(); } catch { /* 算不出来就不预判 */ }
+  const fresh = found.find((f) => !pre.some((q) => q.id === f.id && q.over === f.over));
+  if (fresh) { const label = (n2.comps as any[]).find((c) => c.id === fresh.id)?.label ?? fresh.id, unit = fresh.over.startsWith('v') ? 'V' : 'A'; return { level: 'warn', text: `这样接，${label}会超限：${fmt(fresh.value, unit)}，它最多 ${fmt(fresh.rated, unit)}`, ops, holes }; }
+  return { level: 'ok', text: isPart ? `放在${describe(hole)}` : `接到${describe(b)}`, ops, holes };
+}
+function onGrab(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string; near: string | null }, e: PointerEvent): boolean {
+  if (busy || demo || arming || drag) return false;
+  const base = { x0: e.clientX, y0: e.clientY, id: e.pointerId, touch: e.pointerType === 'touch', live: false, xray: scene.xrayOn };
+  if (hit.wire && hit.end) { const w = diagram.wires.find((x) => x.id === hit.wire); if (!w) return false; drag = { kind: 'wire', wire: w.id, end: hit.end, anchor: hit.end === 'from' ? w.to : w.from, ...base }; }
+  else if (hit.part && !defs[diagram.parts.find((p) => p.id === hit.part)?.type ?? '']?.mcu) {
+    const p = diagram.parts.find((x) => x.id === hit.part), first = p?.at && Object.values(p.at)[0];
+    if (!BENCH || !p || !first || typeof footprint(defs[p.type], first) === 'string') return false;      // 课程里已经摆好的元件不让拖走；不插在面包板上的（电池盒、路由器）也不拖
+    drag = { kind: 'move', part: p.id, ...base };
+  }
+  else if (BENCH && !hit.wire && hit.near && !occupied().has(hit.near)) drag = { kind: 'newwire', from: hit.near, ...base };
+  else return false;
+  watchDrag(); return true;
+}
+/** 元件盒里的按钮：按住往外拖。问一下这个按钮本来要放什么（借用它的点击），是元件就开始拖。触屏上盒子要能滑动，所以只认鼠标和笔 */
+function boxGrab(e: PointerEvent, click: () => void) {
+  if (busy || demo || drag || e.pointerType === 'touch' || e.button > 0) return;
+  probing = true; probed = null; try { click(); } catch { /* 这个按钮不是放元件的 */ } finally { probing = false; }
+  const a = probed as any; if (!a || a.kind !== 'part') return;
+  drag = { kind: 'part', type: a.type, attrs: a.attrs ?? {}, x0: e.clientX, y0: e.clientY, id: e.pointerId, touch: false, live: false, xray: scene.xrayOn }; watchDrag();
+}
+function watchDrag() {
+  const move = (e: PointerEvent) => {
+    const d = drag; if (!d || e.pointerId !== d.id) return;
+    if (!d.live) { if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 7) return; d.live = true; cancelArm(); setXray(true); document.body.classList.add('dragging'); }
+    // 触屏上手指会盖住孔：落点取手指上方一截
+    const x = e.clientX, y = d.touch ? e.clientY - 46 : e.clientY, hole = scene.holeNear(x, y, d.touch ? 26 : 18);
+    if (hole !== d.hole || !d.verdict) { d.hole = hole; d.verdict = judge(d, hole); scene.strip(hole); }
+    const v = d.verdict, color = v.level === 'bad' ? '#ff5f72' : v.level === 'warn' ? '#ffb340' : '#3ad17f';
+    if (d.kind === 'part' || d.kind === 'move') scene.ghost(v.holes ?? [], v.level !== 'bad' && v.level !== 'warn'); else scene.rubber(d.kind === 'newwire' ? d.from : d.anchor, hole, [x, y], color);
+    dragTip.hidden = false; dragTip.textContent = v.text; dragTip.className = v.level; const w = dragTip.offsetWidth;
+    dragTip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px'; dragTip.style.top = Math.max(8, y - (d.touch ? 64 : 46)) + 'px';
+  };
+  const done = (drop: boolean) => {
+    const d = drag; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); removeEventListener('pointerdown', second, true);
+    drag = null; if (!d) return;
+    scene.rubber(null, null, null); scene.ghost([]); dragTip.hidden = true; document.body.classList.remove('dragging');
+    if (!d.live) return;
+    setXray(d.xray); scene.strip(null);
+    const v = d.verdict;
+    if (!drop || !v?.ops || v.level === 'bad' || v.level === 'none') { if (drop && v?.level === 'bad') { blip(false); toast(v.text); } return; }
+    edit(v.ops, v.level === 'warn' ? v.text : undefined); blip(v.level === 'ok');
+    for (const h of v.holes ?? [d.hole!]) scene.pulse(h, v.level === 'ok' ? '#3ad17f' : '#ffb340');
+    if (d.kind === 'part') { const id = (v.ops[0] as any).part?.id; if (id) { selected = { part: id }; scene.select(id); setRight('part'); } }
+    if (BENCH && !hasCode && !busy) start();                                                  // 没有程序的电路：接上就通电，灯当场亮
+  };
+  const up = (e: PointerEvent) => { if (drag && e.pointerId === drag.id) done(true); }, cancel = () => done(false);
+  const second = (e: PointerEvent) => { if (drag && e.pointerId !== drag.id) done(false); };   // 第二根手指落下来：是要缩放，不是要拖
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel); addEventListener('pointerdown', second, true);
 }
 function onPick(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string } | null) {
   if (busy) return;
@@ -351,7 +468,7 @@ function renderWhy() {
     return;
   }
   if (run?.pass) { put(box, el('div', { class: 'okbox' }, el('h3', {}, '过关了'), ...(lesson as any).promises.map((p: any) => el('div', { class: 'okline' }, el('b', {}, '✓'), el('span', {}, T(p.text)), el('small', {}, [...new Set(run!.checks.filter((c) => c.promise === p.id).map((c) => c.detail))].join('；')))),
-    el('p', { class: 'dim' }, T(lesson.explain_pass) ?? ''), lesson.project ? nextStage() : null)); return; }
+    el('p', { class: 'dim' }, T(lesson.explain_pass) ?? ''), lesson.project ? nextStage() : BENCH ? null : nextLesson())); return; }
   // 还没通电：预检
   if (pre.length) put(box, el('p', { class: 'sub' }, '还没通电，但按现在的接法可以先算一遍：'), ...pre.map((p) => { const unit = p.over.startsWith('v') ? 'V' : 'A';
     return el('div', { class: 'warn' }, el('b', {}, partName(p.id)), el('p', {}, `通电后会到 ${fmt(p.value, unit)}，它的上限是 ${fmt(p.rated, unit)}。`)); }), el('p', { class: 'dim' }, '想亲眼看看会怎样，就点「通电运行」——虚拟的元件烧了可以重来。'));
@@ -745,11 +862,11 @@ function renderBenchNav() {
     !board && !lightsOrLoads.length ? el('p', { class: 'dim' }, '板上有灯、蜂鸣器、屏幕或者开发板以后，可以在这里定「应该发生什么」，每次通电自动核对。') : null));
   // 元件盒：想放多少放多少
   const armed = (type: string) => arming?.kind === 'part' && arming.type === type;
-  const item = (ico: string, label: string, sub: string, on: boolean, onclick: () => void, disabled = false) => el('button', { class: 'boxitem' + (on ? ' on' : ''), disabled: busy || disabled, onclick }, el('i', { class: 'ico ' + ico }), el('span', {}, label), el('small', {}, sub));
+  const item = (ico: string, label: string, sub: string, on: boolean, onclick: () => void, disabled = false) => el('button', { class: 'boxitem' + (on ? ' on' : ''), disabled: busy || disabled, onclick, onpointerdown: (e: PointerEvent) => boxGrab(e, onclick) }, el('i', { class: 'ico ' + ico }), el('span', {}, label), el('small', {}, sub));
   const has = (kind: string) => diagram.parts.some((p) => defs[p.type]?.model?.kind === kind), extra = diagram.parts.filter((p) => defs[p.type]?.breadboard).slice(1), lastBb = extra.at(-1), inUse = (id: string) => [...occupied()].some((h) => h.startsWith(id + ':'));
   const colors = Object.keys(defs['led-5mm'].variants.color), CN: Record<string, string> = { red: '红', green: '绿', yellow: '黄', blue: '蓝', white: '白' };
   put($('box'),
-    el('div', { class: 'boxrow' }, item('wire', '导线', '点两个孔', arming?.kind === 'newwire', () => arm({ kind: 'newwire', color: picked.wire })), choose(picked.wire, WIRE_COLORS, (v) => { picked.wire = v; arm({ kind: 'newwire', color: v }); }, '导线颜色')),
+    el('div', { class: 'boxrow' }, item('wire', '导线', '从孔里直接拖，或点两个孔', arming?.kind === 'newwire', () => arm({ kind: 'newwire', color: picked.wire })), choose(picked.wire, WIRE_COLORS, (v) => { picked.wire = v; arm({ kind: 'newwire', color: v }); }, '导线颜色')),
     el('div', { class: 'boxrow' }, item('resistor', '电阻', '跨 4 个孔', armed('resistor'), () => arm({ kind: 'part', type: 'resistor', attrs: { ohms: picked.ohms } })), choose(picked.ohms, [100, 220, 330, 470, 1000, 2200, 4700, 10000, 47000, 100000].map((o) => [o, fmt(o, 'Ω')]), (v) => { picked.ohms = +v; arm({ kind: 'part', type: 'resistor', attrs: { ohms: +v } }); }, '阻值')),
     el('div', { class: 'boxrow' }, item('led-5mm', 'LED', '长脚在左', armed('led-5mm'), () => arm({ kind: 'part', type: 'led-5mm', attrs: { color: picked.color } })), choose(picked.color, colors.map((c) => [c, CN[c] ?? c]), (v) => { picked.color = v; arm({ kind: 'part', type: 'led-5mm', attrs: { color: v } }); }, 'LED 颜色')),
     item('button-6mm', '按键', '跨在中槽上', armed('button-6mm'), () => arm({ kind: 'part', type: 'button-6mm', attrs: {} })),

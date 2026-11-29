@@ -40,6 +40,8 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
   // 通电中途会改元件的属性（旋钮、光照……），改的是这一次通电自己的副本：传进来的接线图不动，下一次通电还从同样的起点开始
   const diagram: Diagram = JSON.parse(JSON.stringify(given));
   const sim = new Sim({ diagram, defs, firmware });
+  // scenario.real = { bounce, noise, supply }：打开哪几样「实物才有的脾气」
+  if (scenario.real) sim.real = { ...scenario.real };
   const preflight = sim.circuit.preflight();
   if (scenario.garden) sim.setGarden(scenario.garden);
   // { at, router: id, power: 'off' | 'on' } = 到这一刻路由器断电 / 来电
@@ -196,6 +198,10 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     if (x.current_max) {                                                   // 这一路的电流从头到尾没超过上限
       const { id, amps } = x.current_max, peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs(e.i[id] ?? 0)));
       return { ...x, pass: peak <= amps, peak, detail: peak <= amps ? `${nameOf(id)}最大电流 ${fmt(peak, 'A')}` : `${nameOf(id)}到过 ${fmt(peak, 'A')}，超过了 ${fmt(amps, 'A')}` };
+    }
+    if (x.supply) {                                                        // 板子的电源脚从头到尾带得动
+      const over = sim.events.find((e) => e.kind === 'supply' && e.over) as any;
+      return { ...x, pass: !over, detail: over ? `第 ${over.t.toFixed(2)} 秒起，开发板自己加上电源脚往外供的一共要 ${fmt(over.amps, 'A')}，超过了 USB 能给的 ${fmt(over.limit, 'A')}。实物上板子会重启，或者电脑把 USB 口断电` : '开发板的电源脚带得动' };
     }
     if (x.says != null) {                                                 // 串口里出现过这段字
       const hit = sim.events.find((e) => e.kind === 'serial' && !e.error && e.text.includes(String(x.says))) as any;

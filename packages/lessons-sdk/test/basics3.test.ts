@@ -1,0 +1,35 @@
+// 阶段六「做项目的基本功」：按键消抖、舵机的供电。开局错在该错的地方，照提示一步步改，每一步的结果都对。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { runScenario, applyOps } from '../src/index.ts';
+import { compile, available } from '../../../apps/server/arduino.mjs';
+
+const ROOT = new URL('../../../', import.meta.url), read = (p: string) => readFileSync(new URL(p, ROOT), 'utf8');
+const defs = Object.fromEntries(readdirSync(new URL('parts/', ROOT)).map((d) => [d, JSON.parse(read(`parts/${d}/part.json`))]));
+const skip = !available() && '没有 Arduino 工具链';
+const load = (dir: string) => ({ lesson: JSON.parse(read(`lessons/${dir}/lesson.json`)), start: JSON.parse(read(`lessons/${dir}/start.json`)), code: read(`lessons/${dir}/sketch.ino`) });
+async function run(L: any, diagram = L.start, code = L.code, scenario = L.lesson.scenarios[0]) {
+  const c = await compile(code); assert.equal(c.ok, true, c.text);
+  return runScenario({ lesson: L.lesson, scenario, diagram, defs, firmware: { hex: c.hex, source: code, file: 'sketch.ino' } });
+}
+const why = (r: any) => r.checks.map((c: any) => `${c.promise}:${c.pass ? '过' : '没过'} ${c.detail}`).join(' | ');
+const passed = (r: any, id: string) => r.checks.filter((c: any) => c.promise === id).every((c: any) => c.pass);
+const after = (L: any, upto: number) => { let diagram = L.start, code = L.code; for (const h of L.lesson.hints.filter((h: any) => h.level <= upto)) { if (h.fix?.ops) diagram = applyOps(diagram, h.fix.ops); for (const c of h.fix?.code ?? []) { assert.ok(code.includes(c.find), '程序里找不到：' + c.find); code = code.replace(c.find, c.replace); } } return { diagram, code }; };
+
+test('消抖：按键会弹时原程序按一下变好几次；加上等 20 毫秒过关；同一份原程序配干净的按键本来是好的', { skip }, async () => {
+  const L = load('23-debounce'), a = await run(L);
+  assert.equal(passed(a, 'press'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b));
+  const clean = await run(L, L.start, L.code, { ...L.lesson.scenarios[0], real: {} }); assert.equal(clean.pass, true, '干净的按键：' + why(clean));
+  console.log(`   会弹：${a.checks[0].detail}\n   消抖后：${b.checks[0].detail}`);
+});
+
+test('供电：四个舵机接板子的 5V 超过 500mA；改接电池后没共地不动；共地后过关', { skip }, async () => {
+  const L = load('24-servo-power'), a = await run(L);
+  assert.equal(passed(a, 'supply'), false, why(a)); assert.equal(passed(a, 'move'), true, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  const mid = after(L, 2), b = await run(L, mid.diagram); assert.equal(passed(b, 'supply'), true, why(b)); assert.equal(passed(b, 'move'), false, '没共地舵机不该动：' + why(b));
+  const f = after(L, 3), c = await run(L, f.diagram); assert.equal(c.pass, true, why(c));
+  const one = await run(L, applyOps(L.start, [1, 2, 3].flatMap((k) => [{ op: 'remove_wire', id: `v${k + 1}` }]) as any)); assert.equal(passed(one, 'supply'), true, '只有一个舵机时带得动：' + why(one));
+  console.log(`   开局：${a.checks.find((c: any) => c.promise === 'supply').detail}`);
+});

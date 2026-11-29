@@ -185,3 +185,9 @@ body.bench #scrub { height: 168px; }
 @media (max-width: 760px) { #views button { padding-left: 8px; padding-right: 8px; font-size: 12.5px; } #views { max-width: calc(100% - 16px); overflow-x: auto; } }
 .ico.diode-1n4007 { background: transparent; } .ico.diode-1n4007::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 2px; background: #c3c7ce; } .ico.diode-1n4007::after { content: ""; position: absolute; left: 4px; right: 4px; top: 6px; height: 10px; border-radius: 3px; background: linear-gradient(90deg, #1b1b1f 0 66%, #d3d6dc 66% 82%, #1b1b1f 82%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
 @media (max-width: 760px) { #views { scrollbar-width: none; } #views::-webkit-scrollbar { display: none; } #views button { padding-left: 7px; padding-right: 7px; } }
+
+/* 拖着接：跟着手走的一句话（接到哪、会不会出事） */
+#dragTip { position: fixed; z-index: 60; max-width: min(320px, calc(100vw - 16px)); padding: 6px 12px; border-radius: 999px; font-size: 12.5px; line-height: 1.35; pointer-events: none; background: rgba(28,28,32,.94); color: #f2f2f7; border: 1px solid rgba(255,255,255,.14); box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+#dragTip.ok { border-color: rgba(58,209,127,.7); } #dragTip.warn { border-color: rgba(255,179,64,.85); color: #ffd9a0; border-radius: 12px; } #dragTip.bad { border-color: rgba(255,95,114,.85); color: #ffc2ca; border-radius: 12px; }
+body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; }
+.boxitem { touch-action: pan-y; }

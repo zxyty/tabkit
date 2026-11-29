@@ -8,7 +8,6 @@
       "arduino": "./sketch.ino"
     }
   },
-  "no": 9,
   "title": {
     "zh-CN": "三极管：小电流指挥大电流"
   },

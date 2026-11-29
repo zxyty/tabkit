@@ -2,7 +2,6 @@
   "id": "21-doorbell",
   "board": "arduino-uno",
   "signals": true,
-  "no": 16,
   "start": {
     "diagram": "./start.json",
     "code": {
