@@ -50,8 +50,8 @@ class Servo {
   /** 不再给它发脉冲（舵机不再出力） */
   void detach() { if (_index != 255) tabkitServoSlots[_index].on = false; }
   bool attached() { return _index != 255 && tabkitServoSlots[_index].on; }
-  /** 转到多少度（0–180）。给的数在 200 以上就当成脉冲宽度（微秒） */
-  void write(int value) { if (value < 200) { value = constrain(value, 0, 180); value = map(value, 0, 180, _min, _max); } writeMicroseconds(value); }
+  /** 转到多少度（0–180）。和官方库一样：小于 544 的数当角度（超过 180 按 180 算），544 起当成脉冲宽度（微秒） */
+  void write(int value) { if (value < MIN_PULSE_WIDTH) { value = constrain(value, 0, 180); value = map(value, 0, 180, _min, _max); } writeMicroseconds(value); }
   void writeMicroseconds(int us) { if (_index == 255) return; us = constrain(us, _min, _max); uint8_t s = SREG; cli(); tabkitServoSlots[_index].ticks = (uint16_t)us * 2; SREG = s; }
   /** 上一次让它转到的角度 */
   int read() { return map(readMicroseconds(), _min, _max, 0, 180); }

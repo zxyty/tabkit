@@ -10,11 +10,12 @@ const W = +arg('--w', 1440), H = +arg('--h', 900), stepsFile = arg('--steps');
 const steps = stepsFile ? JSON.parse(fs.readFileSync(stepsFile, 'utf8')) : [{ name: 'page', wait: 1500 }];
 if (!process.env.CHROME) { console.error('先设 CHROME=无头 Chromium 的路径'); process.exit(2); }
 const port = 9400 + Math.floor(Math.random() * 500);
-const chrome = spawn(process.env.CHROME, [`--remote-debugging-port=${port}`, '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=/tmp/tkshot${port}${Date.now()}`, `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
+const profile = `/tmp/tkshot${port}${Date.now()}`;      // 浏览器的临时目录，一个十几兆，用完删掉，不然会把磁盘塞满
+const chrome = spawn(process.env.CHROME, [`--remote-debugging-port=${port}`, '--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--user-data-dir=${profile}`, `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
 const done = (code) => { chrome.kill('SIGKILL'); process.exit(code); };
 // 被超时掐掉、被中断、或者中途出错时也要把浏览器关掉，不然它会一直留在后台占着处理器
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => done(1));
-process.on('exit', () => chrome.kill('SIGKILL'));
+process.on('exit', () => { chrome.kill('SIGKILL'); try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} });
 setTimeout(() => { console.log('超时'); done(1); }, +arg('--timeout', 900000));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let list; for (let i = 0; i < 150 && !list; i++) { try { list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); } catch { await sleep(200); } }

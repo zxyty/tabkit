@@ -1,0 +1,83 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "sv1",
+      "type": "servo-sg90",
+      "at": {
+        "GND": "bb:c8",
+        "VCC": "bb:c9",
+        "SIG": "bb:c10"
+      }
+    },
+    {
+      "id": "pot1",
+      "type": "pot-10k",
+      "attrs": {
+        "pos": 0.1
+      },
+      "at": {
+        "A": "bb:c22",
+        "W": "bb:d23",
+        "B": "bb:c24"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "pw",
+      "from": "uno:5V",
+      "to": "bb:bp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "gw",
+      "from": "uno:GND",
+      "to": "bb:bn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "s1",
+      "from": "bb:bn.8",
+      "to": "bb:a8",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "s2",
+      "from": "bb:bp.9",
+      "to": "bb:a9",
+      "color": "#ff453a"
+    },
+    {
+      "id": "s3",
+      "from": "uno:D8",
+      "to": "bb:a10",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "p1",
+      "from": "bb:bp.20",
+      "to": "bb:a22",
+      "color": "#ff453a"
+    },
+    {
+      "id": "p2",
+      "from": "uno:A0",
+      "to": "bb:a23",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "p3",
+      "from": "bb:bn.22",
+      "to": "bb:a24",
+      "color": "#1c1c1e"
+    }
+  ]
+}

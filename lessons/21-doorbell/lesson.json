@@ -1,0 +1,216 @@
+{
+  "id": "21-doorbell",
+  "board": "arduino-uno",
+  "signals": true,
+  "no": 16,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "蜂鸣器门铃：按住就嘀嘀响"
+  },
+  "learn": [
+    "有源蜂鸣器分正负极",
+    "按键配内部上拉",
+    "按下时读到的是 LOW"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "buzzer-active",
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "idle",
+      "text": {
+        "zh-CN": "没人按的时候安安静静"
+      }
+    },
+    {
+      "id": "beep",
+      "text": {
+        "zh-CN": "按住的 2 秒里嘀嘀地响 4 到 6 声"
+      }
+    },
+    {
+      "id": "stop",
+      "text": {
+        "zh-CN": "松手半秒以后不再响"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "ring",
+      "name": {
+        "zh-CN": "第 1 秒按住按键，按 2 秒后松开"
+      },
+      "run": 4.5,
+      "steps": [
+        {
+          "at": 1,
+          "press": "btn1",
+          "for": 2
+        }
+      ],
+      "explain": {
+        "beep": {
+          "look": "按下按键那段时间，点蜂鸣器看它的状态和两端电压；再看时间轴上 D9 输出有没有在动。",
+          "think": "分两头查：D9 在这段时间有没有一高一低？如果有，问题在蜂鸣器那边；如果没有，问题在程序怎么判断「按下了」。",
+          "part": "bz1"
+        },
+        "idle": {
+          "look": "没按按键时，点 D2 所在的导线看电压；打开「代码」看 if 里判断的是 HIGH 还是 LOW。",
+          "think": "D2 开了内部上拉：松开时它被拉到高电平，按下时被按键接到地。所以按下时读到的是什么？",
+          "part": "btn1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "idle",
+          "quiet": {
+            "id": "bz1",
+            "from": 0,
+            "to": 0.95
+          }
+        },
+        {
+          "promise": "beep",
+          "beeps": {
+            "id": "bz1",
+            "from": 1,
+            "to": 3,
+            "count": [
+              4,
+              6
+            ]
+          }
+        },
+        {
+          "promise": "stop",
+          "quiet": {
+            "id": "bz1",
+            "from": 3.5,
+            "to": 4.5
+          }
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后看时间轴：D9 在什么时候一高一低？是按着的时候，还是没按的时候？蜂鸣器又响过没有？"
+      },
+      "part": "bz1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "一声都没响，先查蜂鸣器：它分正负极，正极（长脚，顶上有 + 号）要接 5V 那一边，接反了不响。点蜂鸣器看它的状态，再点「调个方向」。"
+      },
+      "part": "bz1",
+      "fix": {
+        "ops": [
+          {
+            "op": "move_part",
+            "id": "bz1",
+            "at": {
+              "POS": "bb:c20",
+              "NEG": "bb:c23"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "现在会响了，可是反着来：不按就响，按住反而不响。D2 用的是内部上拉，松开读到 HIGH，按下被接到地，读到 LOW。改程序里的判断。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "if (digitalRead(BUTTON) == HIGH)",
+            "replace": "if (digitalRead(BUTTON) == LOW)"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "按键一头接 D2、一头接地，pinMode(2, INPUT_PULLUP) 打开芯片里面的上拉电阻：松开时 D2 稳稳地是高电平，按下时被接到地变成低电平。所以「按下」对应 LOW，看着别扭，但这样接不用外加电阻，是最常见的接法。有源蜂鸣器里面自带振荡电路，通电就响、断电就停，声音高低是固定的；程序能控制的只有什么时候响、响多久。想改音调要换「无源蜂鸣器」。程序里用 delay 数时间，松手后最多还会把这一轮的 0.4 秒走完；这段时间里它也读不到按键。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "从三极管那一课接着做"
+      },
+      "text": {
+        "zh-CN": "蜂鸣器和三极管那部分是之前接好的：D9 经过 1kΩ 控制三极管，三极管开关蜂鸣器。这次加了一个按键，接在 D2 和地之间。"
+      },
+      "view": "board",
+      "part": "q1"
+    },
+    {
+      "title": {
+        "zh-CN": "想做成什么样"
+      },
+      "text": {
+        "zh-CN": "没人按时不出声；按住时嘀、嘀、嘀地响；松手就停。打开右边的「代码」看看程序是怎么写的。"
+      },
+      "view": "board",
+      "part": "btn1",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会替你按住按键 2 秒。"
+      },
+      "view": "desk"
+    }
+  ]
+}

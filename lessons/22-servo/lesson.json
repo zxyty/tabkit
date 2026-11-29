@@ -1,0 +1,192 @@
+{
+  "id": "22-servo",
+  "board": "arduino-uno",
+  "signals": true,
+  "no": 17,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "舵机：拧旋钮，让它指到哪就到哪"
+  },
+  "learn": [
+    "舵机三根线",
+    "读电位器 analogRead",
+    "用 map 换算范围"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "servo-sg90",
+      "count": 1
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "follow",
+      "text": {
+        "zh-CN": "舵机跟着旋钮走：旋钮在百分之几，就转到 180 度的百分之几（差不超过 8 度）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "turn",
+      "name": {
+        "zh-CN": "旋钮依次停在 10%、50%、90%，每处 1 秒"
+      },
+      "run": 3,
+      "steps": [
+        {
+          "at": 1,
+          "set": "pot1",
+          "attr": "pos",
+          "value": 0.5
+        },
+        {
+          "at": 2,
+          "set": "pot1",
+          "attr": "pos",
+          "value": 0.9
+        }
+      ],
+      "explain": {
+        "follow": {
+          "look": "点舵机，看它有没有「收到脉冲」、现在多少度；打开「代码」看串口里打印的旋钮读数，和传给 write 的数。",
+          "think": "分两步查。舵机完全没动：脉冲从哪只脚出来，信号线又接在哪只脚上？动了但角度不对：analogRead 给的是 0–1023，write 要的是 0–180。",
+          "part": "sv1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "follow",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                0.95,
+                18
+              ],
+              [
+                1.95,
+                90
+              ],
+              [
+                2.95,
+                162
+              ]
+            ],
+            "tolerance": 8
+          }
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "通电后点舵机。它收到过脉冲吗？打开「代码」找到 attach，看程序打算从哪只脚发信号。"
+      },
+      "part": "sv1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "程序写的是 attach(9)，橙色信号线却插在 D8 上。把信号线接到 D9。"
+      },
+      "part": "sv1",
+      "fix": {
+        "ops": [
+          {
+            "op": "remove_wire",
+            "id": "s3"
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s3b",
+              "from": "uno:D9",
+              "to": "bb:a10",
+              "color": "#ff9f0a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "舵机动了，可角度对不上。看串口：旋钮读数是 0 到 1023，而 write 要的是 0 到 180 度。用 map 把一个范围换到另一个范围。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "int angle = knob;",
+            "replace": "int angle = map(knob, 0, 1023, 0, 180);"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "舵机有三根线：棕色接地，红色接 5V，橙色是信号。板子每 20 毫秒发一个脉冲，脉冲有多宽就代表要转到多少度，这件事由 Servo 库代劳。电位器像一个可调的分压器，analogRead 把它中间脚的 0–5V 读成 0–1023，map 再按比例换成 0–180。改之前的怪现象也有原因：write 收到 0–180 当角度，超过 180 的顶到最大；但数大到 544 以上时，Servo 库会把它当成脉冲宽度（微秒），于是舵机又转回了小角度。实物提醒：一个空载的小舵机可以先从板子的 5V 取电；要带东西或接两个以上，请单独供电，并把两边的地连在一起。写 0 或 180 时如果舵机顶住不动、嗡嗡响，就把范围收窄一点。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "能指定角度的电机"
+      },
+      "text": {
+        "zh-CN": "舵机不是一直转，而是转到你说的角度就停住，常用在小车转向、机械臂上。它的三根线：棕（地）、红（5V）、橙（信号）。"
+      },
+      "view": "board",
+      "part": "sv1"
+    },
+    {
+      "title": {
+        "zh-CN": "用旋钮指挥它"
+      },
+      "text": {
+        "zh-CN": "蓝色的小方块是电位器。两头接 5V 和地，中间那只脚的电压随旋钮在 0 到 5V 之间变化，接到 A0 给程序读。"
+      },
+      "view": "board",
+      "part": "pot1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会自动把旋钮拧到三个位置，看舵机有没有跟上。"
+      },
+      "view": "desk"
+    }
+  ]
+}

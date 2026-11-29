@@ -1,0 +1,26 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-broken",
+  "js": "await tk.start(); tk.setCursor(2.1); tk.setRight('why'); await new Promise(r => setTimeout(r, 300));  const why = document.getElementById('why').textContent.slice(0, 400); return { why, pass: tk.run?.pass, kept: document.getElementById('kept').textContent, chips: document.getElementById('chips').textContent, panel: document.getElementById('live')?.textContent, promises: document.getElementById('promises').textContent, err: document.querySelector('#code .warn')?.textContent, label: document.getElementById('lessonNo').textContent, overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 2200
+ },
+ {
+  "name": "2b-flip",
+  "js": "tk.pick({ part: 'bz1' }); await new Promise(r => setTimeout(r, 400));  const b = [...document.querySelectorAll('#part button')].find(x => x.textContent.startsWith('调个方向')); if (!b) return { noButton: true }; b.scrollIntoView({ block: 'center' }); const before = JSON.stringify(tk.diagram.parts.find(p => p.id === 'bz1').at); b.click(); await new Promise(r => setTimeout(r, 600));  const afterAt = JSON.stringify(tk.diagram.parts.find(p => p.id === 'bz1').at); await tk.start(); tk.setCursor(2.1); await new Promise(r => setTimeout(r, 500));  return { before, afterAt, pass: tk.run?.pass, kept: document.getElementById('kept').textContent, chips: document.getElementById('chips').textContent, panel: document.getElementById('live')?.textContent, promises: document.getElementById('promises').textContent, err: document.querySelector('#code .warn')?.textContent, label: document.getElementById('lessonNo').textContent, overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 2500
+ },
+ {
+  "name": "2c-restore",
+  "js": "tk.pick({ part: 'bz1' }); await new Promise(r => setTimeout(r, 300));  [...document.querySelectorAll('#part button')].find(x => x.textContent.startsWith('调个方向')).click(); await new Promise(r => setTimeout(r, 400));  return { back: JSON.stringify(tk.diagram.parts.find(p => p.id === 'bz1').at) };",
+  "wait": 800
+ },
+ {
+  "name": "3-fixed",
+  "js": "for (let n = 1; n <= tk.lesson.hints.length; n++) tk.hint(n); await new Promise(r => setTimeout(r, 400)); let guard = 0; while (guard++ < 6) { const b = [...document.querySelectorAll('.hint button.primary')].find(x => !x.disabled); if (!b) break; b.click(); await new Promise(r => setTimeout(r, 500)); }  await tk.start(); tk.setCursor(2.1); tk.pick({ part: 'bz1' }); await new Promise(r => setTimeout(r, 700));  return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, chips: document.getElementById('chips').textContent, panel: document.getElementById('live')?.textContent, promises: document.getElementById('promises').textContent, err: document.querySelector('#code .warn')?.textContent, label: document.getElementById('lessonNo').textContent, overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 2500
+ }
+]

@@ -1,0 +1,94 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "q1",
+      "type": "npn-s8050",
+      "at": {
+        "E": "bb:c10",
+        "B": "bb:c11",
+        "C": "bb:c12"
+      }
+    },
+    {
+      "id": "bz1",
+      "type": "buzzer-active",
+      "at": {
+        "POS": "bb:c23",
+        "NEG": "bb:c20"
+      }
+    },
+    {
+      "id": "rb",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "at": {
+        "1": "bb:d3",
+        "2": "bb:d7"
+      }
+    },
+    {
+      "id": "btn1",
+      "type": "button-6mm",
+      "at": {
+        "1a": "bb:e26",
+        "2a": "bb:e28",
+        "1b": "bb:f26",
+        "2b": "bb:f28"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": "uno:5V",
+      "to": "bb:a20",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w2",
+      "from": "bb:a23",
+      "to": "bb:a12",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "w3",
+      "from": "bb:a10",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "b1",
+      "from": "uno:D9",
+      "to": "bb:a3",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "b2",
+      "from": "bb:a7",
+      "to": "bb:a11",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "k1",
+      "from": "uno:D2",
+      "to": "bb:a26",
+      "color": "#30d158"
+    },
+    {
+      "id": "k2",
+      "from": "bb:a28",
+      "to": "uno:GND2",
+      "color": "#1c1c1e"
+    }
+  ]
+}

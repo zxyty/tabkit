@@ -29,7 +29,7 @@ export function applyOps(diagram: Diagram, ops: Op[]): Diagram {
     else if (o.op === 'add_part') { if (d.parts.some((p) => p.id === o.part.id)) throw new Error(`已经有元件 ${o.part.id}`); d.parts.push(o.part); }
     else if (o.op === 'move_part') { const p = d.parts.find((x) => x.id === o.id); if (!p) throw new Error(`没有元件 ${o.id}`); p.at = { ...o.at }; }
     else if (o.op === 'remove_part') d.parts = d.parts.filter((p) => p.id !== o.id);
-    else if (o.op === 'add_wire') d.wires.push(o.wire);
+    else if (o.op === 'add_wire') { if (d.wires.some((w) => w.id === o.wire.id)) throw new Error(`已经有导线 ${o.wire.id}`); d.wires.push(o.wire); }
     else if (o.op === 'remove_wire') d.wires = d.wires.filter((w) => w.id !== o.id);
     else if (o.op === 'set_attr') { const p = d.parts.find((x) => x.id === o.id); if (!p) throw new Error(`没有元件 ${o.id}`); (p.attrs ??= {})[o.attr] = o.value; }
   }
@@ -82,7 +82,8 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     const x = x0.light ? { ...x0, light: theLight(x0.light) } : x0;
     if (x.light && x.glow) {                                              // 灯一直亮着，电流在范围里
       const i = state[x.light] && state[x.light] !== 'ok' ? 0 : Math.max(0, sim.solution().i[x.light] ?? 0), [lo, hi] = x.glow;
-      return { ...x, pass: i >= lo && i <= hi, amps: i, detail: !lit.length ? '板上没有 LED' : i < 1e-4 ? 'LED 没有亮：流过它的电流是 0' : i < lo ? `LED 只有一点点亮：电流 ${fmt(i, 'A')}，至少要 ${fmt(lo, 'A')}` : i > hi ? `电流 ${fmt(i, 'A')}，超过了 ${fmt(hi, 'A')}` : `LED 亮着，电流 ${fmt(i, 'A')}` };
+      const who = x.name ?? 'LED';
+      return { ...x, pass: i >= lo && i <= hi, amps: i, detail: !lit.length ? '板上没有 LED' : i < 1e-4 ? `${who}没有亮：流过它的电流是 0` : i < lo ? `${who}只有一点点亮：电流 ${fmt(i, 'A')}，至少要 ${fmt(lo, 'A')}` : i > hi ? `电流 ${fmt(i, 'A')}，超过了 ${fmt(hi, 'A')}` : `${who}亮着，电流 ${fmt(i, 'A')}` };
     }
     if (x.report) {                                                       // 网关收到了上报，而且数字跟得上实际温度
       const got = reportsAt(x.router, x.report), actual = (t: number) => (sim.events.filter((e) => e.kind === 'env' && e.id === x.sensor && e.t <= t + 1e-9).at(-1) as any)?.temp as number | undefined;
@@ -166,6 +167,20 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const pass = f >= min && sl >= min && r >= ratio[0] && r <= ratio[1];
       return { ...x, pass, fast_speed: f, slow_speed: sl, detail: f < min ? `快速那一段马达几乎没转（每分钟 ${rpm(f)} 转）` : sl < min ? `慢速那一段马达停了（每分钟 ${rpm(sl)} 转）` : `快速每分钟约 ${rpm(f)} 转，慢速约 ${rpm(sl)} 转，是快速的 ${Math.round(r * 100)}%${r > ratio[1] ? `（要降到 ${Math.round(ratio[1] * 100)}% 以下才算明显变慢）` : r < ratio[0] ? '（太慢了）' : ''}` };
     }
+    if (x.beeps || x.quiet) {                                             // 一段时间里它响了几声 / 有没有一直安静
+      const { id, from, to } = x.beeps ?? x.quiet, part = diagram.parts.find((p) => p.id === id); if (!part) return { ...x, pass: false, detail: `板上没有 ${id} 这个元件` };
+      const ev = sim.events.filter((e) => e.kind === 'state' && e.id === id) as any[], onAtStart = !!ev.filter((e) => e.t <= from + 1e-9).at(-1)?.on;
+      const starts = ev.filter((e) => e.on && e.t > from + 1e-9 && e.t <= to + 1e-9).map((e) => e.t as number), n = starts.length + (onAtStart ? 1 : 0);
+      if (x.quiet) return { ...x, pass: n === 0, count: n, detail: n ? `第 ${(onAtStart ? from : starts[0]).toFixed(1)} 秒它在响（第 ${from}–${to} 秒应该安静）` : `第 ${from}–${to} 秒一直安静` };
+      const [lo, hi] = x.beeps.count, stuck = n === 1 && onAtStart && !ev.some((e) => !e.on && e.t > from && e.t <= to);
+      return { ...x, pass: n >= lo && n <= hi, count: n, detail: !n ? `第 ${from}–${to} 秒一声都没响` : stuck ? `第 ${from}–${to} 秒一直长响，没有断开` : `第 ${from}–${to} 秒响了 ${n} 声${n < lo || n > hi ? `（应该是 ${lo}–${hi} 声）` : ''}` };
+    }
+    if (x.servo_at) {                                                     // 舵机在指定时刻的角度
+      const { id, at, tolerance } = x.servo_at as { id: string; at: Array<[number, number]>; tolerance: number }, ev = sim.events.filter((e) => e.kind === 'servo' && e.id === id) as any[];
+      if (!ev.length) return { ...x, pass: false, detail: '舵机一次都没动过：它没有收到过脉冲' };
+      const rows = at.map(([t, want]) => ({ t, want, got: (ev.filter((e) => e.t <= t + 1e-9).at(-1)?.angle ?? 90) as number })), wrong = rows.filter((r) => Math.abs(r.got - r.want) > tolerance);
+      return { ...x, pass: !wrong.length, rows, detail: wrong.length ? `第 ${wrong[0].t} 秒应该转到约 ${wrong[0].want}°，实际是 ${wrong[0].got}°` : rows.map((r) => `应约 ${r.want}° 实际 ${r.got}°`).join('，') };
+    }
     if (x.volts_max) {                                                    // 两只脚之间的电压从头到尾没超过上限（PWM 时看的是平均电压）
       const { a, b, max, what } = x.volts_max, na = sim.net.netOf(a), nb = sim.net.netOf(b), peak = Math.max(0, ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs((e.v[na] ?? 0) - (e.v[nb] ?? 0))));
       return { ...x, pass: peak <= max, peak, detail: peak <= max ? `${what}最高 ${peak.toFixed(2)}V` : `${what}到过 ${peak.toFixed(2)}V，超过了 ${max}V` };
@@ -187,13 +202,13 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       return { ...x, pass: !!hit, detail: hit ? `第 ${hit.t.toFixed(1)} 秒串口打印了「${hit.text.slice(0, 40)}」` : !sim.events.some((e) => e.kind === 'serial') ? '串口一个字都没打印' : `串口里没有出现过「${x.says}」` };
     }
     if (x.active != null) {                                               // 第 at 秒时这个元件在工作（灯亮着、蜂鸣器响着……），或者（is = false）没动
-      const part = diagram.parts.find((p) => p.id === x.active), want = x.is !== false, label = part ? nameOf(part.id) : x.active;
+      const part = diagram.parts.find((p) => p.id === x.active), want = x.is !== false, label = x.name ?? (part ? nameOf(part.id) : x.active);
       if (!part) return { ...x, pass: false, detail: `板上没有 ${x.active} 这个元件` };
       if (x.at > scenario.run) return { ...x, pass: false, detail: `通电只有 ${scenario.run} 秒，到不了第 ${x.at} 秒` };
       const chans = Object.keys(lights).filter((k) => k === x.active || k.startsWith(x.active + '#'));
       const on = chans.length ? chans.some((k) => (lights[k].filter(([t]) => t <= x.at + 1e-9).at(-1)?.[1] ?? 0) > 0.05) : !!(sim.events.filter((e) => e.kind === 'state' && e.id === x.active && e.t <= x.at + 1e-9).at(-1) as any)?.on;
       const dead = Object.entries(state).some(([k, v]) => (k === x.active || k.startsWith(x.active + '#')) && v !== 'ok');
-      return { ...x, pass: on === want, on, detail: dead ? `${label}已经坏了` : `第 ${x.at} 秒时${label}${on ? (chans.length ? '亮着' : '在工作') : (chans.length ? '没亮' : '没有动')}` };
+      return { ...x, pass: on === want, on, detail: dead ? `${label}已经坏了` : `第 ${x.at} 秒时${x.name ? '' : ' '}${label}${on ? (chans.length ? '亮着' : '在工作') : (chans.length ? '没亮' : '没有动')}` };
     }
     if (x.damaged) { const bad = Object.entries(state).filter(([, s]) => s !== 'ok').map(([id]) => id), dead = x.running && crashed; return { ...x, pass: bad.length === 0 && !dead, bad, detail: bad.length ? `损坏：${bad.map(nameOf).join('、')}` : dead ? '程序出错停下了' : x.running ? '程序一直在跑，没有元件损坏' : '没有元件损坏' }; }
     return { ...x, pass: false, detail: '不认识的检查' };
@@ -253,6 +268,7 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
   const damages = sim.events.filter((e): e is Extract<SimEvent, { kind: 'damage' }> => e.kind === 'damage');
   for (const c of checks.filter((x) => !x.pass)) {
     const stepsOut: Step[] = [], d = damages[0];
+    if (!d && scenario.explain?.[c.promise]) continue;
     if (d) {
       const reading = [...sim.events].reverse().find((e): e is Extract<SimEvent, { kind: 'reading' }> => e.kind === 'reading' && e.t < d.t - 1e-9)!;
       // 源头：损坏前电流最大的那个输出脚
