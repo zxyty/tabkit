@@ -1,5 +1,6 @@
 // 课程页面：3D 工作台上接线 → 通电（真固件 + 电路求解）→ 回放 → 「为什么」证据链 → 提示 / 修好 → 过关。
 // 用 ?lesson=02 选课（默认第 1 课）。
+import { schematic } from '../../../packages/board/src/schematic.ts';
 import { createScene, terminalPos, layoutBoards, boardIds, stripOf, allHoles, type Moment } from './scene.ts';
 import { setupAI } from './ai.ts';
 import { customDefs, addCustom, removeCustom, setReal } from './mylib.ts';
@@ -92,6 +93,7 @@ function setView(v: string) { scene.view(v); document.querySelectorAll('[data-v]
 put($('views'), ...(isEsp ? [['desk', '桌面'], ['esp', '开发板'], ['top', '俯视']] : hasBoard ? [['desk', '桌面'], ['uno', '开发板'], ['board', '面包板'], ['top', '俯视']] : [['desk', '桌面'], ['board', '面包板'], ['top', '俯视']]).map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: () => setView(v) }, t)),
   scenario.car ? el('button', { 'data-v': 'field', 'aria-pressed': 'false', title: '小车在地上跑的那块场地', onclick: () => setView('field') }, '场地') : null,
   el('button', { id: 'xrayBtn', class: 'xray', 'aria-pressed': 'false', title: '把面包板里面的金属片显示出来', onclick: () => setXray(!xray) }, '看内部'),
+  el('button', { id: 'schBtn', class: 'xray', title: '同一个电路画成原理图：只看谁和谁连着', onclick: () => openSchematic() }, '原理图'),
   el('button', { id: 'meterBtn', class: 'xray', 'aria-pressed': 'false', title: '两支表笔：量任意两点之间的电压，看它们通不通', onclick: () => toggleMeter() }, '万用表'),
   lesson.guide ? el('button', { class: 'xray', onclick: () => showGuide(0) }, '讲解') : null);
 if (!hasCode) (document.querySelector('[data-rt="code"]') as HTMLElement).hidden = true;
@@ -380,6 +382,52 @@ function shoppingList() {
   const wiring = diagram.wires.map((w) => `${CN_COLOR[w.color ?? ''] ? CN_COLOR[w.color!] + '线' : '导线'}：${spot(w.from)} → ${spot(w.to)}`);
   const placing = diagram.parts.filter((p) => p.at && !defs[p.type]?.breadboard).map((p) => `${T(defs[p.type].name)}${p.type === 'resistor' ? ' ' + fmt(+attrsOf(defs[p.type], p).ohms, 'Ω') : ''}（${p.id}）：${Object.entries(p.at!).map(([pin, h]) => { const nm = defs[p.type].pins?.find((q: any) => q.id === pin)?.name; return `${nm ? String(T(nm)).split('：')[0] : pin + ' 脚'}插 ${spot(h).split('（')[0]}`; }).join('，')}`);
   return { list, total, unpriced, wiring, placing };
+}
+/** 原理图：同一个电路，只画「谁和谁连着」。白纸黑线，和书上、手册上的画法一样 */
+function schematicSvg(): string {
+  const s = schematic(diagram, defs), esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)), L = 'stroke="#111" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  let o = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${s.w} ${s.h}" width="${s.w}" height="${s.h}" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="${s.w}" height="${s.h}" fill="#fbfaf6"/>`;
+  for (const w of s.wires) o += `<path d="M${w.from[0]} ${w.from[1]}L${w.to[0]} ${w.to[1]}" ${L}/>`;
+  for (const m of s.syms) {
+    if (m.shape === 'mcu' || m.shape === 'box') {
+      o += `<rect x="${m.x}" y="${m.y}" width="${m.w}" height="${m.h}" rx="3" fill="#fff" ${L.replace('fill="none"', '')}/><text x="${m.x + m.w / 2}" y="${m.y + 15}" font-size="11" font-weight="700" text-anchor="middle" fill="#111">${esc(m.shape === 'mcu' ? m.name : m.value)}</text>`;
+      if (m.shape === 'box') o += `<text x="${m.x + m.w / 2}" y="${m.y + m.h + 13}" font-size="10" text-anchor="middle" fill="#555">${esc(m.name)}</text>`;
+      for (const p of m.pins) o += p.side === 'r' ? `<text x="${p.x - 6}" y="${p.y + 4}" font-size="11" text-anchor="end" fill="#111">${esc(p.label)}</text>` : `<text x="${p.x + 6}" y="${p.y + 4}" font-size="11" fill="#111">${esc(p.label)}</text>`;
+      continue;
+    }
+    const x = m.x, y = m.y, g = (d: string) => `<g transform="translate(${x} ${y})${m.flip ? ' scale(-1 1)' : ''}">${d}</g>`, lead = (a: number) => `<path d="M-30 0L${-a} 0M${a} 0L30 0" ${L}/>`;
+    if (m.shape === 'resistor') o += g(lead(18) + `<rect x="-18" y="-6" width="36" height="12" fill="#fff" ${L.replace('fill="none"', '')}/>`);
+    else if (m.shape === 'led' || m.shape === 'diode') o += g(lead(9) + `<path d="M-9 -9L-9 9L9 0Z" fill="#fff" ${L.replace('fill="none"', '')}/><path d="M9 -9L9 9" ${L}/>` + (m.shape === 'led' ? `<path d="M2 -12L9 -20M9 -20L4.5 -18.5M9 -20L8 -15.2M10 -9L17 -17M17 -17L12.5 -15.5M17 -17L16 -12.2" ${L.replace('1.6', '1.2')}/>` : ''));
+    else if (m.shape === 'switch') o += g(lead(11) + `<circle cx="-11" cy="0" r="2.2" fill="#fff" ${L.replace('fill="none"', '')}/><circle cx="11" cy="0" r="2.2" fill="#fff" ${L.replace('fill="none"', '')}/><path d="M-12 -8L12 -8M0 -8L0 -15M-5 -15L5 -15" ${L}/>`);
+    else if (m.shape === 'cap') o += g(lead(3.5) + `<path d="M-3.5 -11L-3.5 11M3.5 -11L3.5 11" ${L.replace('1.6', '2')}/>` + (m.polar ? `<path d="M-13 -11L-7 -11M-10 -14L-10 -8" ${L.replace('1.6', '1.2')}/>` : ''));
+    else if (m.shape === 'battery') o += g(lead(3.5) + `<path d="M-3.5 -12L-3.5 12" ${L}/><path d="M3.5 -6L3.5 6" ${L.replace('1.6', '3')}/><path d="M-13 -11L-7 -11M-10 -14L-10 -8" ${L.replace('1.6', '1.2')}/>`);
+    else if (m.shape === 'motor') o += g(lead(13) + `<circle r="13" fill="#fff" ${L.replace('fill="none"', '')}/>`) + `<text x="${x}" y="${y + 4.5}" font-size="13" font-weight="700" text-anchor="middle" fill="#111">M</text>`;
+    else o += g(lead(18) + `<rect x="-18" y="-9" width="36" height="18" rx="2" fill="#fff" ${L.replace('fill="none"', '')}/>`);
+    o += `<text x="${x}" y="${y - (m.shape === 'led' ? 24 : m.shape === 'switch' ? 20 : 17)}" font-size="10.5" font-weight="700" text-anchor="middle" fill="#111">${esc(m.name)}</text><text x="${x}" y="${y + 25}" font-size="10" text-anchor="middle" fill="#555">${esc(m.value)}</text>`;
+  }
+  for (const e of s.ends) {
+    const d = e.side === 'r' ? 1 : -1;
+    if (e.side === 'l' && (e.kind === 'gnd' || e.kind === 'power')) { const tw = e.text.length * 6.6 + 10, c = e.kind === 'gnd' ? ['#f0f0ee', '#444', '#222'] : ['#fdeeee', '#b3261e', '#8f1d17']; o += `<rect x="${e.x - tw}" y="${e.y - 8}" width="${tw}" height="16" rx="3" fill="${c[0]}" stroke="${c[1]}" stroke-width="1.1"/><text x="${e.x - tw / 2}" y="${e.y + 4}" font-size="10.5" font-weight="700" text-anchor="middle" fill="${c[2]}">${esc(e.text)}</text>`; }      // 模块脚旁边的地和电源：写成标号，挤在一起也看得清
+    else if (e.kind === 'gnd') o += `<path d="M${e.x} ${e.y}L${e.x + d * 8} ${e.y}L${e.x + d * 8} ${e.y + 9}M${e.x + d * 8 - 8} ${e.y + 9}L${e.x + d * 8 + 8} ${e.y + 9}M${e.x + d * 8 - 5} ${e.y + 12.5}L${e.x + d * 8 + 5} ${e.y + 12.5}M${e.x + d * 8 - 2} ${e.y + 16}L${e.x + d * 8 + 2} ${e.y + 16}" ${L}/>`;
+    else if (e.kind === 'power') o += `<path d="M${e.x} ${e.y}L${e.x + d * 8} ${e.y}L${e.x + d * 8} ${e.y - 9}M${e.x + d * 8 - 7} ${e.y - 9}L${e.x + d * 8 + 7} ${e.y - 9}" ${L}/><text x="${e.x + d * 8}" y="${e.y - 13}" font-size="10.5" font-weight="700" text-anchor="middle" fill="#b3261e">${esc(e.text)}</text>`;
+    else if (e.kind === 'open') o += `<path d="M${e.x - 3} ${e.y - 3}L${e.x + 3} ${e.y + 3}M${e.x - 3} ${e.y + 3}L${e.x + 3} ${e.y - 3}" ${L.replace('#111', '#b3261e')}/><text x="${e.x + d * 8}" y="${e.y + 4}" font-size="10" text-anchor="${d > 0 ? 'start' : 'end'}" fill="#b3261e">没接</text>`;
+    else { const tw = [...e.text].reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 11 : 6.6), 0) + 10, x0 = d > 0 ? e.x : e.x - tw; o += `<rect x="${x0}" y="${e.y - 8}" width="${tw}" height="16" rx="3" fill="#eef4ff" stroke="#2f5fb3" stroke-width="1.1"/><text x="${x0 + tw / 2}" y="${e.y + 4}" font-size="10.5" text-anchor="middle" fill="#1f458a">${esc(e.text)}</text>`; }
+  }
+  return o + '</svg>';
+}
+function openSchematic() {
+  const svg = schematicSvg(), name = project?.name ?? T(lesson.title);
+  const dlg = (document.getElementById('sch') ?? el('dialog', { id: 'sch' })) as HTMLDialogElement; if (!dlg.isConnected) document.body.append(dlg);
+  const paper = el('div', { class: 'paper' }); paper.innerHTML = svg;
+  put(dlg, el('div', { class: 'bwrap' }, el('header', {}, el('h3', {}, '原理图'),
+    el('button', { class: 'small', onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), download: `${name}-原理图.svg` }); a.click(); } }, '下载'),
+    el('button', { class: 'small primary', onclick: () => dlg.close() }, '关闭')),
+    el('div', { class: 'bbody' }, paper,
+      el('p', { class: 'dim' }, '这是桌上这个电路的原理图：只画谁和谁连着，不管它们插在面包板的哪个孔。改了接线再打开，图会跟着变。'),
+      el('h4', {}, '怎么读'),
+      el('ol', {}, el('li', {}, '一条线 = 一根导线，或者面包板里的一条金属片：线两头的脚是直接连在一起的。'), el('li', {}, '三条横线是「地」（GND），顶上一横、写着 5V / 3V3 的是电源。图上所有的地都是连在一起的，所有同名的电源也是——只是不把线画出来。'), el('li', {}, '模块的脚旁边，地和电源写成灰色、红色的小框（GND、5V），意思一样。'), el('li', {}, '蓝色小框是「网络标号」：两个地方写着同一个名字，就表示它们是连着的（比如模块的一只脚旁边写 D9，就是接到开发板的 D9）。'), el('li', {}, '红色的叉和「没接」：这只脚现在什么都没连上。'), el('li', {}, '元件上面是它在桌上的名字，下面是参数。LED 和二极管的三角形尖头指的方向，就是电流能走的方向。')),
+      el('p', { class: 'dim' }, '这是按固定规则自动排出来的图：元件一行一行排，不会像人画的那样把相关的部分摆在一起，复杂的电路会比较散。'))));
+  dlg.showModal();
 }
 function openBom() {
   const b = shoppingList(), name = project?.name ?? T(lesson.title);
