@@ -75,6 +75,17 @@
         "12-garden-safe",
         "13-garden-online"
       ]
+    },
+    {
+      "title": "项目 · 桌面气象站",
+      "project": "桌面气象站",
+      "lessons": [
+        "34-weather-bus",
+        "35-weather-screen",
+        "36-weather-pace",
+        "37-weather-alert",
+        "38-weather-offline"
+      ]
     }
   ],
   "after": {
@@ -173,6 +184,19 @@
     ],
     "33-lock-memory": [
       "28-eeprom"
+    ],
+    "34-weather-bus": [
+      "07-esp32-sensor",
+      "03-esp32-oled"
+    ],
+    "36-weather-pace": [
+      "25-millis"
+    ],
+    "37-weather-alert": [
+      "26-smoothing"
+    ],
+    "38-weather-offline": [
+      "13-garden-online"
     ]
   }
 }

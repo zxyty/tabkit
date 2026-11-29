@@ -1,0 +1,16 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-broken",
+  "js": "await tk.start(); tk.setCursor(tk.run.seconds - 0.1); tk.setRight('why'); await new Promise(r => setTimeout(r, 300)); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 1500
+ },
+ {
+  "name": "3-fixed",
+  "js": "tk.setCode(\"# 桌面气象站 第 5 关：网断了也不能停\\nimport network, time, socket\\nfrom machine import I2C, Pin\\nfrom aht20 import AHT20\\nfrom ssd1306 import SSD1306\\n\\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 一条总线只建一次，两个器件共用\\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\\nsensor = AHT20(i2c)                                   # 传感器的地址是 0x38\\noled = SSD1306(i2c)                                   # 屏的地址是 0x3c\\nlamp = Pin(5, Pin.OUT)                # 红灯：太热的提醒\\nhot = False\\n\\ndef draw(temp, hum, hot):\\n    oled.fill(0)\\n    oled.text('Weather', 0, 0)\\n    oled.text('T %.1f C' % temp, 0, 20)\\n    oled.text('H %.1f %%' % hum, 0, 36)\\n    if hot:\\n        oled.text('HOT!', 88, 0)\\n    oled.show()\\n\\ndef report(temp, hum):\\n    s = socket.socket()\\n    s.settimeout(0.5)                 # 最多等半秒，等不到就算了\\n    try:\\n        s.connect(('192.168.4.1', 80))\\n        body = 'temp=%.1f&hum=%.1f' % (temp, hum)\\n        s.send(('POST /report HTTP/1.0\\\\r\\\\nContent-Length: %d\\\\r\\\\n\\\\r\\\\n%s' % (len(body), body)).encode())\\n        s.recv(40)\\n    except OSError as e:\\n        print('report failed', e)\\n    finally:\\n        s.close()\\n\\ntemp, hum = sensor.read()\\ndraw(temp, hum, hot)                                      # 连网之前先让屏上有东西\\n\\nwlan = network.WLAN(network.STA_IF)\\nwlan.active(True)\\nwlan.connect('Tabkit-Lab')\\nwhile not wlan.isconnected():\\n    time.sleep_ms(100)\\nprint('连上了')\\n\\nlast_show = time.ticks_ms() - 1000    # 上次量、上次画是什么时候\\nlast_report = time.ticks_ms() - 5000  # 上次上报是什么时候\\n\\nwhile True:\\n    now = time.ticks_ms()\\n    if time.ticks_diff(now, last_show) >= 1000:        # 到 1 秒了：量一次，画一次\\n        last_show = now\\n        temp, hum = sensor.read()\\n        print('T=%.1f H=%.1f' % (temp, hum))\\n        if temp >= 30:                                 # 到 30 度才算热\\n            hot = True\\n        elif temp <= 29:                               # 降到 29 度以下才算不热；中间那一段保持原样\\n            hot = False\\n        lamp.value(1 if hot else 0)\\n        draw(temp, hum, hot)\\n    if time.ticks_diff(now, last_report) >= 5000:      # 到 5 秒了：报一次\\n        last_report = now\\n        report(temp, hum)\\n    time.sleep_ms(20)\\n\"); await new Promise(r => setTimeout(r, 300)); await tk.start(); tk.setCursor(tk.run.seconds - 0.1); tk.pick({ part: 'oled1' }); await new Promise(r => setTimeout(r, 700)); return { pass: tk.run?.pass, kept: document.getElementById('kept').textContent, checks: tk.run.checks.map(c => c.detail), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait": 2000
+ }
+]

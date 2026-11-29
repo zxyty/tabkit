@@ -1,0 +1,221 @@
+{
+  "id": "37-weather-alert",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "桌面气象站",
+    "stage": 4,
+    "of": 5
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    },
+    "files": {
+      "aht20.py": "./aht20.py",
+      "ssd1306.py": "./ssd1306.py"
+    }
+  },
+  "title": {
+    "zh-CN": "太热要提醒，还不能乱闪"
+  },
+  "learn": [
+    "真实的读数会在门限上下晃",
+    "开和关用两个门限（回差）",
+    "提醒乱闪，人就不再信它"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "aht20"
+    },
+    {
+      "part": "oled-ssd1306"
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 12
+    }
+  ],
+  "promises": [
+    {
+      "id": "once",
+      "text": {
+        "zh-CN": "温度在 30℃ 上下晃的那一阵，红灯只亮起一次"
+      }
+    },
+    {
+      "id": "on",
+      "text": {
+        "zh-CN": "热的时候红灯亮着"
+      }
+    },
+    {
+      "id": "off",
+      "text": {
+        "zh-CN": "真的凉下来以后红灯灭"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "wobble",
+      "name": {
+        "zh-CN": "通电 12 秒：温度升到 30℃ 附近来回晃（30.2、29.9、30.3、29.8、30.4），第 9.5 秒降到 27℃"
+      },
+      "run": 12,
+      "steps": [
+        {
+          "at": 3,
+          "set": "sensor1",
+          "temp": 30.2,
+          "humidity": 50
+        },
+        {
+          "at": 4.2,
+          "set": "sensor1",
+          "temp": 29.9,
+          "humidity": 50
+        },
+        {
+          "at": 5.4,
+          "set": "sensor1",
+          "temp": 30.3,
+          "humidity": 50
+        },
+        {
+          "at": 6.6,
+          "set": "sensor1",
+          "temp": 29.8,
+          "humidity": 50
+        },
+        {
+          "at": 7.8,
+          "set": "sensor1",
+          "temp": 30.4,
+          "humidity": 50
+        },
+        {
+          "at": 9.5,
+          "set": "sensor1",
+          "temp": 27,
+          "humidity": 50
+        }
+      ],
+      "explain": {
+        "once": {
+          "look": "看时间轴上红灯那一行，第 3 秒到第 9 秒之间它亮灭了几回？再点传感器看这段时间温度是多少。",
+          "think": "温度并没有大起大落，只是在 30℃ 上下零点几度地晃。程序只有一个门限：30.2 亮、29.9 灭、30.3 又亮……",
+          "part": "lamp"
+        }
+      },
+      "expect": [
+        {
+          "promise": "once",
+          "light": "lamp",
+          "toggles": [
+            1,
+            1
+          ]
+        },
+        {
+          "promise": "on",
+          "active": "lamp",
+          "name": "红灯",
+          "at": 8.9
+        },
+        {
+          "promise": "off",
+          "active": "lamp",
+          "name": "红灯",
+          "at": 11.4,
+          "is": false
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "红灯会亮，也会灭，可它在 30℃ 附近闪个不停。温度其实只变了零点几度。"
+      },
+      "part": "lamp"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "用两个门限：升到 30℃ 才算「热」，要降到 29℃ 以下才算「不热」，中间那一度保持原来的判断。这在阶段六「读数会跳」那一课做过，叫回差。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "把 hot = temp >= 30 换成两个门限：≥30 置为热，≤29 置为不热，中间不动。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "import network, time, requests\nfrom machine import I2C, Pin\nfrom aht20 import AHT20\nfrom ssd1306 import SSD1306\n\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 一条总线只建一次，两个器件共用\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\nsensor = AHT20(i2c)                                   # 传感器的地址是 0x38\noled = SSD1306(i2c)                                   # 屏的地址是 0x3c\nlamp = Pin(5, Pin.OUT)                # 红灯：太热的提醒\nhot = False\n\ndef draw(temp, hum, hot):\n    oled.fill(0)\n    oled.text('Weather', 0, 0)\n    oled.text('T %.1f C' % temp, 0, 20)\n    oled.text('H %.1f %%' % hum, 0, 36)\n    if hot:\n        oled.text('HOT!', 88, 0)\n    oled.show()\n\ndef report(temp, hum):\n    r = requests.post('http://192.168.4.1/report', data='temp=%.1f&hum=%.1f' % (temp, hum))\n    r.close()\n\ntemp, hum = sensor.read()\ndraw(temp, hum, hot)                                      # 连网之前先让屏上有东西\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect('Tabkit-Lab')\nwhile not wlan.isconnected():\n    time.sleep_ms(100)\nprint('连上了')\n\nlast_show = time.ticks_ms() - 1000    # 上次量、上次画是什么时候\nlast_report = time.ticks_ms() - 5000  # 上次上报是什么时候\n\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last_show) >= 1000:        # 到 1 秒了：量一次，画一次\n        last_show = now\n        temp, hum = sensor.read()\n        print('T=%.1f H=%.1f' % (temp, hum))\n        hot = temp >= 30                               # 到 30 度就算热\n        lamp.value(1 if hot else 0)\n        draw(temp, hum, hot)\n    if time.ticks_diff(now, last_report) >= 5000:      # 到 5 秒了：报一次\n        last_report = now\n        report(temp, hum)\n    time.sleep_ms(20)\n",
+            "replace": "import network, time, requests\nfrom machine import I2C, Pin\nfrom aht20 import AHT20\nfrom ssd1306 import SSD1306\n\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 一条总线只建一次，两个器件共用\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\nsensor = AHT20(i2c)                                   # 传感器的地址是 0x38\noled = SSD1306(i2c)                                   # 屏的地址是 0x3c\nlamp = Pin(5, Pin.OUT)                # 红灯：太热的提醒\nhot = False\n\ndef draw(temp, hum, hot):\n    oled.fill(0)\n    oled.text('Weather', 0, 0)\n    oled.text('T %.1f C' % temp, 0, 20)\n    oled.text('H %.1f %%' % hum, 0, 36)\n    if hot:\n        oled.text('HOT!', 88, 0)\n    oled.show()\n\ndef report(temp, hum):\n    r = requests.post('http://192.168.4.1/report', data='temp=%.1f&hum=%.1f' % (temp, hum))\n    r.close()\n\ntemp, hum = sensor.read()\ndraw(temp, hum, hot)                                      # 连网之前先让屏上有东西\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect('Tabkit-Lab')\nwhile not wlan.isconnected():\n    time.sleep_ms(100)\nprint('连上了')\n\nlast_show = time.ticks_ms() - 1000    # 上次量、上次画是什么时候\nlast_report = time.ticks_ms() - 5000  # 上次上报是什么时候\n\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last_show) >= 1000:        # 到 1 秒了：量一次，画一次\n        last_show = now\n        temp, hum = sensor.read()\n        print('T=%.1f H=%.1f' % (temp, hum))\n        if temp >= 30:                                 # 到 30 度才算热\n            hot = True\n        elif temp <= 29:                               # 降到 29 度以下才算不热；中间那一段保持原样\n            hot = False\n        lamp.value(1 if hot else 0)\n        draw(temp, hum, hot)\n    if time.ticks_diff(now, last_report) >= 5000:      # 到 5 秒了：报一次\n        last_report = now\n        report(temp, hum)\n    time.sleep_ms(20)\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "会报警的东西，最怕的不是不报，是乱报：响几次假的，人就把它关了。所以凡是「超过多少就怎样」的判断，都要想一想读数在门限附近晃的时候会怎样。回差取多大，看读数自己能晃多大：这只传感器的精度是 ±0.3℃，回差取 1℃ 是够的。实物上传感器还有热惯性（周围变了它要几秒到几十秒才跟上），屏和板子自己发的热也会让它偏高一点，这些仿真里都没有。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 4 关：太热了提醒一下"
+      },
+      "text": {
+        "zh-CN": "到 30℃ 就亮红灯，屏的右上角显示 HOT!。红灯接在 GPIO5 上。"
+      },
+      "view": "esp",
+      "part": "lamp"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会让温度升到 30℃ 附近，来回晃几下，再降下去。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

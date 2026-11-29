@@ -1,0 +1,186 @@
+{
+  "id": "38-weather-offline",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "桌面气象站",
+    "stage": 5,
+    "of": 5
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    },
+    "files": {
+      "aht20.py": "./aht20.py",
+      "ssd1306.py": "./ssd1306.py"
+    }
+  },
+  "title": {
+    "zh-CN": "网断了，屏不能停"
+  },
+  "learn": [
+    "联网的那一步可能永远等不到回答",
+    "给每一次等待设期限",
+    "次要的事失败了，要紧的事照常"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "aht20"
+    },
+    {
+      "part": "oled-ssd1306"
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 12
+    }
+  ],
+  "promises": [
+    {
+      "id": "before",
+      "text": {
+        "zh-CN": "路由器断电之前，网关收到过上报"
+      }
+    },
+    {
+      "id": "fresh",
+      "text": {
+        "zh-CN": "路由器断电以后，屏照样在 1.5 秒内跟上温度的变化"
+      }
+    },
+    {
+      "id": "lamp",
+      "text": {
+        "zh-CN": "路由器断电以后，太热了红灯照样亮"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "offline",
+      "name": {
+        "zh-CN": "通电 14 秒：第 6 秒路由器断电，第 11 秒温度升到 31℃"
+      },
+      "run": 14,
+      "steps": [
+        {
+          "at": 6,
+          "router": "router",
+          "power": "off"
+        },
+        {
+          "at": 11,
+          "set": "sensor1",
+          "temp": 31,
+          "humidity": 50
+        }
+      ],
+      "explain": {
+        "fresh": {
+          "look": "看串口最后一行停在第几秒；把光标拖到那以后，屏还在变吗？",
+          "think": "路由器没了，上报的那一句一直在等一个不会来的回答。它不回来，后面的量温度、画屏幕、亮红灯就都轮不到。",
+          "part": "router"
+        }
+      },
+      "expect": [
+        {
+          "promise": "before",
+          "reports": {
+            "router": "router",
+            "path": "/report",
+            "count": [
+              1,
+              3
+            ]
+          }
+        },
+        {
+          "promise": "fresh",
+          "screen_fresh": {
+            "screen": "oled1",
+            "after": 11,
+            "within": 1.5
+          }
+        },
+        {
+          "promise": "lamp",
+          "active": "lamp",
+          "name": "红灯",
+          "at": 13.2
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "路由器断电以后，串口不再打印，屏也定住了。程序卡在哪一句？"
+      },
+      "part": "router"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "这件事在浇花项目的最后一关做过一次：上报不能无限期地等。用 socket 自己发，给它设半秒的期限（settimeout），等不到就放弃，并且用 try / except 接住这个失败，让循环继续往下走。这一关不提供「帮我改」，自己动手改 report 这个函数。"
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这个气象站到这里做完了：两个器件共用一条总线，屏上的数是干净的，量和报各有各的节奏，提醒不乱闪，断网也不停。最后这一关和浇花项目的最后一关是同一个道理，这不是巧合——凡是联网的东西都要过这一关：网是随时会断的，本机能做的事不能排在「等网络回话」后面。搬到实物上还要想：断网的时候读数要不要先存着、网回来以后补报；传感器别挨着屏和板子（它们发热）；用电池的话，屏一直亮着很费电。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 5 关：网会断"
+      },
+      "text": {
+        "zh-CN": "最后一关。路由器在第 6 秒断电。气象站自己该干的事（量、显示、提醒）不能跟着停。"
+      },
+      "view": "desk",
+      "part": "router"
+    },
+    {
+      "title": {
+        "zh-CN": "这一关没有「帮我改」"
+      },
+      "text": {
+        "zh-CN": "提示只讲方向。改完以后点「通电运行」自己验。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

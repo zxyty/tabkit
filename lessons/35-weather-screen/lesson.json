@@ -1,0 +1,178 @@
+{
+  "id": "35-weather-screen",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "桌面气象站",
+    "stage": 2,
+    "of": 5
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    },
+    "files": {
+      "aht20.py": "./aht20.py",
+      "ssd1306.py": "./ssd1306.py"
+    }
+  },
+  "title": {
+    "zh-CN": "屏上的数要跟着变"
+  },
+  "learn": [
+    "屏幕不会自己擦掉旧的",
+    "每一帧：先清，再画，最后 show",
+    "只看「亮了」不够，要看内容对不对"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "aht20"
+    },
+    {
+      "part": "oled-ssd1306"
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 12
+    }
+  ],
+  "promises": [
+    {
+      "id": "clean",
+      "text": {
+        "zh-CN": "屏上只有现在的读数，没有叠着旧的"
+      }
+    },
+    {
+      "id": "value",
+      "text": {
+        "zh-CN": "串口里打印的温度跟得上实际的"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "change",
+      "name": {
+        "zh-CN": "通电 9 秒：24.0℃ → 第 3 秒 31.5℃ → 第 6 秒 18.2℃"
+      },
+      "run": 9,
+      "steps": [
+        {
+          "at": 3,
+          "set": "sensor1",
+          "temp": 31.5,
+          "humidity": 62
+        },
+        {
+          "at": 6,
+          "set": "sensor1",
+          "temp": 18.2,
+          "humidity": 35
+        }
+      ],
+      "explain": {
+        "clean": {
+          "look": "拖时间轴到第 4 秒、第 7 秒，点屏幕看它现在的画面：数字还认得出来吗？",
+          "think": "程序每一秒都往屏上写新的字，可从来没有擦过旧的。新数字和旧数字叠在同一个位置，亮着的点越来越多，最后糊成一团。",
+          "part": "oled1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "clean",
+          "screen_clean": "oled1"
+        },
+        {
+          "promise": "value",
+          "says": "T=18.2"
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "点屏幕看它的画面：温度那一行是不是叠了好几个数？串口里的数是对的，说明传感器没问题，问题在「怎么画」。"
+      },
+      "part": "oled1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "屏幕记得上一次画的东西。text() 只是把新的点点亮，不会把旧的点关掉。所以每次画之前要先 oled.fill(0) 把整屏擦干净。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "在循环里、画字之前加一行 oled.fill(0)。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "import time\nfrom machine import I2C, Pin\nfrom aht20 import AHT20\nfrom ssd1306 import SSD1306\n\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 一条总线只建一次，两个器件共用\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\nsensor = AHT20(i2c)                                   # 传感器的地址是 0x38\noled = SSD1306(i2c)                                   # 屏的地址是 0x3c\n\nwhile True:\n    temp, hum = sensor.read()\n    oled.text('Weather', 0, 0)\n    oled.text('T %.1f C' % temp, 0, 20)\n    oled.text('H %.1f %%' % hum, 0, 36)\n    oled.show()\n    print('T=%.1f H=%.1f' % (temp, hum))\n    time.sleep(1)\n",
+            "replace": "import time\nfrom machine import I2C, Pin\nfrom aht20 import AHT20\nfrom ssd1306 import SSD1306\n\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 一条总线只建一次，两个器件共用\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\nsensor = AHT20(i2c)                                   # 传感器的地址是 0x38\noled = SSD1306(i2c)                                   # 屏的地址是 0x3c\n\nwhile True:\n    temp, hum = sensor.read()\n    oled.fill(0)                      # 先把整屏擦干净，再画新的\n    oled.text('Weather', 0, 0)\n    oled.text('T %.1f C' % temp, 0, 20)\n    oled.text('H %.1f %%' % hum, 0, 36)\n    oled.show()\n    print('T=%.1f H=%.1f' % (temp, hum))\n    time.sleep(1)\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这种屏在程序里其实是一块「画板」（帧缓冲）：fill、text、rect 都只是在画板上改，show() 才把整块画板送到屏上。所以每一帧的套路是固定的：先清，再画，最后 show。这一关还有一层意思：上一关的检查只看「屏亮了没有」，这个程序也能过——可它是错的。给自己的东西定检查标准时，要盯着「内容对不对」，不是「有没有反应」。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 2 关：让读数动起来"
+      },
+      "text": {
+        "zh-CN": "上一关只在开机时量了一次。这一关改成每秒量一次、画一次。情景会把周围的温度改两次。"
+      },
+      "view": "esp",
+      "part": "sensor1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」，然后拖时间轴，点屏幕看它每一刻的画面。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

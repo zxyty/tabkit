@@ -1,0 +1,181 @@
+{
+  "id": "34-weather-bus",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "桌面气象站",
+    "stage": 1,
+    "of": 5
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    },
+    "files": {
+      "aht20.py": "./aht20.py",
+      "ssd1306.py": "./ssd1306.py"
+    }
+  },
+  "title": {
+    "zh-CN": "一条总线，两个器件"
+  },
+  "learn": [
+    "I2C 是一条大家共用的线，靠地址分人",
+    "总线只建一次，谁用谁拿",
+    "把两段现成的程序拼起来，最容易在「各自的初始化」上打架"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "aht20"
+    },
+    {
+      "part": "oled-ssd1306"
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 12
+    }
+  ],
+  "promises": [
+    {
+      "id": "bus",
+      "text": {
+        "zh-CN": "板子在总线上同时找到传感器（0x38）和屏（0x3c）"
+      }
+    },
+    {
+      "id": "shows",
+      "text": {
+        "zh-CN": "屏亮起来，显示出温度和湿度"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "boot",
+      "name": {
+        "zh-CN": "通电 4 秒"
+      },
+      "run": 4,
+      "explain": {
+        "bus": {
+          "look": "点屏幕和传感器，各看一眼它们的 SCL、SDA 接在板子的哪只脚上；再打开「代码」数一数 I2C(...) 出现了几次，两次的引脚号一样吗？",
+          "think": "两个器件接在同样的两只脚上（GPIO6 是时钟，GPIO7 是数据）。程序却建了两次总线，第二次把两只脚写反了——那一行是从屏幕那一课抄来的，那一课的接线和这里不一样。第二次一建，第一次的也跟着作废。",
+          "part": "oled1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "bus",
+          "i2c": 56
+        },
+        {
+          "promise": "bus",
+          "i2c": 60
+        },
+        {
+          "promise": "shows",
+          "screen": "oled1",
+          "lit": [
+            300,
+            3000
+          ]
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "串口里打印的「总线上的地址」是空的，或者程序直接报错停了。先别管屏上画什么：两个器件有没有被找到？"
+      },
+      "part": "oled1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "I2C 总线像一条大家共用的走廊：两根线，上面可以挂很多器件，每个器件有自己的门牌号（地址）。走廊只有一条，所以 I2C(...) 只写一次，传感器和屏都用这同一个 i2c。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "把两次 I2C(...) 合成一次，引脚号照这块板子的接线写（时钟 GPIO6，数据 GPIO7），sensor 和 oled 都用它。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "import time\nfrom machine import I2C, Pin\nfrom aht20 import AHT20\nfrom ssd1306 import SSD1306\n\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 从温湿度那一课抄来的\nsensor = AHT20(i2c)\n\ni2c = I2C(0, scl=Pin(7), sda=Pin(6), freq=400000)     # 从屏幕那一课抄来的\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\noled = SSD1306(i2c)\n\ntemp, hum = sensor.read()\noled.fill(0)\noled.text('Weather', 0, 0)\noled.text('T %.1f C' % temp, 0, 20)\noled.text('H %.1f %%' % hum, 0, 36)\noled.show()\nprint('T=%.1f H=%.1f' % (temp, hum))\n\nwhile True:\n    time.sleep(1)\n",
+            "replace": "import time\nfrom machine import I2C, Pin\nfrom aht20 import AHT20\nfrom ssd1306 import SSD1306\n\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 一条总线只建一次，两个器件共用\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\nsensor = AHT20(i2c)                                   # 传感器的地址是 0x38\noled = SSD1306(i2c)                                   # 屏的地址是 0x3c\n\ntemp, hum = sensor.read()\noled.fill(0)\noled.text('Weather', 0, 0)\noled.text('T %.1f C' % temp, 0, 20)\noled.text('H %.1f %%' % hum, 0, 36)\noled.show()\nprint('T=%.1f H=%.1f' % (temp, hum))\n\nwhile True:\n    time.sleep(1)\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "做项目很少从零写起，多半是把几段现成的程序拼在一起。最容易出事的地方不是各自的功能，是它们「各自以为自己独占」的东西：同一条总线、同一只引脚、同一个定时器。拼之前先问一句：这两段有没有抢同一样东西。I2C 上能挂多少器件看地址：每个地址只能有一个，买模块时留意一下（常见的温湿度是 0x38，这种屏是 0x3c）。两块板子上本来各带一组上拉电阻，挂在一起就并联了，器件很多、线很长的时候要算一算。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "项目：桌面气象站"
+      },
+      "text": {
+        "zh-CN": "这个项目分 5 关：一块屏显示温度和湿度，每隔一会儿把读数报给网关，太热了亮红灯。电路五关都不变，每一关在上一关做完的程序上往下加。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "桌上有什么"
+      },
+      "text": {
+        "zh-CN": "右边前面两块小板：左边是温湿度传感器，右边是屏。它们的时钟线和数据线接在一起，再接到板子的 GPIO6 和 GPIO7。中间的红灯后面几关才用。"
+      },
+      "view": "esp",
+      "part": "oled1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "程序是把「温湿度」和「屏幕」两课的代码拼起来的。点「通电运行」看看。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

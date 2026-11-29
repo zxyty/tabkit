@@ -1,0 +1,183 @@
+{
+  "id": "36-weather-pace",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "桌面气象站",
+    "stage": 3,
+    "of": 5
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    },
+    "files": {
+      "aht20.py": "./aht20.py",
+      "ssd1306.py": "./ssd1306.py"
+    }
+  },
+  "title": {
+    "zh-CN": "两件事，两个节奏"
+  },
+  "learn": [
+    "不同的事有不同的快慢",
+    "用 ticks_ms 给每件事记一个「上次是什么时候」",
+    "最慢的那件事不该拖住最快的那件"
+  ],
+  "box": [
+    {
+      "part": "esp32-c3-devkitm-1"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "aht20"
+    },
+    {
+      "part": "oled-ssd1306"
+    },
+    {
+      "part": "wifi-router"
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 12
+    }
+  ],
+  "promises": [
+    {
+      "id": "fresh",
+      "text": {
+        "zh-CN": "周围的温度变了，屏在 1.5 秒内跟上"
+      }
+    },
+    {
+      "id": "report",
+      "text": {
+        "zh-CN": "12 秒里网关收到 2 到 3 条上报（大约每 5 秒一条）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "程序一直在跑，什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "pace",
+      "name": {
+        "zh-CN": "通电 12 秒，第 3.2 秒温度从 24℃ 变成 28℃"
+      },
+      "run": 12,
+      "steps": [
+        {
+          "at": 3.2,
+          "set": "sensor1",
+          "temp": 28,
+          "humidity": 55
+        }
+      ],
+      "explain": {
+        "fresh": {
+          "look": "把光标拖到第 3.2 秒往后，点屏幕看画面是第几秒才变的。打开「代码」看循环最后那一行。",
+          "think": "上报要 5 秒一次，于是程序在循环里睡 5 秒。可量温度、画屏幕和上报写在同一圈里，它们也只能 5 秒一次。",
+          "part": "oled1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "fresh",
+          "screen_fresh": {
+            "screen": "oled1",
+            "after": 3.2,
+            "within": 1.5
+          }
+        },
+        {
+          "promise": "report",
+          "reports": {
+            "router": "router",
+            "path": "/report",
+            "count": [
+              2,
+              3
+            ]
+          }
+        },
+        {
+          "promise": "alive",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "上报的次数是对的。不对的是屏：温度第 3.2 秒就变了，屏上隔了好几秒才变。"
+      },
+      "part": "oled1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "屏要每秒更新，上报要每 5 秒一次：两件事节奏不一样，不能塞进同一个「睡一会儿」里。给每件事各记一个「上次做是什么时候」，每一圈看一眼谁到点了。MicroPython 里看表用 time.ticks_ms()，算过了多久用 time.ticks_diff(现在, 上次)。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "把循环改成：过了 1 秒就量一次、画一次；过了 5 秒就报一次；每圈只小睡 20 毫秒。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "import network, time, requests\nfrom machine import I2C, Pin\nfrom aht20 import AHT20\nfrom ssd1306 import SSD1306\n\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 一条总线只建一次，两个器件共用\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\nsensor = AHT20(i2c)                                   # 传感器的地址是 0x38\noled = SSD1306(i2c)                                   # 屏的地址是 0x3c\n\ndef draw(temp, hum):\n    oled.fill(0)\n    oled.text('Weather', 0, 0)\n    oled.text('T %.1f C' % temp, 0, 20)\n    oled.text('H %.1f %%' % hum, 0, 36)\n    oled.show()\n\ndef report(temp, hum):\n    r = requests.post('http://192.168.4.1/report', data='temp=%.1f&hum=%.1f' % (temp, hum))\n    r.close()\n\ntemp, hum = sensor.read()\ndraw(temp, hum)                                      # 连网之前先让屏上有东西\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect('Tabkit-Lab')\nwhile not wlan.isconnected():\n    time.sleep_ms(100)\nprint('连上了')\n\nwhile True:\n    temp, hum = sensor.read()\n    draw(temp, hum)\n    report(temp, hum)\n    time.sleep(5)                     # 5 秒报一次\n",
+            "replace": "import network, time, requests\nfrom machine import I2C, Pin\nfrom aht20 import AHT20\nfrom ssd1306 import SSD1306\n\ni2c = I2C(0, scl=Pin(6), sda=Pin(7), freq=100000)     # 一条总线只建一次，两个器件共用\nprint('总线上的地址:', [hex(a) for a in i2c.scan()])\nsensor = AHT20(i2c)                                   # 传感器的地址是 0x38\noled = SSD1306(i2c)                                   # 屏的地址是 0x3c\n\ndef draw(temp, hum):\n    oled.fill(0)\n    oled.text('Weather', 0, 0)\n    oled.text('T %.1f C' % temp, 0, 20)\n    oled.text('H %.1f %%' % hum, 0, 36)\n    oled.show()\n\ndef report(temp, hum):\n    r = requests.post('http://192.168.4.1/report', data='temp=%.1f&hum=%.1f' % (temp, hum))\n    r.close()\n\ntemp, hum = sensor.read()\ndraw(temp, hum)                                      # 连网之前先让屏上有东西\n\nwlan = network.WLAN(network.STA_IF)\nwlan.active(True)\nwlan.connect('Tabkit-Lab')\nwhile not wlan.isconnected():\n    time.sleep_ms(100)\nprint('连上了')\n\nlast_show = time.ticks_ms() - 1000    # 上次量、上次画是什么时候\nlast_report = time.ticks_ms() - 5000  # 上次上报是什么时候\n\nwhile True:\n    now = time.ticks_ms()\n    if time.ticks_diff(now, last_show) >= 1000:        # 到 1 秒了：量一次，画一次\n        last_show = now\n        temp, hum = sensor.read()\n        print('T=%.1f H=%.1f' % (temp, hum))\n        draw(temp, hum)\n    if time.ticks_diff(now, last_report) >= 5000:      # 到 5 秒了：报一次\n        last_report = now\n        report(temp, hum)\n    time.sleep_ms(20)\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这是阶段六「不用 delay」那一课在另一种语言里的样子：Arduino 里是 millis()，MicroPython 里是 time.ticks_ms() 和 ticks_diff()。用 ticks_diff 而不是直接相减，是因为这个毫秒数会绕回零，直接减会算错。真的气象站这两个节奏差得更远：屏几秒刷一次，上报几分钟一次。上报得越勤，流量和电都花得越多，服务器那边也未必欢迎。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 3 关：把读数报出去"
+      },
+      "text": {
+        "zh-CN": "加上联网：连上路由器，每 5 秒把温度湿度报给网关一次。屏还是要每秒更新。"
+      },
+      "view": "desk",
+      "part": "router"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会在第 3.2 秒把温度改掉，看屏多久跟上。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

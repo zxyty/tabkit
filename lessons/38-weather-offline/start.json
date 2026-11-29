@@ -1,0 +1,146 @@
+{
+  "parts": [
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "esp",
+      "type": "esp32-c3-devkitm-1",
+      "at": {
+        "J1.1": "bb:i17",
+        "J1.2": "bb:i16",
+        "J1.3": "bb:i15",
+        "J1.4": "bb:i14",
+        "J1.5": "bb:i13",
+        "J1.6": "bb:i12",
+        "J1.7": "bb:i11",
+        "J1.8": "bb:i10",
+        "J1.9": "bb:i9",
+        "J1.10": "bb:i8",
+        "J1.11": "bb:i7",
+        "J1.12": "bb:i6",
+        "J1.13": "bb:i5",
+        "J1.14": "bb:i4",
+        "J1.15": "bb:i3",
+        "J3.1": "bb:b17",
+        "J3.2": "bb:b16",
+        "J3.3": "bb:b15",
+        "J3.4": "bb:b14",
+        "J3.5": "bb:b13",
+        "J3.6": "bb:b12",
+        "J3.7": "bb:b11",
+        "J3.8": "bb:b10",
+        "J3.9": "bb:b9",
+        "J3.10": "bb:b8",
+        "J3.11": "bb:b7",
+        "J3.12": "bb:b6",
+        "J3.13": "bb:b5",
+        "J3.14": "bb:b4",
+        "J3.15": "bb:b3"
+      }
+    },
+    {
+      "id": "sensor1",
+      "type": "aht20",
+      "at": {
+        "VIN": "bb:a18",
+        "GND": "bb:a19",
+        "SCL": "bb:a20",
+        "SDA": "bb:a21"
+      }
+    },
+    {
+      "id": "oled1",
+      "type": "oled-ssd1306",
+      "at": {
+        "GND": "bb:a27",
+        "VCC": "bb:a28",
+        "SCL": "bb:a29",
+        "SDA": "bb:a30"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c22",
+        "2": "bb:c26"
+      }
+    },
+    {
+      "id": "lamp",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:d26",
+        "K": "bb:d27"
+      }
+    },
+    {
+      "id": "router",
+      "type": "wifi-router"
+    }
+  ],
+  "wires": [
+    {
+      "id": "p1",
+      "from": "bb:j16",
+      "to": "bb:d18",
+      "color": "#ff453a"
+    },
+    {
+      "id": "g1",
+      "from": "bb:a6",
+      "to": "bb:d19",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "c1",
+      "from": "bb:a9",
+      "to": "bb:d20",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "d1",
+      "from": "bb:a10",
+      "to": "bb:d21",
+      "color": "#30d158"
+    },
+    {
+      "id": "p2",
+      "from": "bb:e18",
+      "to": "bb:c28",
+      "color": "#ff453a"
+    },
+    {
+      "id": "g2",
+      "from": "bb:e19",
+      "to": "bb:c27",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "c2",
+      "from": "bb:e20",
+      "to": "bb:c29",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "d2",
+      "from": "bb:e21",
+      "to": "bb:c30",
+      "color": "#30d158"
+    },
+    {
+      "id": "l1",
+      "from": "bb:a8",
+      "to": "bb:b22",
+      "color": "#ff9f0a"
+    }
+  ]
+}

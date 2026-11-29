@@ -67,7 +67,7 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     while (resets.length && resets[0].at <= sim.t + 1e-9) { resets.shift(); sim.resetBoard(); }
     while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, e.value); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
     while (pokes.length && pokes[0].at <= sim.t + 1e-9) sim.pokeGarden(pokes.shift()!.garden);
-    while (power.length && power[0].at <= sim.t + 1e-9) { const e = power.shift()!, a = sim.aps.find((q) => q.id === e.router); if (a) a.ap.off = e.power === 'off'; }
+    while (power.length && power[0].at <= sim.t + 1e-9) { const e = power.shift()!, a = sim.aps.find((q) => q.id === e.router); if (a) { if (e.page) a.ap.pages[e.page] = String(e.body ?? ''); else a.ap.off = e.power === 'off'; } }      // { at, router, page, body } = 到这一刻把网关上的一个页面改掉
     while (typing.length && typing[0].at <= sim.t + 1e-9) sim.sendSerial(String(typing.shift()!.type).slice(0, 200) + '\n');
     sim.step();
     for (const id of lit) { const b = +sim.light(id).toFixed(2); if (b !== last[id]) { last[id] = b; lights[id].push([+sim.t.toFixed(4), b]); } }
@@ -112,6 +112,21 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     if (x.i2c != null) {                                                  // 板子在总线上找到了这个地址
       const ok = sim.events.find((e) => e.kind === 'i2c' && e.addr === x.i2c && e.ok), bad = sim.events.find((e) => e.kind === 'i2c' && !e.ok && e.why) as any;
       return { ...x, pass: !!ok, detail: ok ? `地址 0x${x.i2c.toString(16)} 有应答` : bad?.why ? `地址 0x${x.i2c.toString(16)} 没有应答` : `程序没有去找地址 0x${x.i2c.toString(16)}` };
+    }
+    if (x.screen_clean) {                                                 // 每次换画面都擦掉了旧的：没有哪一次是「只添新点、一个旧点都没擦」
+      const frames = sim.events.filter((e) => e.kind === 'screen' && e.id === x.screen_clean) as any[]; let piled = 0, changed = 0, at = 0;
+      for (let k = 1; k < frames.length; k++) { const o = frames[k - 1].ram as Uint8Array, n = frames[k].ram as Uint8Array; let added = false, erased = false; for (let i = 0; i < n.length; i++) { if (n[i] & ~o[i]) added = true; if (o[i] & ~n[i]) erased = true; } if (added || erased) changed++; if (added && !erased && o.some((v) => v)) { piled++; at ||= frames[k].t; } }      // 从全黑画第一笔不算
+      return { ...x, pass: changed > 0 && piled === 0, detail: !frames.length ? '屏幕一直是黑的' : !changed ? '屏上的画面从头到尾没变过' : piled ? `有 ${piled} 次换画面只添了新的点、旧的一个都没擦（第一次在第 ${at.toFixed(1)} 秒）：新旧叠在一起了` : `换了 ${changed} 次画面，每次都擦掉了旧的` };
+    }
+    if (x.screen_fresh) {                                                 // 某一刻以后的 within 秒里，屏幕换了画面（内容和那一刻之前的不一样）
+      const { screen, after, within } = x.screen_fresh, frames = sim.events.filter((e) => e.kind === 'screen' && e.id === screen) as any[], before = frames.filter((e) => e.t <= after).at(-1);
+      const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]), next = frames.find((e) => e.t > after && (!before || !same(e.ram, before.ram)));
+      const pass = !!next && next.t <= after + within;
+      return { ...x, pass, detail: !frames.length ? '屏幕一直是黑的' : pass ? `第 ${after} 秒以后，屏幕在 ${(next.t - after).toFixed(1)} 秒内换了画面` : next ? `第 ${after} 秒以后，屏幕过了 ${(next.t - after).toFixed(1)} 秒才换画面（要求 ${within} 秒内）` : `第 ${after} 秒以后屏幕再也没换过画面` };
+    }
+    if (x.reports) {                                                      // 网关一共收到几条上报
+      const { router, path, count } = x.reports, n = reportsAt(router, path).length;
+      return { ...x, pass: n >= count[0] && n <= count[1], detail: `网关收到 ${n} 条上报（要求 ${count[0]}–${count[1]} 条）` };
     }
     if (x.screen) {                                                       // 屏幕亮着，画了东西，而且在刷新
       const frames = sim.events.filter((e) => e.kind === 'screen' && e.id === x.screen) as any[], last = frames.at(-1), lit = last?.on ? last.lit : 0;
