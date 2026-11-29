@@ -5,7 +5,7 @@ import { V, mat, std, box, cyl, rod, slab, roundRect, canvasTexture } from './co
 import type { Built } from './parts2.ts';
 
 /** 花盆中心和水箱中心在桌面上的位置（面包板右边缘大约在 x = 70） */
-export const POT = V(122, 0, -16), TANK = V(112, 0, 50);
+export const POT = V(124, 0, -22), TANK = V(108, 0, 62);
 const POT_H = 68, R_TOP = 34, R_BOT = 25, SOIL_Y = POT_H - 5;      // 花盆口径约 7cm、高约 7cm：探头要插进土里 6cm
 
 function lead(group: THREE.Group, from: THREE.Vector3, hole: THREE.Vector3, color: string) {
@@ -33,9 +33,16 @@ export function buildGardenSensor(pins: THREE.Vector3[], def: any): Built {
   const probe = new THREE.Group(), px = POT.x + 9, pz = POT.z + 6;
   const blade = new THREE.Shape(); blade.moveTo(-11.5, 0); blade.lineTo(11.5, 0); blade.lineTo(11.5, -86); blade.lineTo(0, -98); blade.lineTo(-11.5, -86); blade.closePath();      // 98 × 23mm（DFRobot SEN0193）
   const pcb = new THREE.Mesh(new THREE.ExtrudeGeometry(blade, { depth: 1.4, bevelEnabled: false }), std('#17191d', 0.55)); pcb.position.set(0, 38, -0.7);                    // 露在土外面 38mm，埋进去 60mm
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(15, 30), new THREE.MeshStandardMaterial({ map: canvasTexture(140, 300, (g, W, H) => { g.fillStyle = '#17191d'; g.fillRect(0, 0, W, H); g.strokeStyle = '#f2f4f7'; g.lineWidth = 3; g.strokeRect(8, 8, W - 16, H - 16); g.fillStyle = '#f2f4f7'; g.save(); g.translate(W / 2, H / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 40px ui-sans-serif, system-ui'; g.fillText('SOIL SENSOR', 0, -12); g.font = '26px ui-sans-serif, system-ui'; g.fillText('capacitive', 0, 30); g.restore(); }), roughness: 0.5 })); face.position.set(0, 17, 0.75);
+  // 探头正面的丝印：型号、插到哪为止的那条线；露在外面的这一段上有一颗 8 脚芯片、一颗稳压和几颗贴片
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(22.6, 37.6), new THREE.MeshStandardMaterial({ map: canvasTexture(452, 752, (c2, W, H) => {
+    c2.fillStyle = '#14161a'; c2.fillRect(0, 0, W, H); c2.fillStyle = '#eef0f3'; c2.strokeStyle = '#eef0f3';
+    c2.save(); c2.translate(W * 0.2, H * 0.47); c2.rotate(-Math.PI / 2); c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.font = 'bold 44px ui-sans-serif, system-ui'; c2.fillText('Capacitive Soil', 0, -6); c2.font = 'bold 40px ui-sans-serif, system-ui'; c2.fillText('Moisture Sensor v1.2', 0, 44); c2.restore();
+    c2.lineWidth = 5; c2.beginPath(); c2.moveTo(10, H - 34); c2.lineTo(W - 10, H - 34); c2.stroke(); c2.font = '26px ui-sans-serif, system-ui'; c2.textAlign = 'right'; c2.fillText('▼ 只能插到这条线', W - 14, H - 54);
+    c2.font = 'bold 26px ui-monospace, monospace'; c2.textAlign = 'center'; ['GND', 'VCC', 'AOUT'].forEach((t, k) => c2.fillText(t, W * (0.3 + k * 0.2), 92));
+    c2.fillStyle = '#c9a646'; for (const [x, y, w3, h3] of [[250, 250, 26, 14], [250, 290, 26, 14], [330, 330, 14, 26], [250, 430, 26, 14], [330, 470, 14, 26]]) c2.fillRect(x, y, w3, h3);
+  }), roughness: 0.5 })); face.position.set(0, 19, 0.75);
   const plug = box(8, 6, 4.5, std('#e9e6dc', 0.5), 0, 34.5, 1.6);      // PH2.0 的 3 针白色插座
-  probe.add(pcb, face, plug); probe.position.set(px, SOIL_Y, pz); probe.rotation.y = -0.35; group.add(probe);
+  probe.add(pcb, face, plug, box(5, 1.5, 4, std('#1c1c20', 0.45), 3.4, 24.5, 1.5), box(3, 1.1, 1.6, std('#1c1c20', 0.45), 3.6, 17.5, 1.3), box(1.6, 0.8, 0.9, std('#b8926a', 0.6), 3.0, 30, 1.1), box(0.9, 0.8, 1.6, std('#b8926a', 0.6), 7, 21, 1.1), box(1.6, 0.6, 0.9, std('#2a2a2e', 0.5), 3.0, 13, 1.0), ...[-2, 0, 2].map((dx) => box(0.5, 2.2, 0.5, mat.solder, dx, 33.4, 3.9))); probe.position.set(px, SOIL_Y, pz); probe.rotation.y = -0.35; group.add(probe);
   const wires = new THREE.Group(); group.add(wires);
   const colors: Record<string, string> = { VCC: '#d92b2b', GND: '#151517', AO: '#f0b429' };
   const drawWires = (top: THREE.Vector3) => { wires.clear(); def.pins.forEach((p: any, k: number) => lead(wires, top.clone().add(V((k - 1) * 2.2, 0, 0)), pins[k], colors[p.id] ?? '#888888')); };
@@ -56,24 +63,32 @@ export function buildGardenSensor(pins: THREE.Vector3[], def: any): Built {
 
 /** 一只装水的小水箱，里面沉着一个小潜水泵；软管从水箱引到花盆上方。开泵时管口滴水、水面下降一点 */
 export function buildGardenPump(pins: THREE.Vector3[], def: any): Built {
-  const group = new THREE.Group(), R = 19, H = 60;
-  const glass = new THREE.Mesh(new THREE.CylinderGeometry(R, R - 1, H, 48, 1, true), new THREE.MeshPhysicalMaterial({ color: '#dfeef5', roughness: 0.08, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })); glass.position.set(TANK.x, H / 2 + 0.6, TANK.z); glass.userData.noShadow = true;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.8, 10, 56), std('#c9dbe4', 0.2)); rim.rotation.x = Math.PI / 2; rim.position.set(TANK.x, H + 0.6, TANK.z);
-  const water = cyl(R - 1.4, 1, new THREE.MeshPhysicalMaterial({ color: '#4f9bd0', roughness: 0.1, transparent: true, opacity: 0.55, depthWrite: false }), TANK.x, 11, TANK.z, 48); water.userData.noShadow = true;
-  const base = cyl(R, 1.4, std('#c9dbe4', 0.3), TANK.x, 0.7, TANK.z, 48);
-  const motor = cyl(11.75, 46, std('#f1f1ee', 0.4), TANK.x - 2, 1.4 + 23, TANK.z, 36);      // 泵体：直径 23.5mm、长 46mm（Adafruit 4546）
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(13, 6), new THREE.MeshStandardMaterial({ map: canvasTexture(260, 120, (g, W, Hh) => { g.fillStyle = '#f2f3f5'; g.fillRect(0, 0, W, Hh); g.fillStyle = '#1d1e22'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 46px ui-sans-serif, system-ui'; g.fillText('MINI PUMP', W / 2, 42); g.font = '34px ui-sans-serif, system-ui'; g.fillText('DC 3V', W / 2, 88); }) })); label.position.set(TANK.x - 2, 26, TANK.z + 11.8);
-  const nozzle = cyl(2.4, 6, std('#f1f1ee', 0.4), TANK.x + 4, 50, TANK.z, 20);
-  const tip = V(POT.x - 2, POT_H + 13, POT.z + 9);
-  const hose = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(TANK.x + 4, 53, TANK.z), V(TANK.x + 6, H + 14, TANK.z - 4), V(POT.x + 22, POT_H + 30, (TANK.z + POT.z) / 2), V(POT.x + 5, POT_H + 22, POT.z + 13), tip]), 90, 1.9, 14), new THREE.MeshPhysicalMaterial({ color: '#cfe4ee', roughness: 0.15, transparent: true, opacity: 0.6 }));
-  group.add(base, motor, label, nozzle, water, hose, glass, rim);
+  // 一只玻璃缸，水泵躺在缸底：白色塑料圆筒（直径 23.5mm、长 46mm，Adafruit 4546 那一种），一头是进水的格栅，旁边朝上一根出水嘴，另一头出线
+  const group = new THREE.Group(), R = 32, H = 58, wall = 1.8, turn = 0.5, cs = Math.cos(turn), sn = Math.sin(turn);
+  const glass = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H, 64, 1, true), new THREE.MeshPhysicalMaterial({ color: '#e6f2f6', roughness: 0.05, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false })); glass.position.set(TANK.x, H / 2 + wall, TANK.z); glass.userData.noShadow = true;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 1.0, 12, 64), std('#d3e5ed', 0.15)); rim.rotation.x = Math.PI / 2; rim.position.set(TANK.x, H + wall, TANK.z);
+  const base = cyl(R, wall, new THREE.MeshPhysicalMaterial({ color: '#d7e8f0', roughness: 0.1, transparent: true, opacity: 0.6 }), TANK.x, wall / 2, TANK.z, 64);
+  const water = cyl(R - 0.8, 1, new THREE.MeshPhysicalMaterial({ color: '#5aa6d8', roughness: 0.08, transparent: true, opacity: 0.45, depthWrite: false }), TANK.x, 11, TANK.z, 64); water.userData.noShadow = true;
+  const white = std('#f2f2ee', 0.36), grey = std('#b9bcba', 0.5), dark = std('#2a2c30', 0.6), pump = new THREE.Group(); pump.position.set(TANK.x, wall + 12.4, TANK.z + 2); pump.rotation.y = turn;
+  const along = (m: THREE.Mesh, x: number) => { m.rotation.z = Math.PI / 2; m.position.x = x; return m; };          // 圆柱默认竖着，转成顺着泵身
+  const body = along(new THREE.Mesh(new THREE.CylinderGeometry(11.75, 11.75, 32, 44), white), 2);
+  pump.add(body, along(new THREE.Mesh(new THREE.CylinderGeometry(11.75, 9.8, 9, 44), white), -18.5), along(new THREE.Mesh(new THREE.CylinderGeometry(7.6, 7.6, 0.6, 32), dark), -23.2),
+    along(new THREE.Mesh(new THREE.CylinderGeometry(11.95, 11.95, 0.7, 44), grey), -13.6), along(new THREE.Mesh(new THREE.CylinderGeometry(10.4, 11.75, 3, 44), white), 19.5), along(new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 4, 20), dark), 22.5));
+  for (let k = 0; k < 6; k++) { const slot = box(0.5, 1.5, 5.2, white, -23.6, 0, 0), holder = new THREE.Group(); slot.position.set(-23.6, 0, 0); holder.rotation.x = (k * Math.PI) / 6; holder.add(slot); pump.add(holder); }      // 进水口的格栅
+  pump.add(cyl(3.7, 13, white, -15, 11.75 + 5.5, 0, 24), cyl(4.3, 1.2, white, -15, 11.75 + 9.5, 0, 24), cyl(4.1, 1.2, white, -15, 11.75 + 7, 0, 24));      // 朝上的出水嘴，带两道防脱的棱
+  const world = (x: number, y: number, z: number) => V(TANK.x + x * cs + z * sn, wall + 12.4 + y, TANK.z + 2 - x * sn + z * cs);
+  const outlet = world(-15, 11.75 + 11, 0), tail = world(24.5, 0, 0), over = V(TANK.x - R + 1.5, H + wall + 2.5, TANK.z - 6);
+  const tip = V(POT.x - 12, POT_H + 12, POT.z + 8);                    // 出水口落在花盆左边，探头在右边，互相不挡
+  const hose = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([outlet.clone().add(V(0, -5, 0)), outlet.clone().add(V(0, 14, -1)), V(outlet.x - 4, H + 22, TANK.z - 16), V((TANK.x + POT.x) / 2 - 14, POT_H + 34, (TANK.z + POT.z) / 2 + 8), V(POT.x - 16, POT_H + 24, POT.z + 20), tip]), 110, 2.3, 14), new THREE.MeshPhysicalMaterial({ color: '#d6e8f0', roughness: 0.12, transparent: true, opacity: 0.55 }));
+  // 两根线：先在缸里并排爬到缸口，再各自去面包板
+  ['#d92b2b', '#151517'].forEach((color, k) => { const s = k ? 1.3 : -1.3; group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([tail.clone().add(V(0, 0, s)), tail.clone().add(V(6, 6, s)), V(over.x + 6, H * 0.6, over.z + s), over.clone().add(V(0, 0, s))]), 40, 0.7, 10), std(color, 0.46))); });
+  group.add(base, pump, water, hose, glass, rim);
   const drops = Array.from({ length: 9 }, () => { const d = new THREE.Mesh(new THREE.SphereGeometry(1.25, 12, 10), new THREE.MeshPhysicalMaterial({ color: '#6fc2f2', roughness: 0.05, transparent: true, opacity: 0.9 })); d.userData.noShadow = true; d.visible = false; group.add(d); return d; });
-  // 两根线从水箱口引出来
-  def.pins.forEach((p: any, k: number) => lead(group, V(TANK.x - R + 1.5, H + 2, TANK.z + (k ? 3 : -3)), pins[k], p.id === 'POS' ? '#d92b2b' : '#151517'));
+  def.pins.forEach((p: any, k: number) => lead(group, over.clone().add(V(0, 0, k ? 1.3 : -1.3)), pins[k], p.id === 'POS' ? '#d92b2b' : '#151517'));
   const update: Built['update'] = ({ attrs, on, phase }) => {
     drops.forEach((d, k) => { const u = (phase * 2.2 + k / drops.length) % 1; d.visible = !!on; d.position.set(tip.x - u * 2.5, tip.y - u * u * (tip.y - SOIL_Y - 1), tip.z - u * 3); d.scale.y = 1 + u; });
-    const level = Math.max(8, 52 - +(attrs.poured ?? 0) * 0.2);      // 水面要一直没过泵体才抽得上来 water.scale.y = level; water.position.y = 1.4 + level / 2;
+    const level = Math.max(28, 50 - +(attrs.poured ?? 0) * 0.18); water.scale.y = level; water.position.y = wall + level / 2;      // 水面一直没过泵身
   };
   update({ attrs: {}, phase: 0 });
-  return { group, pickable: [motor, glass, label], update };
+  return { group, pickable: [body, glass], update };
 }

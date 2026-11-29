@@ -76,7 +76,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#101013');
+  scene.background = new THREE.Color('#17140f');      // 桌子外面是暗的房间
+  scene.fog = new THREE.Fog('#17140f', 520, 1100);
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.55;
   const camera = new THREE.PerspectiveCamera(36, 1, 1, 3000);
@@ -85,7 +86,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   controls.target.set(-28, 6, 2); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.48; controls.minDistance = 60; controls.maxDistance = 520;
   const sun = new THREE.DirectionalLight('#fff4e0', 2.2); sun.position.set(-120, 260, 140); sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -200, right: 200, top: 200, bottom: -200, near: 10, far: 700 }); sun.shadow.bias = -0.0004;
-  scene.add(sun, new THREE.HemisphereLight('#cfd8ff', '#2a2420', 0.35));
+  sun.shadow.radius = 5; sun.shadow.blurSamples = 16;
+  // 补光：从右后方来的一点冷光，把背光面提起来一些，物体的边缘才分得清
+  const fill = new THREE.DirectionalLight('#bcd2ff', 0.55); fill.position.set(190, 150, -160);
+  scene.add(sun, fill, new THREE.HemisphereLight('#dfe6ff', '#3a2c20', 0.42));
 
   // 桌面：防静电垫的灰绿色，带一点网格
   {
@@ -94,8 +98,30 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     for (let i = 0; i <= 512; i += 64) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke(); }
     for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.03})`; g.fillRect(Math.random() * 512, Math.random() * 512, 1, 1); }
     const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(12, 12); tex.colorSpace = THREE.SRGBColorSpace;
-    const desk = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92 }));
-    desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true; scene.add(desk);
+    void tex;
+    // 木桌面：几块拼板，每块深浅不一样，顺着长边有细木纹和几处木节
+    const wc = document.createElement('canvas'); wc.width = wc.height = 1024; const w2 = wc.getContext('2d')!; let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const planks = 5; for (let k = 0; k < planks; k++) { const y0 = (k * 1024) / planks, hh = 1024 / planks, tone = 0.9 + rnd() * 0.2; w2.fillStyle = `rgb(${Math.round(164 * tone)},${Math.round(124 * tone)},${Math.round(82 * tone)})`; w2.fillRect(0, y0, 1024, hh);
+      for (let i = 0; i < 90; i++) { const yy = y0 + rnd() * hh, amp = 1 + rnd() * 3, ph = rnd() * 6; w2.strokeStyle = `rgba(${rnd() < 0.5 ? '70,44,20' : '225,190,140'},${0.05 + rnd() * 0.1})`; w2.lineWidth = 0.6 + rnd() * 1.4; w2.beginPath(); for (let x = 0; x <= 1024; x += 32) { const y = yy + Math.sin(x / 140 + ph) * amp; if (x) w2.lineTo(x, y); else w2.moveTo(x, y); } w2.stroke(); }
+      if (rnd() < 0.7) { const kx = rnd() * 1024, ky = y0 + hh * (0.25 + rnd() * 0.5); for (let r = 16; r > 2; r -= 3) { w2.strokeStyle = `rgba(74,44,20,${0.1 + (16 - r) * 0.02})`; w2.lineWidth = 1.4; w2.beginPath(); w2.ellipse(kx, ky, r * 1.8, r, 0, 0, 7); w2.stroke(); } }
+      w2.fillStyle = 'rgba(40,24,10,.35)'; w2.fillRect(0, y0, 1024, 1.5); }
+    const wood = new THREE.CanvasTexture(wc); wood.wrapS = wood.wrapT = THREE.RepeatWrapping; wood.repeat.set(2, 2.4); wood.colorSpace = THREE.SRGBColorSpace; wood.anisotropy = 8;
+    const desk = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ map: wood, roughness: 0.62 }));
+    desk.rotation.x = -Math.PI / 2; desk.position.y = -2.4; desk.receiveShadow = true; scene.add(desk);
+    // 切割垫：做手工、搭电路的人桌上常铺的那种绿垫子，A3 大小，印着 1 厘米的格子，每 5 厘米一条粗线，边上有刻度
+    const MW = 520, MD = 340, S = 4, mc = document.createElement('canvas'); mc.width = MW * S; mc.height = MD * S; const m2 = mc.getContext('2d')!;
+    m2.fillStyle = '#1d4437'; m2.fillRect(0, 0, mc.width, mc.height);
+    for (let i = 0; i < 9000; i++) { m2.fillStyle = `rgba(${rnd() < 0.5 ? '255,255,255' : '0,0,0'},${rnd() * 0.035})`; m2.fillRect(rnd() * mc.width, rnd() * mc.height, 2, 2); }
+    const pad = 20 * S; m2.strokeStyle = 'rgba(235,245,225,.15)';
+    for (let x = 0; x <= MW - 40; x += 10) { m2.lineWidth = x % 50 === 0 ? 2.2 : 0.9; m2.beginPath(); m2.moveTo(pad + x * S, pad); m2.lineTo(pad + x * S, mc.height - pad); m2.stroke(); }
+    for (let y = 0; y <= MD - 40; y += 10) { m2.lineWidth = y % 50 === 0 ? 2.2 : 0.9; m2.beginPath(); m2.moveTo(pad, pad + y * S); m2.lineTo(mc.width - pad, pad + y * S); m2.stroke(); }
+    m2.strokeStyle = 'rgba(235,245,225,.3)'; m2.lineWidth = 3; m2.strokeRect(pad, pad, mc.width - pad * 2, mc.height - pad * 2);
+    m2.fillStyle = 'rgba(235,245,225,.34)'; m2.font = `${7 * S}px ui-sans-serif, system-ui, sans-serif`; m2.textAlign = 'center'; m2.textBaseline = 'middle';
+    for (let x = 0; x <= MW - 40; x += 50) m2.fillText(String(x / 10), pad + x * S, mc.height - pad / 2); for (let y = 50; y <= MD - 40; y += 50) m2.fillText(String(y / 10), pad / 2, mc.height - pad - y * S);
+    m2.textAlign = 'right'; m2.fillText('A3 CUTTING MAT · cm', mc.width - pad, pad / 2);
+    const matTex = new THREE.CanvasTexture(mc); matTex.colorSpace = THREE.SRGBColorSpace; matTex.anisotropy = 8;
+    const edge = new THREE.MeshStandardMaterial({ color: '#173a2e', roughness: 0.9 }), topM = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.86 });
+    const cut = new THREE.Mesh(new THREE.BoxGeometry(MW, 2.4, MD), [edge, edge, topM, edge, edge, edge]); cut.position.set(30, -1.2, 6); cut.receiveShadow = true; cut.castShadow = true; scene.add(cut);
   }
   const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd2', metalness: 0.9, roughness: 0.28 });
   const shadow = (o: THREE.Object3D) => { o.traverse((m) => { if ((m as THREE.Mesh).isMesh && !m.userData.noShadow) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
