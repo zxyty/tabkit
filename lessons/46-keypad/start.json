@@ -1,0 +1,66 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "kp1",
+      "type": "keypad-4x4"
+    }
+  ],
+  "wires": [
+    {
+      "id": "k1",
+      "from": "uno:D9",
+      "to": "kp1:R1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "k2",
+      "from": "uno:D8",
+      "to": "kp1:R2",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "k3",
+      "from": "uno:D7",
+      "to": "kp1:R3",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "k4",
+      "from": "uno:D6",
+      "to": "kp1:R4",
+      "color": "#30d158"
+    },
+    {
+      "id": "k5",
+      "from": "uno:D5",
+      "to": "kp1:C1",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "k6",
+      "from": "uno:D4",
+      "to": "kp1:C2",
+      "color": "#bf5af2"
+    },
+    {
+      "id": "k7",
+      "from": "uno:D3",
+      "to": "kp1:C3",
+      "color": "#f2f2f7"
+    },
+    {
+      "id": "k8",
+      "from": "uno:D2",
+      "to": "kp1:C4",
+      "color": "#8e8e93"
+    }
+  ]
+}

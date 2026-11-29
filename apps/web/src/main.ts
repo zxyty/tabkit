@@ -86,6 +86,7 @@ document.body.classList.toggle('bench', BENCH);
     group('自由搭建：我的工程', ...listProjects().map((p) => el('option', { value: 'P' + p.id, selected: BENCH && p.id === project!.id }, p.name)), ...TEMPLATES.map((t) => el('option', { value: 'N' + t.id }, `＋ 新建：${t.name}`))));
   ($('lessonPick') as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; location.search = v[0] === 'L' ? `?lesson=${v.slice(1)}` : `?bench=${v[0] === 'N' ? newProject(v.slice(1), defs).id : v.slice(1)}`; }; }
 let xray = false;
+const keyName = (id: string) => (id.includes('#') && defs[diagram.parts.find((p) => p.id === id.split('#')[0])?.type ?? '']?.model?.kind === 'keypad' ? `${id.slice(id.indexOf('#') + 1)} 键` : id);
 function setXray(on: boolean) { xray = on; scene.xray(on); $('xrayBtn')?.setAttribute('aria-pressed', String(on)); }
 function setView(v: string) { scene.view(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.v === v))); }
 put($('views'), ...(isEsp ? [['desk', '桌面'], ['esp', '开发板'], ['top', '俯视']] : hasBoard ? [['desk', '桌面'], ['uno', '开发板'], ['board', '面包板'], ['top', '俯视']] : [['desk', '桌面'], ['board', '面包板'], ['top', '俯视']]).map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: () => setView(v) }, t)),
@@ -627,7 +628,7 @@ function renderPart() {
     def.model?.screen ? el('canvas', { id: 'screenView', class: 'screenview', width: 128, height: 64 }) : null,
     def.model?.device === 'aht20' ? envSliders(p, def) : null,
     el('div', { class: 'kv', id: 'live' }),
-    def.pins && !def.mcu ? el('div', {}, el('h4', {}, '引脚'), ...def.pins.map((pin: any) => el('div', { class: 'row' }, el('span', { class: 'mono' }, pin.id), el('span', {}, T(pin.name)), el('small', { class: 'mono' }, p.at?.[pin.id]?.replace(/^bb(\d*):/, (_: string, n: string) => (n ? `第 ${n} 块板 ` : '孔 ')) ?? (pin.terminal ? '螺丝端子' : ''))))) : null,
+    def.pins && !def.mcu ? el('div', {}, el('h4', {}, '引脚'), ...def.pins.map((pin: any) => el('div', { class: 'row' }, el('span', { class: 'mono' }, pin.id), el('span', {}, T(pin.name)), el('small', { class: 'mono' }, p.at?.[pin.id]?.replace(/^bb(\d*):/, (_: string, n: string) => (n ? `第 ${n} 块板 ` : '孔 ')) ?? (pin.terminal ? (def.model?.kind === 'keypad' ? '排针' : '螺丝端子') : ''))))) : null,
     def.ratings || gp ? el('div', {}, el('h4', {}, '能承受多少'), ...Object.entries((def.ratings ?? gp.ratings) as Record<string, any>).map(([, r]) => el('div', { class: 'row' }, el('span', {}, T(r.note)), el('small', { class: 'mono' }, fmt(r.value, r.unit))))) : null,
     def.buy ? el('p', { class: 'dim buy' }, `实物：搜「${T(def.buy.search)}」，约 ¥${def.buy.price_cny}`) : null,
     def.limits ? el('p', { class: 'dim' }, T(def.limits)) : null,
@@ -880,7 +881,7 @@ const ai = setupAI({
     if (t != null && run) { cursor = Math.max(0, Math.min(run.seconds, t)); playing = false; burned = new Set(momentAt(cursor).damaged.map((d) => d.id)); }
     const code = /^code:(\d+)$/.exec(target);
     if (code) { hotLine = +code[1]; renderCode(); document.querySelector('.src .hl')?.scrollIntoView({ block: 'center' }); flashTab('code'); return null; }
-    const p = diagram.parts.find((x) => x.id === target), at = p ? (p.at && Object.values(p.at)[0]) ?? (p.type === 'arduino-uno' ? 'uno:D13' : null) : terminalPos(target) ? target : null;
+    const p = diagram.parts.find((x) => x.id === target), own = p && defs[p.type]?.pins?.[0] ? `${p.id}:${defs[p.type].pins[0].id}` : '', at = p ? (p.at && Object.values(p.at)[0]) ?? (p.type === 'arduino-uno' ? 'uno:D13' : terminalPos(own) ? own : null) : terminalPos(target) ? target : null;
     if (!at) return `nothing called ${target} on the bench`;
     scene.focus(at); selected = p ? { part: p.id } : null; renderPart(); flashTab('part'); render();
     return null;
@@ -956,7 +957,7 @@ function renderBenchNav() {
     el('button', { class: 'small', onclick: () => file.click() }, '导入'), del, file),
     el('p', { class: 'dim' }, '每改一步都自动存在这个浏览器里。换设备或者想备份，用「导出」。'));
   // 通电脚本
-  const steps = (scenario.steps ?? []) as any[], buttons = diagram.parts.filter((p) => defs[p.type]?.model?.kind === 'switch'), sensors = diagram.parts.filter((p) => defs[p.type]?.model?.device === 'aht20');
+  const steps = (scenario.steps ?? []) as any[], buttons = diagram.parts.flatMap((p) => { const m = defs[p.type]?.model; return m?.kind === 'switch' ? [{ id: p.id }] : m?.kind === 'keypad' ? (m.keys as string[][]).flat().map((k) => ({ id: `${p.id}#${k}` })) : []; }), sensors = diagram.parts.filter((p) => defs[p.type]?.model?.device === 'aht20');
   const script = (seconds: number, list: any[]) => { scenario.run = Math.max(1, Math.min(60, seconds || 5)); scenario.steps = list.filter((q) => q.at < scenario.run).sort((a, b) => a.at - b.at); scenario.name = { 'zh-CN': `通电 ${scenario.run} 秒` }; run = null; cursor = 0; persist(); render(); };
   const num = (value: number, on: (v: number) => void, attrs: any = {}) => { const i = el('input', { class: 'field num', type: 'number', value, step: 0.1, min: 0, ...attrs }) as HTMLInputElement; i.onchange = () => on(+i.value); return i; };
   put($('scriptBox'), realRow(), el('div', { class: 'srow' }, '通电', num(scenario.run, (v) => script(v, steps), { step: 1, min: 1, max: 60, 'aria-label': '通电多少秒' }), '秒'),
@@ -966,7 +967,7 @@ function renderBenchNav() {
         return [el('span', {}, `${st.set} 的${ctl?.label ?? st.attr}变成`), num(ctl?.percent ? Math.round(st.value * 100) : st.value, (v) => change(ctl?.percent ? v / 100 : v), { step: ctl?.percent ? 1 : ctl?.step ?? 1, min: ctl?.percent ? 0 : ctl?.min, max: ctl?.percent ? 100 : ctl?.max, 'aria-label': ctl?.label ?? st.attr }), ctl?.percent ? '%' : (ctl?.unit ?? '').trim()]; })()
         : [el('span', {}, `${st.set} 周围变成`), num(st.temp, (v) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, temp: v } : q))), { step: 0.5, min: -20, max: 60, 'aria-label': '温度' }), '℃']),
       el('button', { class: 'x', 'aria-label': '删掉这一步', onclick: () => script(scenario.run, steps.filter((_, n) => n !== k)) }, '×'))),
-    el('div', { class: 'btnrow' }, ...buttons.map((b) => el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1 + steps.filter((q) => q.press).length), press: b.id, for: 0.3 }]) }, `＋ 按 ${b.id}`)),
+    el('div', { class: 'btnrow' }, ...buttons.map((b) => el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1 + steps.filter((q) => q.press).length), press: b.id, for: 0.3 }]) }, `＋ 按 ${keyName(b.id)}`)),
       ...sensors.map((q) => el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 2), set: q.id, temp: 30, humidity: 50 }]) }, `＋ 改 ${q.id} 的温度`)),
       diagram.parts.some((q) => defs[q.type]?.mcu) ? el('button', { class: 'small', onclick: () => script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1), type: 'hello' }]) }, '＋ 往串口发一行') : null,
       ...diagram.parts.flatMap((q) => (defs[q.type]?.controls ?? []).map((c: any) => el('button', { class: 'small', onclick: () => { const cur = attrsOf(defs[q.type], q)[c.attr], value = c.kind === 'choice' ? c.options.find((o: any) => String(o[0]) !== String(cur))[0] : c.percent ? (cur > 0.5 ? 0.1 : 0.9) : cur > (c.min + c.max) / 2 ? c.min : c.max; script(scenario.run, [...steps, { at: Math.min(scenario.run - 0.5, 1 + steps.length), set: q.id, attr: c.attr, value }]); } }, `＋ 改 ${q.id} 的${c.label}`)))),
@@ -1000,6 +1001,7 @@ function renderBenchNav() {
     item('aht20', '温湿度传感器', 'I2C，4 只脚', armed('aht20'), () => arm({ kind: 'part', type: 'aht20', attrs: {} })),
     ...Object.values(defs).filter((d: any) => d.shape && d.shape !== 'custom').map((d: any) => item('shape ' + d.shape, T(d.short ?? d.name), `占 ${Math.max(...d.pins.map((q: any) => q.col)) + 1} 列`, armed(d.id), () => arm({ kind: 'part', type: d.id, attrs: {} }))),
     item('battery-3aa', '电池盒 4.5V', has('battery') ? '已经有了' : '接到下面的电源轨', false, () => { const t = occupied(); if (t.has('bb:bp.1') || t.has('bb:bn.1')) { toast('电池盒的两根线要插在最下面电源轨的第 1 个孔，那里现在有东西'); return; } edit([{ op: 'add_part', part: { id: freshId(diagram, 'battery-3aa'), type: 'battery-3aa', at: { POS: 'bb:bp.1', NEG: 'bb:bn.1' } } }], '电池盒放好了：红线在下面红色电源轨，黑线在蓝色电源轨'); }, has('battery')),
+    item('keypad-4x4', '矩阵键盘', has('keypad') ? '已经有了' : '16 个键，8 根线', false, () => edit([{ op: 'add_part', part: { id: freshId(diagram, 'keypad-4x4'), type: 'keypad-4x4' } }], '键盘放在面包板前面的桌面上了：导线直接插到它后沿那排针上（左四只是行，右四只是列）'), has('keypad')),
     item('wifi-router', '路由器', has('wifi-ap') ? '已经有了' : isEsp ? '给 ESP32 连 Wi-Fi' : '要有 ESP32 才用得上', false, () => edit([{ op: 'add_part', part: { id: freshId(diagram, 'wifi-router'), type: 'wifi-router' } }], '路由器放在桌子右边了，点它可以改名字和密码'), has('wifi-ap')),
     el('button', { class: 'boxitem wide', disabled: busy || extra.length >= 2, onclick: () => { const n = boardIds().length + 1; edit([{ op: 'add_part', part: { id: `bb${n}`, type: 'breadboard-half', attrs: { dock: 'back' } } }], '拼上了一块。两块板子里面不相通，要用导线连过去'); setView('desk'); } }, el('i', { class: 'ico breadboard' }), el('span', {}, '再拼一块面包板'), el('small', {}, extra.length ? `现在 ${extra.length + 1} 块` : '地方不够时用')),
     lastBb && !inUse(lastBb.id) ? el('button', { class: 'boxitem wide plain', disabled: busy, onclick: () => { edit([{ op: 'remove_part', id: lastBb.id }]); setView('desk'); } }, '把最后拼的那块拿走') : null,
@@ -1096,7 +1098,7 @@ function drawSignals(svg: SVGSVGElement, W: number, H: number) {
   const rank = (l: { label: string }) => (/角度$/.test(l.label) ? 0 : /亮度$|转速$|电压$/.test(l.label) ? 1 : 2); lanes.sort((a, b) => rank(a) - rank(b));
   const presses = (r.events as any[]).filter((e) => e.kind === 'press'), crowded = presses.length > 12, shown = lanes.slice(0, H > 150 ? 8 : 5), h = shown.length ? Math.min(26, (H - Tp - B) / shown.length) : 0;
   let s = '';
-  for (let k = 0; k < presses.length; k++) if (presses[k].pressed) { const off = presses.slice(k + 1).find((p: any) => p.id === presses[k].id && !p.pressed)?.t ?? end; s += `<rect x="${x(presses[k].t)}" y="${Tp}" width="${Math.max(2, x(off) - x(presses[k].t))}" height="${H - Tp - B}" fill="rgba(10,132,255,.16)"/>${crowded ? '' : `<text x="${x(presses[k].t) + 3}" y="${H - B - 3}" fill="#6ab0ff" font-size="9.5">按 ${presses[k].id}</text>`}`; }      // 按得很密的时候只画色块，不写字（字会叠在一起）
+  for (let k = 0; k < presses.length; k++) if (presses[k].pressed) { const off = presses.slice(k + 1).find((p: any) => p.id === presses[k].id && !p.pressed)?.t ?? end; s += `<rect x="${x(presses[k].t)}" y="${Tp}" width="${Math.max(2, x(off) - x(presses[k].t))}" height="${H - Tp - B}" fill="rgba(10,132,255,.16)"/>${crowded ? '' : `<text x="${x(presses[k].t) + 3}" y="${H - B - 3}" fill="#6ab0ff" font-size="9.5">按 ${keyName(presses[k].id)}</text>`}`; }      // 按得很密的时候只画色块，不写字（字会叠在一起）
   shown.forEach((lane, k) => {
     const top = Tp + k * h + 3, bot = Tp + (k + 1) * h - 3, y = (v: number) => bot - Math.max(0, Math.min(1, v)) * (bot - top);
     let d = `M${x(0)} ${y(0)}`, prev = 0; for (const [t, v] of lane.pts) { d += `L${x(t).toFixed(1)} ${y(prev).toFixed(1)}L${x(t).toFixed(1)} ${y(v).toFixed(1)}`; prev = v; } d += `L${x(end)} ${y(prev)}`;

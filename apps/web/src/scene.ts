@@ -11,6 +11,7 @@ import { buildLed, buildResistor, buildButton, buildPlug, wireCurve } from './mo
 import { buildOled, buildAht20, buildBatteryHolder, batteryLead, buildRouter } from './models/modules.ts';
 import { SHAPES, type Live } from './models/parts2.ts';
 import { buildCustom } from './models/custom.ts';
+import { buildKeypad } from './models/keypad.ts';
 import { attrsOf } from '../../../packages/board/src/index.ts';
 
 export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; /** 小车这一刻在场地的哪里（厘米、度） */ car?: { x: number; y: number; deg: number; hit?: boolean; path?: number }; /** 通电中途改过的元件属性、负载动没动 */ attrs?: Record<string, Record<string, any>>; states?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
@@ -45,6 +46,8 @@ export function stripOf(t: string): string | null {
 
 /** 元件自己的接线点（螺丝端子）：'k1:COM' → 位置。每次重建场景时由元件的模型报上来 */
 const EXTRA = new Map<string, THREE.Vector3>();
+/** 这些接线点是排针（插杜邦头），不是螺丝端子（塞剥出来的线芯） */
+const HEADER = new Set<string>();
 /** 端点 → 世界坐标（毫米）。'bb:e12'、'bb:tp.3'、'uno:D13'、'uno:GND'、'k1:COM' */
 export function terminalPos(t: string): THREE.Vector3 | null {
   const x = EXTRA.get(t); if (x) return x.clone();
@@ -198,7 +201,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   }
   function build(d: Diagram) {
     if (layoutBoards(d, opts.defs)) buildBoards();
-    diagram = d; dyn.clear(); EXTRA.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k]; for (const k of Object.keys(live)) delete live[k]; routers.length = 0;
+    diagram = d; dyn.clear(); EXTRA.clear(); HEADER.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k]; for (const k of Object.keys(live)) delete live[k]; routers.length = 0;
     const first = boards.children.length === 0 && !uno && !esp;
     for (const p of d.parts) {
       const def = opts.defs[p.type];
@@ -222,13 +225,21 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
         dyn.add(shadow(m.group)); routers.push({ rings: m.rings, leds: m.lights, at });
         continue;
       }
+      if (def?.model?.kind === 'keypad') {
+        // 矩阵键盘：平放在面包板前面的桌面上，后沿的排针直接插杜邦线；每个键帽按下去会沉一点
+        const b0 = [...BBS.values()][0] ?? BB, m = buildKeypad(def), at = new THREE.Vector3(uno ? (UNO.x + b0.x) / 2 : b0.x, 0, b0.z + BB.d / 2 + 16 + def.mechanical.body[1] / 2);
+        m.group.position.copy(at); m.group.userData.part = p.id; for (const o of m.pickable) o.userData.part = p.id;
+        for (const [pin, pos] of Object.entries(m.pins)) { EXTRA.set(`${p.id}:${pin}`, pos.clone().add(at)); HEADER.add(`${p.id}:${pin}`); }
+        for (const [k, c] of Object.entries(m.caps)) buttons[`${p.id}#${k}`] = c;
+        dyn.add(shadow(m.group)); continue;
+      }
       const g = makePart(p); if (g) dyn.add(shadow(g));
     }
     { const now = [...EXTRA.keys()]; if (now.join() !== extraPins.join()) { extraPins = now; buildBoards(); } }      // 端子变了：能点的接线点跟着变
     for (const w of d.wires) {
       const a = terminalPos(w.from), b = terminalPos(w.to); if (!a || !b) continue;
       const color = new THREE.Color(w.color ?? '#e5c07b'), hex = '#' + color.getHexString();
-      const ends = ([['from', a], ['to', b]] as const).map(([end, hole]) => { if (EXTRA.has(w[end])) { const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.4, 10), metal); tip.rotation.x = Math.PI / 2; tip.position.set(hole.x, hole.y, hole.z - 1.0); tip.userData.wire = w.id; tip.userData.end = end; dyn.add(tip); return hole.clone().add(new THREE.Vector3(0, 0, 0.6)); }      // 接在螺丝端子上的那一头：剥出来的线芯插进进线口，没有杜邦头
+      const ends = ([['from', a], ['to', b]] as const).map(([end, hole]) => { if (EXTRA.has(w[end]) && !HEADER.has(w[end])) { const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.4, 10), metal); tip.rotation.x = Math.PI / 2; tip.position.set(hole.x, hole.y, hole.z - 1.0); tip.userData.wire = w.id; tip.userData.end = end; dyn.add(tip); return hole.clone().add(new THREE.Vector3(0, 0, 0.6)); }      // 接在螺丝端子上的那一头：剥出来的线芯插进进线口，没有杜邦头
         const m = buildPlug(hole, hex); m.group.traverse((o) => { o.userData.wire = w.id; o.userData.end = end; }); dyn.add(shadow(m.group)); return m.exit; });
       const curve = wireCurve(ends[0], ends[1]);
       const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0 });
@@ -443,7 +454,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     if (name === 'field' && fieldCfg) { const [W, H] = fieldCfg.arena as [number, number], cx = FIELD_X + W * 5; controls.maxDistance = 6000; scene.fog = null; camera.far = 12000; camera.updateProjectionMatrix(); controls.target.set(cx, FLOOR_Y + 40, 0); camera.position.set(cx - W * 0.6, FLOOR_Y + W * 10.5, H * 10 * 1.9); return; }
     controls.maxDistance = 520; if (!scene.fog) scene.fog = new THREE.Fog('#17140f', 520, 1100); camera.far = 3000; camera.updateProjectionMatrix();
     if (name === 'esp' && espAt) { camera.position.set(espAt.x - 6, 62, espAt.z + 70); controls.target.copy(espAt); return; }
-    if (uno && VIEWS[name]) { camera.position.copy(VIEWS[name][0]); controls.target.copy(VIEWS[name][1]); return; }
+    if (uno && VIEWS[name]) { camera.position.copy(VIEWS[name][0]); controls.target.copy(VIEWS[name][1]); if (name === 'desk' && diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'keypad')) { camera.position.add(new THREE.Vector3(0, 42, 62)); controls.target.add(new THREE.Vector3(0, 0, 34)); } return; }      // 键盘摆在前面的桌面上：镜头退远、往前看一点
     // 没有 Uno：按面包板（和电池盒）占的范围取景
     const xs = [...BBS.values()].map((b) => b.x), zs = [...BBS.values()].map((b) => b.z), hasBat = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'battery'), hasAp = diagram.parts.some((p) => opts.defs[p.type]?.model?.kind === 'wifi-ap');
     const hasGarden = diagram.parts.some((p) => p.type === 'soil-sensor' || p.type === 'water-pump');          // 花盆和水箱摆在面包板右边，路由器在这种场景里挪到了后面

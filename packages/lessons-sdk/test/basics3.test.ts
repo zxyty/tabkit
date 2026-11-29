@@ -93,3 +93,20 @@ test('舵机带负载：带得越重转得越慢、吃电越多；超过 1.8 公
   assert.ok(half.a1 < free.a1 - 30 && half.a2 > 170 && half.amps > 0.35 && half.amps < 0.55, JSON.stringify(half));
   assert.ok(over.a2 === over.a1 && over.amps > 0.6 && !over.ok, JSON.stringify(over));
 });
+
+test('矩阵键盘：行线全接低时只分得出列，按 5 打印成 2；一行一行扫就对了；同一列按住两个键也不出事；按住三个键会出鬼键', { skip }, async () => {
+  const L = load('46-keypad'), said = (r: any) => r.serial.map((s: any) => s.text).join(' / ');
+  const a = await run(L); assert.equal(passed(a, 'wrong'), false, said(a)); assert.equal(passed(a, 'right'), false, said(a));
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, said(b) + ' | ' + why(b));
+  assert.deepEqual(b.serial.map((s: any) => s.text), ['key 5', 'key 9', 'key 0', 'key #']);
+  const all = await run(L, f.diagram, f.code, { run: 13.5, real: {}, steps: ['1', '2', '3', 'A', '4', '5', '6', 'B', '7', '8', '9', 'C', '*', '0', '#', 'D'].map((k, i) => ({ at: 0.4 + i * 0.8, press: 'kp1#' + k, for: 0.3 })), expect: [] });
+  assert.equal(all.serial.map((s: any) => s.text.slice(4)).join(''), '123A456B789C*0#D', '16 个键挨个按一遍：' + said(all));
+  const two = await run(L, f.diagram, f.code, { run: 2, real: {}, steps: [{ at: 0.5, press: 'kp1#5', for: 1 }, { at: 0.8, press: 'kp1#0', for: 0.3 }], expect: [{ promise: 'alive', damaged: [] }] });
+  assert.equal(said(two), 'key 5', '同一列按住两个键'); assert.equal(two.pass, true, why(two));
+  // 鬼键：按住 1、2、4，只问第 2 行，第 2 列也跟着低了（5 没按，却读成按下）
+  const ghost = 'void setup() { Serial.begin(9600); for (int p = 2; p <= 5; p++) pinMode(p, INPUT_PULLUP); for (int p = 6; p <= 9; p++) pinMode(p, INPUT_PULLUP); delay(600); pinMode(8, OUTPUT); digitalWrite(8, LOW); Serial.print(digitalRead(5)); Serial.print(digitalRead(4)); Serial.print(digitalRead(3)); Serial.println(digitalRead(2)); } void loop() {}';
+  const gh = await run(L, f.diagram, ghost, { run: 1, real: {}, steps: ['1', '2', '4'].map((k) => ({ at: 0.2, press: 'kp1#' + k, for: 0.7 })), expect: [] });
+  assert.equal(said(gh), '0011', '按住 1、2、4 时问第 2 行');
+  const n = b.events.length; assert.ok(n < 6000, '扫描的时候不该把每一下都记进时间线：' + n);
+  console.log('   开局：' + said(a) + '\n   修好：' + said(b) + '（时间线 ' + n + ' 条）');
+});

@@ -52,6 +52,7 @@
         "28-eeprom",
         "24-servo-power",
         "29-motor-driver",
+        "46-keypad",
         "27-troubleshoot"
       ]
     },
@@ -233,6 +234,9 @@
     ],
     "44-car-turn": [
       "26-smoothing"
+    ],
+    "46-keypad": [
+      "23-debounce"
     ]
   }
 }

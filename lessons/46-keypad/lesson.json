@@ -1,0 +1,186 @@
+{
+  "id": "46-keypad",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "矩阵键盘：8 根线管 16 个键"
+  },
+  "learn": [
+    "键多的时候不是一键一根线，是排成行和列",
+    "扫描：一次只问一行",
+    "按键多了，消抖和「按一下只认一次」照样要做"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "keypad-4x4"
+    },
+    {
+      "part": "jumper-wire",
+      "count": 8
+    }
+  ],
+  "promises": [
+    {
+      "id": "right",
+      "text": {
+        "zh-CN": "按 5、9、0、#，串口依次打印 key 5、key 9、key 0、key #"
+      }
+    },
+    {
+      "id": "wrong",
+      "text": {
+        "zh-CN": "没按的键不许打印出来"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "type",
+      "name": {
+        "zh-CN": "依次按 5、9、0、#（按键和实物一样会弹）"
+      },
+      "run": 4,
+      "real": {
+        "bounce": true
+      },
+      "steps": [
+        {
+          "at": 0.5,
+          "press": "kp1#5",
+          "for": 0.2
+        },
+        {
+          "at": 1.3,
+          "press": "kp1#9",
+          "for": 0.2
+        },
+        {
+          "at": 2.1,
+          "press": "kp1#0",
+          "for": 0.2
+        },
+        {
+          "at": 2.9,
+          "press": "kp1##",
+          "for": 0.2
+        }
+      ],
+      "explain": {
+        "wrong": {
+          "look": "打开「代码」看下面的串口：按 5 的时候打印的是什么？按 0 的时候呢？它们有什么共同点？再点键盘，看 5 这个键接在哪根行线和哪根列线之间。",
+          "think": "5 和 0 在同一列。程序把四根行线全都接了低，所以不管按这一列的哪个键，这根列线都会变低——程序只知道「是这一列」，分不出是哪一行，就报了它查到的第一行。",
+          "part": "kp1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "right",
+          "says": "key 5"
+        },
+        {
+          "promise": "right",
+          "says": "key 9"
+        },
+        {
+          "promise": "right",
+          "says": "key 0"
+        },
+        {
+          "promise": "right",
+          "says": "key #"
+        },
+        {
+          "promise": "wrong",
+          "never": "key 2"
+        },
+        {
+          "promise": "wrong",
+          "never": "key 3"
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "按 5 打印出 2，按 0 也打印出 2；按 9 和 # 都打印出 3。列是对的，行全错成了第一行。"
+      },
+      "part": "kp1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "16 个键只有 8 根线，是因为每个键坐在一根行线和一根列线的交叉点上。四根行线同时都是低的时候，某根列线变低只能说明「这一列有键按下」。要分出是哪一行，得一行一行地问：只把一根行线接低，别的都松开，这时候再看列线。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "把 scan 改成：轮到哪一行，把它改成输出、接低，读四根列线，读完马上改回带上拉的输入（松开）。没轮到的行线不要输出高电平：同一列上有两个键同时按下时，一只输出高的脚和一只输出低的脚就被这两个键直接连在了一起。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "\n// 现在按着哪个键；没有就返回 0\nchar scan() {\n  for (int r = 0; r < 4; r++) {\n    for (int c = 0; c < 4; c++) {\n      if (digitalRead(COLS[c]) == LOW) return KEYS[r][c];\n    }\n  }\n  return 0;\n}\n\nvoid setup() {\n  for (int r = 0; r < 4; r++) {\n    pinMode(ROWS[r], OUTPUT);\n    digitalWrite(ROWS[r], LOW);       // 行线都接低\n  }\n  for (int c = 0; c < 4; c++) pinMode(COLS[c], INPUT_PULLUP);\n  Serial.begin(9600);\n}\n",
+            "replace": "\n// 现在按着哪个键；没有就返回 0。一次只把一根行线接低，别的都松开，看哪根列线跟着变低\nchar scan() {\n  char found = 0;\n  for (int r = 0; r < 4; r++) {\n    pinMode(ROWS[r], OUTPUT);         // 问这一行：只有它接低\n    digitalWrite(ROWS[r], LOW);\n    for (int c = 0; c < 4; c++) {\n      if (digitalRead(COLS[c]) == LOW) found = KEYS[r][c];\n    }\n    pinMode(ROWS[r], INPUT_PULLUP);   // 问完松开它\n    if (found) return found;\n  }\n  return 0;\n}\n\nvoid setup() {\n  for (int r = 0; r < 4; r++) pinMode(ROWS[r], INPUT_PULLUP);   // 平时行线都松开，靠上拉停在高\n  for (int c = 0; c < 4; c++) pinMode(COLS[c], INPUT_PULLUP);\n  Serial.begin(9600);\n}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这叫矩阵扫描。键再多也是这个办法：4×4 用 8 根线，要是一键一根线得 16 根。扫一遍 16 个键只要几十微秒，人按一下至少几十毫秒，所以不会漏。两件事要知道。第一，同时按下好几个键的时候，矩阵接法会出「鬼键」：电流绕着另外几个按下的键兜一圈，让一个没按的键也被读成按下，所以这种键盘不适合要同时按好几个键的场合。第二，没轮到的行线是「松开」的（带上拉的输入），不是输出高：同一列上两个键同时按下时，它们会把两根行线连在一起，要是一根输出高、一根输出低，就是两只脚直接顶牛。实物的键盘库也是这么做的。实际做东西时一般直接用现成的 Keypad 库，它把扫描、消抖、长按都做好了；仿真里现在没有带这个库。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "16 个键，8 根线"
+      },
+      "text": {
+        "zh-CN": "这是一块 4×4 的键盘。它后沿只有 8 只脚：左边四只是四根行线，右边四只是四根列线（板上印着 R1–R4、C1–C4）。这种键盘不插面包板，导线直接插在这排针上。每个键按下去，就把它那一行和那一列接通。"
+      },
+      "view": "desk",
+      "part": "kp1"
+    },
+    {
+      "title": {
+        "zh-CN": "接线"
+      },
+      "text": {
+        "zh-CN": "行线接 D9、D8、D7、D6，列线接 D5、D4、D3、D2。列线用内部上拉，平时读到的是高。"
+      },
+      "view": "desk",
+      "part": "kp1"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "打开右边的「代码」看 scan：把四根行线都接低，然后看哪根列线变低了。点「通电运行」，情景会按 5、9、0、#。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

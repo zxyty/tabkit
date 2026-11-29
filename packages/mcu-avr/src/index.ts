@@ -66,8 +66,8 @@ export class Uno {
     const next: PinChange = { pin, mode: s === PinState.High || s === PinState.Low ? 'out' : 'in', level: s === PinState.High ? 1 : 0, pullup: s === PinState.InputPullUp };
     const cur = this.pins[pin];
     if (cur && cur.mode === next.mode && cur.level === next.level && cur.pullup === next.pullup) return;
-    const line: 0 | 1 = next.mode === 'out' ? next.level : 1; if (cur && line !== (this.line[pin] ?? 1)) { this.line[pin] = line; this.onLine(pin, line); } else this.line[pin] = line;
     this.pins[pin] = next;
+    const line: 0 | 1 = next.mode === 'out' ? next.level : 1; if (cur && line !== (this.line[pin] ?? 1)) { this.line[pin] = line; this.onLine(pin, line); } else this.line[pin] = line;
     if (cur && cur.mode === 'out' && next.mode === 'out') { const e = (this.edges[pin] ??= []); e.push([this.cpu.cycles, next.level]); if (e.length > 9) e.shift(); } else delete this.edges[pin];
     if (cur) this.onPin(next);
   }

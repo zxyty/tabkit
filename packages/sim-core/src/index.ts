@@ -107,7 +107,7 @@ export class Sim {
       this.board = new Uno(firmware.hex);
       const uno = this.board;
       // 输出 PWM 的脚每毫秒翻转好几次：不逐次记，只在占空比变了的时候记一条（见 step 里的 unoPwm）
-      const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1, pullup = false) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; const pull = mode === 'in' && pullup ? 'up' : null; this.unoUsed.add(pin); c.mode = mode; c.level = level; c.pull = pull; if (mode === 'in') { c.duty = undefined; if (this.devicePins.has(pin)) { if (!this.timed.some((e) => e.dht?.talking)) uno.setInput(pin, this.devicePins.get(pin)!); } else if (!this.unoIn.has(pin)) uno.setInput(pin, pullup); } this.touch(); if (c.duty == null || mode === 'in') this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level, pull }); };
+      const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1, pullup = false) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; const pull = mode === 'in' && pullup ? 'up' : null; this.unoUsed.add(pin); c.mode = mode; c.level = level; c.pull = pull; if (mode === 'in') { c.duty = undefined; if (this.devicePins.has(pin)) { if (!this.timed.some((e) => e.dht?.talking)) uno.setInput(pin, this.devicePins.get(pin)!); } else if (!this.unoIn.has(pin)) uno.setInput(pin, pullup); } this.circuit.touch(); this.floating = null; const quiet = this.hurry(pin); if ((c.duty == null || mode === 'in') && !quiet) this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level, pull }); };
       for (const p of Object.values(uno.pins)) if (p.mode === 'out') apply(p.pin, p.mode, p.level);
       uno.onPin = (p) => apply(p.pin, p.mode, p.level, p.pullup);
       this.setupTimed(b.id, uno);
@@ -222,7 +222,7 @@ export class Sim {
       }
       this.timed.push(entry);
     }
-    if (listen.size) uno.onLine = (pin, level) => { for (const fn of listen.get(pin) ?? []) fn(level); };
+    uno.onLine = (pin, level) => { for (const fn of listen.get(pin) ?? []) fn(level); this.fastPush(pin); };
   }
   /** 每一步：舵机朝目标角度转一点；转的时候耗电大 */
   private tickTimed() {
@@ -268,7 +268,41 @@ export class Sim {
   }
   /** 情景里对花盆动手脚：太阳变大（dry）、探头被拔出来或插回去（probe） */
   pokeGarden(change: { dry?: number; probe?: 'in' | 'out'; moisture?: number }) { if (!this.garden) return; if (change.moisture != null) { this.garden.moisture = change.moisture; this.garden.surface = 0; } if (change.dry != null) this.garden.dry = change.dry; if (change.probe) this.garden.probeIn = change.probe === 'in'; this.applyGarden(true); this.noteGarden(false); }
-  private touch() { this.circuit.touch(); this.floating = null; }
+  private touch() { this.circuit.touch(); this.floating = null; this.fast = null; }
+  /** 快通路。开发板的脚 → 和它之间只隔着导线、合上的开关（不到 100Ω）的其它脚；连到电源或地上的那一组不算（那种情况每毫秒解一次电路就够了） */
+  private fast: Map<string, string[]> | null = null;
+  private fastPins(): Map<string, string[]> {
+    if (this.fast) return this.fast;
+    const out = (this.fast = new Map<string, string[]>()), id = this.boardId; if (!id) return out;
+    const up = new Map<string, string>(), find = (n: string): string => { let r = n; while (up.has(r) && up.get(r) !== r) r = up.get(r)!; up.set(n, r); return r; };
+    const strong = new Set<string>(['0']);
+    for (const c of this.circuit.comps) {
+      if (c.kind === 'resistor' && c.ohms <= 100 && this.circuit.state[c.id] !== 'open') { const a = find(c.a), b = find(c.b); if (a !== b) up.set(a, b); }
+      else if (c.kind === 'vsource') { strong.add(c.a); strong.add(c.b); }
+    }
+    const roots = new Set([...strong].map(find)), groups = new Map<string, string[]>();
+    for (const c of this.circuit.comps) if (c.kind === 'pin' && c.id.startsWith(id + ':')) { const r = find(c.node); if (!roots.has(r)) (groups.get(r) ?? groups.set(r, []).get(r)!).push(c.id.slice(id.length + 1)); }
+    for (const g of groups.values()) if (g.length > 1) for (const p of g) out.set(p, g.filter((q) => q !== p));
+    return out;
+  }
+  /** 这只输入脚如果正被板子自己的输出脚直接带着，现在该读到什么：有一只输出低就是低，否则有输出高就是高；没有输出脚带着它就返回 null */
+  private fastLevel(pin: string): 0 | 1 | null {
+    const others = this.fastPins().get(pin); if (!others) return null;
+    let lv: 0 | 1 | null = null; for (const q of others) { const p = this.board!.pins[q]; if (p?.mode === 'out') { if (!p.level) return 0; lv = 1; } }
+    return lv;
+  }
+  /** 一只脚在同一毫秒里变了 6 次以上，就算它在「飞快地扫描」：从这时起到它安静下来 5 毫秒为止，不再把每一下记进时间线（一秒几万条，没法看） */
+  private rush = new Map<string, { k: number; n: number; until: number }>();
+  private hurry(pin: string) { const k = Math.round(this.t / this.dt), r = this.rush.get(pin) ?? { k, n: 0, until: -1 }; if (r.k !== k) { r.k = k; r.n = 0; } r.n++; if (r.n > 6) r.until = this.t + 0.005; this.rush.set(pin, r); return this.t < r.until; }
+  private rushing(pin: string) { return this.t < (this.rush.get(pin)?.until ?? -1); }
+  private fastPush(pin: string) {
+    const uno = this.board!; for (const q of this.fastPins().get(pin) ?? []) {
+      if (uno.pins[q]?.mode !== 'in' || this.devicePins.has(q)) continue;
+      let lv = this.fastLevel(q); if (lv == null && [q, ...this.fastPins().get(q)!].some((x) => uno.pins[x]?.mode === 'in' && uno.pins[x].pullup)) lv = 1;      // 没有输出脚带着了，这一组里有上拉：回到高
+      if (lv == null) continue;
+      uno.setInput(q, !!lv); const st = this.unoIn.get(q); if (st) st.level = lv;
+    }
+  }
   private rand() { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0; return (this.seed >>> 8) / 16777216; }
   solution(): Solution { return this.circuit.solve(); }
   /** 发光元件现在的亮度 0–1（由电流算，坏了就是 0） */
@@ -398,11 +432,18 @@ export class Sim {
         this.unoIn.delete(pin); continue;
       }
       if (this.devicePins.has(pin)) continue;                                 // 这只脚由超声波 / DHT11 这类器件直接驱动（微秒级），不按电路里的电压读
-      const v = s.v[c.node] ?? 0, st = this.unoIn.get(pin) ?? { level: 0 as 0 | 1, floating: false, until: 0 }, floating = this.floating.has(c.node) && !c.pull, fresh = !this.unoIn.has(pin);
+      const v = s.v[c.node] ?? 0, st = this.unoIn.get(pin) ?? { level: 0 as 0 | 1, floating: false, until: 0 }, floating = (this.floating ??= this.circuit.floatingNodes()).has(c.node) && !c.pull, fresh = !this.unoIn.has(pin);
+      const fl = this.fastLevel(pin);
+      if (fl != null) {                                                       // 板子自己的输出脚直接带着它：按输出脚这一刻的电平算；对方在飞快地扫描时不往时间线上记（每毫秒抓到的只是碰巧的一下）
+        const scanning = this.rushing(pin) || this.fastPins().get(pin)!.some((q) => this.rushing(q) || (this.circuit.comps.find((x) => x.id === `${id}:${q}`) as Pin | undefined)?.duty != null);
+        if (fl !== st.level || fresh) { uno.setInput(pin, !!fl); if (!scanning) this.events.push({ t: this.t, kind: 'input', id: c.id, level: fl, floating: false, volts: fl ? 5 : 0 }); }
+        if (st.floating) this.events.push({ t: this.t, kind: 'floating', id: c.id, floating: false });
+        st.level = fl; st.floating = false; this.unoIn.set(pin, st); continue;
+      }
       if (floating !== st.floating) { this.events.push({ t: this.t, kind: 'floating', id: c.id, floating }); st.until = 0; }
       let level = st.level;
       if (floating) { if (this.t >= st.until) { level = this.rand() < 0.5 ? 0 : 1; st.until = this.t + 0.004 + this.rand() * 0.05; } } else if (v >= 3) level = 1; else if (v <= 1.5) level = 0;
-      if (level !== st.level || fresh) { uno.setInput(pin, !!level); this.events.push({ t: this.t, kind: 'input', id: c.id, level, floating, volts: +v.toFixed(3) }); }
+      if (level !== st.level || fresh) { uno.setInput(pin, !!level); if (!this.rushing(pin)) this.events.push({ t: this.t, kind: 'input', id: c.id, level, floating, volts: +v.toFixed(3) }); }
       st.level = level; st.floating = floating; this.unoIn.set(pin, st);
     }
     for (let ch = 0; ch < 6; ch++) { const c = this.circuit.comps.find((x) => x.id === `${id}:A${ch}`) as Pin | undefined; if (c) uno.setAnalog(ch, (s.v[c.node] ?? 0) + this.jitter(0.01)); }

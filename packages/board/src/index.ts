@@ -131,6 +131,9 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
       for (const k of ['', '#ia', '#ib', '#oa', '#ob']) owner[p.id + k] = { part: p.id };
     }
     else if (m?.kind === 'battery') { comps.push({ id: p.id, kind: 'vsource', a: netOf(`${p.id}:${m.pos}`), b: netOf(`${p.id}:${m.neg}`), volts: m.volts, rs: m.rs, label: text(def.name) }); owner[p.id] = { part: p.id }; }
+    else if (m?.kind === 'keypad') {                                      // 矩阵键盘：16 个键只有 8 根线，每个键按下去把它所在的行线和列线接通
+      (m.keys as string[][]).forEach((row, r) => row.forEach((key, c) => { const id = `${p.id}#${key}`; comps.push({ id, kind: 'resistor', a: netOf(`${p.id}:${m.rows[r]}`), b: netOf(`${p.id}:${m.cols[c]}`), ohms: SWITCH_OFF, label: `${text(def.name)}的 ${key} 键` }); owner[id] = { part: p.id }; }));
+    }
     else if (m?.kind === 'switch') { comps.push({ id: p.id, kind: 'resistor', a: netOf(`${p.id}:${m.a}`), b: netOf(`${p.id}:${m.b}`), ohms: attrs.pressed ? SWITCH_ON : SWITCH_OFF, label: text(def.name) }); owner[p.id] = { part: p.id }; }
     if (def.mcu) {
       const railsDone = new Set<string>();

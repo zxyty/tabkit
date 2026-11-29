@@ -137,7 +137,7 @@ export function placeHint(def: PartDef): string {
 }
 /** 给新元件起一个没用过的名字：r1、led2、btn1… */
 export function freshId(d: Diagram, type: string): string {
-  const base = ({ resistor: 'r', 'led-5mm': 'led', 'button-6mm': 'btn', 'oled-ssd1306': 'oled', aht20: 'sensor', 'battery-3aa': 'bat', 'wifi-router': 'router', wire: 'w', 'pot-10k': 'pot', 'ldr-gl5528': 'ldr', 'ntc-10k': 'ntc', 'buzzer-active': 'bz', 'switch-slide': 'sw', 'pir-am312': 'pir', 'led-rgb': 'rgb', 'relay-5v': 'relay', 'cap-electrolytic': 'c', 'cap-ceramic': 'c', 'npn-s8050': 'q', 'diode-1n4007': 'd', 'motor-130': 'm', 'servo-sg90': 'servo', hcsr04: 'sonar', dht11: 'dht', 'soil-sensor': 'soil', 'water-pump': 'pump' } as Record<string, string>)[type] ?? type.replace(/[^a-z]/g, '').slice(0, 4);
+  const base = ({ resistor: 'r', 'led-5mm': 'led', 'button-6mm': 'btn', 'oled-ssd1306': 'oled', aht20: 'sensor', 'battery-3aa': 'bat', 'wifi-router': 'router', 'keypad-4x4': 'kp', wire: 'w', 'pot-10k': 'pot', 'ldr-gl5528': 'ldr', 'ntc-10k': 'ntc', 'buzzer-active': 'bz', 'switch-slide': 'sw', 'pir-am312': 'pir', 'led-rgb': 'rgb', 'relay-5v': 'relay', 'cap-electrolytic': 'c', 'cap-ceramic': 'c', 'npn-s8050': 'q', 'diode-1n4007': 'd', 'motor-130': 'm', 'servo-sg90': 'servo', hcsr04: 'sonar', dht11: 'dht', 'soil-sensor': 'soil', 'water-pump': 'pump' } as Record<string, string>)[type] ?? type.replace(/[^a-z]/g, '').slice(0, 4);
   const used = new Set([...d.parts.map((p) => p.id), ...d.wires.map((w) => w.id)]);
   if ((type === 'battery-3aa' || type === 'wifi-router') && !used.has(base)) return base;
   for (let n = 1; ; n++) if (!used.has(base + n)) return base + n;
