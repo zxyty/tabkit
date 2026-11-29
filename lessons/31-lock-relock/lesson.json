@@ -1,0 +1,274 @@
+{
+  "id": "31-lock-relock",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "密码门锁",
+    "stage": 2,
+    "of": 4
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "开了要自己锁回去"
+  },
+  "learn": [
+    "门有两种状态：锁着、开着，各管各的事",
+    "用 millis 计时，等的时候照样看按键",
+    "等的时候什么都不看，是很多「没反应」的原因"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "button-6mm",
+      "count": 3
+    },
+    {
+      "part": "servo-sg90",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "count": 2
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 2
+    },
+    {
+      "part": "jumper-wire",
+      "count": 18
+    }
+  ],
+  "promises": [
+    {
+      "id": "manual",
+      "text": {
+        "zh-CN": "门开着的时候按任意键，半秒内锁回去"
+      }
+    },
+    {
+      "id": "auto",
+      "text": {
+        "zh-CN": "不去按它，开 2 秒后自己锁回去"
+      }
+    },
+    {
+      "id": "again",
+      "text": {
+        "zh-CN": "锁回去以后还能再打开"
+      }
+    },
+    {
+      "id": "power",
+      "text": {
+        "zh-CN": "开发板的电源脚带得动（不超过 USB 的 500mA）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "relock",
+      "name": {
+        "zh-CN": "按对开门，开着时按一下 B；再按对开门，这次不去碰它"
+      },
+      "run": 8.6,
+      "steps": [
+        {
+          "at": 0.5,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 0.8,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 1.1,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 1.4,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 2.3,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 4.2,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 4.5,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 4.8,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 5.1,
+          "press": "ka",
+          "for": 0.12
+        }
+      ],
+      "explain": {
+        "manual": {
+          "look": "把光标拖到第 2.3 秒（按下 B 的那一刻）往后，点舵机看角度：按下去以后它动了吗？打开「代码」看 openDoor 里那行 delay。",
+          "think": "delay(2000) 的意思是「站着不动等 2 秒」。这 2 秒里程序不读按键，B 按下又松开，它根本不知道。",
+          "part": "kb"
+        }
+      },
+      "expect": [
+        {
+          "promise": "manual",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                1.9,
+                90
+              ],
+              [
+                2.9,
+                0
+              ]
+            ],
+            "tolerance": 6
+          }
+        },
+        {
+          "promise": "auto",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                6,
+                90
+              ],
+              [
+                8.2,
+                0
+              ]
+            ],
+            "tolerance": 6
+          }
+        },
+        {
+          "promise": "again",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                6,
+                90
+              ]
+            ],
+            "tolerance": 6
+          }
+        },
+        {
+          "promise": "power",
+          "supply": true
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ],
+      "real": {
+        "bounce": true,
+        "supply": true
+      }
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "门会自己锁回去，这一条已经做到了。没做到的是：开着的时候想马上锁上，按了没用。看程序在门开着的那 2 秒里在干什么。"
+      },
+      "part": "sv1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "把「等 2 秒」换成「记下开门的时刻，每一圈看一眼过了多久」。门有两种状态：锁着的时候，按键是在输密码；开着的时候，按任意键都是「锁上」。用一个变量 isOpen 分开这两种情况。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "加上 isOpen 和 openedAt；loop 的开头先看门是不是开着：开着的话，有键按下或者过了 2 秒就锁回去。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "\nint entered[4];                       // 这一组按了哪四个键\nint n = 0;                            // 这一组已经按了几个\n\n// 收满四个再一起比：四个全对才算对\nbool codeRight() {\n  for (int i = 0; i < 4; i++) {\n    if (entered[i] != CODE[i]) return false;\n  }\n  return true;\n}\n\nvoid openDoor() {\n  latch.write(90);\n  digitalWrite(GREEN, HIGH);\n  delay(2000);                        // 开 2 秒\n  latch.write(0);                     // 再锁回去\n  digitalWrite(GREEN, LOW);\n}\n\nvoid setup() {\n  for (int i = 0; i < 3; i++) pinMode(KEYS[i], INPUT_PULLUP);\n  pinMode(GREEN, OUTPUT);\n  pinMode(RED, OUTPUT);\n  latch.attach(LATCH);\n  latch.write(0);\n}\n\nvoid loop() {\n  int key = readKey();\n  if (key < 0) return;\n\n  entered[n] = key;\n  n++;\n  if (n == 4) {                       // 按满四个了\n    n = 0;\n    if (codeRight()) openDoor();\n  }\n}\n",
+            "replace": "\nint entered[4];                       // 这一组按了哪四个键\nint n = 0;                            // 这一组已经按了几个\n\n// 收满四个再一起比：四个全对才算对\nbool codeRight() {\n  for (int i = 0; i < 4; i++) {\n    if (entered[i] != CODE[i]) return false;\n  }\n  return true;\n}\n\nbool isOpen = false;\nunsigned long openedAt = 0;           // 门是什么时候开的\n\nvoid openDoor() {\n  latch.write(90);\n  digitalWrite(GREEN, HIGH);\n  isOpen = true;\n  openedAt = millis();\n}\n\nvoid lockDoor() {\n  latch.write(0);\n  digitalWrite(GREEN, LOW);\n  isOpen = false;\n  n = 0;\n}\n\nvoid setup() {\n  for (int i = 0; i < 3; i++) pinMode(KEYS[i], INPUT_PULLUP);\n  pinMode(GREEN, OUTPUT);\n  pinMode(RED, OUTPUT);\n  latch.attach(LATCH);\n  latch.write(0);\n}\n\nvoid loop() {\n  int key = readKey();\n\n  if (isOpen) {                       // 门开着：按任意键，或者过了 2 秒，就锁回去\n    if (key >= 0 || millis() - openedAt >= 2000) lockDoor();\n    return;\n  }\n  if (key < 0) return;\n\n  entered[n] = key;\n  n++;\n  if (n == 4) {\n    n = 0;\n    if (codeRight()) openDoor();\n  }\n}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "同一个按键，在不同的状态下意思不一样：锁着时它是密码的一位，开着时它是「锁门」。把状态分清楚，程序才不会乱。计时不用 delay 而用 millis，是因为等的那段时间里还有别的事要管——这在阶段六做过一次，在真的项目里几乎每次都要用到。实物上自己锁回去的时间一般是 5 到 10 秒，这里为了看得快用的是 2 秒。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 2 关：开了要锁回去"
+      },
+      "text": {
+        "zh-CN": "上一关的门开了就一直开着。这一关要它开 2 秒以后自己锁回去；开着的时候按任意键，立刻锁上。"
+      },
+      "view": "board",
+      "part": "sv1"
+    },
+    {
+      "title": {
+        "zh-CN": "现在的写法"
+      },
+      "text": {
+        "zh-CN": "打开「代码」看 openDoor：开门，等 2 秒，锁回去。看着没毛病。"
+      },
+      "view": "board",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会开两次门：第一次开着时按一下 B，第二次不去碰它。"
+      },
+      "view": "desk"
+    }
+  ]
+}

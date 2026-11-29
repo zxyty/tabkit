@@ -1075,9 +1075,10 @@ function drawSignals(svg: SVGSVGElement, W: number, H: number) {
       const norm = (v: any) => (c.kind === 'choice' ? c.options.findIndex((o: any) => String(o[0]) === String(v)) / Math.max(1, c.options.length - 1) : (+v - c.min) / (c.max - c.min)), key = `${e.id} ${c.label}`;
       const q = changed.get(key) ?? [[0, norm(attrsOf(d, p)[e.attr])]]; q.push([e.t, norm(e.value)]); changed.set(key, q); }
     for (const [label, pts] of changed) lanes.push({ label, color: '#59e3a0', pts }); }
-  const presses = (r.events as any[]).filter((e) => e.kind === 'press'), shown = lanes.slice(0, H > 150 ? 8 : 5), h = shown.length ? Math.min(26, (H - Tp - B) / shown.length) : 0;
+  const rank = (l: { label: string }) => (/角度$/.test(l.label) ? 0 : /亮度$|转速$|电压$/.test(l.label) ? 1 : 2); lanes.sort((a, b) => rank(a) - rank(b));
+  const presses = (r.events as any[]).filter((e) => e.kind === 'press'), crowded = presses.length > 12, shown = lanes.slice(0, H > 150 ? 8 : 5), h = shown.length ? Math.min(26, (H - Tp - B) / shown.length) : 0;
   let s = '';
-  for (let k = 0; k < presses.length; k++) if (presses[k].pressed) { const off = presses.slice(k + 1).find((p: any) => p.id === presses[k].id && !p.pressed)?.t ?? end; s += `<rect x="${x(presses[k].t)}" y="${Tp}" width="${Math.max(2, x(off) - x(presses[k].t))}" height="${H - Tp - B}" fill="rgba(10,132,255,.16)"/><text x="${x(presses[k].t) + 3}" y="${H - B - 3}" fill="#6ab0ff" font-size="9.5">按 ${presses[k].id}</text>`; }
+  for (let k = 0; k < presses.length; k++) if (presses[k].pressed) { const off = presses.slice(k + 1).find((p: any) => p.id === presses[k].id && !p.pressed)?.t ?? end; s += `<rect x="${x(presses[k].t)}" y="${Tp}" width="${Math.max(2, x(off) - x(presses[k].t))}" height="${H - Tp - B}" fill="rgba(10,132,255,.16)"/>${crowded ? '' : `<text x="${x(presses[k].t) + 3}" y="${H - B - 3}" fill="#6ab0ff" font-size="9.5">按 ${presses[k].id}</text>`}`; }      // 按得很密的时候只画色块，不写字（字会叠在一起）
   shown.forEach((lane, k) => {
     const top = Tp + k * h + 3, bot = Tp + (k + 1) * h - 3, y = (v: number) => bot - Math.max(0, Math.min(1, v)) * (bot - top);
     let d = `M${x(0)} ${y(0)}`, prev = 0; for (const [t, v] of lane.pts) { d += `L${x(t).toFixed(1)} ${y(prev).toFixed(1)}L${x(t).toFixed(1)} ${y(v).toFixed(1)}`; prev = v; } d += `L${x(end)} ${y(prev)}`;

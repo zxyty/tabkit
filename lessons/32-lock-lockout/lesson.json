@@ -1,0 +1,381 @@
+{
+  "id": "32-lock-lockout",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "密码门锁",
+    "stage": 3,
+    "of": 4
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "连错三次就锁死"
+  },
+  "learn": [
+    "数「连着错了几次」，开了门要清零",
+    "锁死也是一种状态",
+    "安全的东西要想「别人会怎么钻空子」，也要想「自己人会不会被误伤」"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "button-6mm",
+      "count": 3
+    },
+    {
+      "part": "servo-sg90",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "count": 2
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 2
+    },
+    {
+      "part": "jumper-wire",
+      "count": 18
+    }
+  ],
+  "promises": [
+    {
+      "id": "forgive",
+      "text": {
+        "zh-CN": "错两组、开一次门、再错一组：不算连错三次，不锁死"
+      }
+    },
+    {
+      "id": "lock",
+      "text": {
+        "zh-CN": "真的连错三组：红灯亮，这时按对也不开"
+      }
+    },
+    {
+      "id": "recover",
+      "text": {
+        "zh-CN": "锁死 3 秒以后恢复，按对能开"
+      }
+    },
+    {
+      "id": "power",
+      "text": {
+        "zh-CN": "开发板的电源脚带得动（不超过 USB 的 500mA）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "lockout",
+      "name": {
+        "zh-CN": "错两组，按对开门，再错三组，锁死期间按对，过后再按对"
+      },
+      "run": 16.5,
+      "steps": [
+        {
+          "at": 0.5,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 0.8,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 1.1,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 1.4,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 1.9,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 2.2,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 2.5,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 2.8,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 3.3,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 3.6,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 3.9,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 4.2,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 6.8,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 7.1,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 7.4,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 7.7,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 8.3,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 8.6,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 8.9,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 9.2,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 9.7,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 10,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 10.3,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 10.6,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 11,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 11.3,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 11.6,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 11.9,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 14.2,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 14.5,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 14.8,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 15.1,
+          "press": "ka",
+          "for": 0.12
+        }
+      ],
+      "explain": {
+        "forgive": {
+          "look": "把光标拖到第 8 秒，红灯亮着吗？这时候一共错了几组，中间有没有开过门？打开「代码」找 wrong 这个变量，看它在哪里加一、在哪里清零。",
+          "think": "「连错三次」的意思是中间没有对过。可程序里的 wrong 只在锁死结束时才清零：错两次、对一次、再错一次，它数出来还是三。主人自己手滑两次、开了门，下次再滑一次就被锁在外面。",
+          "part": "ledr"
+        }
+      },
+      "expect": [
+        {
+          "promise": "forgive",
+          "active": "ledr",
+          "name": "红灯",
+          "at": 8,
+          "is": false
+        },
+        {
+          "promise": "lock",
+          "active": "ledr",
+          "name": "红灯",
+          "at": 10.9
+        },
+        {
+          "promise": "lock",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                12.4,
+                0
+              ]
+            ],
+            "tolerance": 6
+          }
+        },
+        {
+          "promise": "recover",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                15.6,
+                90
+              ]
+            ],
+            "tolerance": 6
+          }
+        },
+        {
+          "promise": "power",
+          "supply": true
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ],
+      "real": {
+        "bounce": true,
+        "supply": true
+      }
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "锁死的功能是有了，可它锁早了：第 7 秒多那一组错完，红灯就亮了。数一数到那时候「连着」错了几组。"
+      },
+      "part": "ledr"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "wrong 数的应该是「连着错了几组」。中间只要对过一次，前面的就不算了：开门的时候要把它清零。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "在按对、开门的那个地方加一句 wrong = 0。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "\nint entered[4];                       // 这一组按了哪四个键\nint n = 0;                            // 这一组已经按了几个\n\n// 收满四个再一起比：四个全对才算对\nbool codeRight() {\n  for (int i = 0; i < 4; i++) {\n    if (entered[i] != CODE[i]) return false;\n  }\n  return true;\n}\n\nbool isOpen = false;\nunsigned long openedAt = 0;           // 门是什么时候开的\n\nvoid openDoor() {\n  latch.write(90);\n  digitalWrite(GREEN, HIGH);\n  isOpen = true;\n  openedAt = millis();\n}\n\nvoid lockDoor() {\n  latch.write(0);\n  digitalWrite(GREEN, LOW);\n  isOpen = false;\n  n = 0;\n}\n\nint wrong = 0;                        // 连着输错了几组\nbool locked = false;                  // 是不是锁死了\nunsigned long lockedAt = 0;\n\nvoid startLockout() {\n  locked = true;\n  lockedAt = millis();\n  digitalWrite(RED, HIGH);\n}\n\nvoid setup() {\n  for (int i = 0; i < 3; i++) pinMode(KEYS[i], INPUT_PULLUP);\n  pinMode(GREEN, OUTPUT);\n  pinMode(RED, OUTPUT);\n  latch.attach(LATCH);\n  latch.write(0);\n}\n\nvoid loop() {\n  int key = readKey();\n\n  if (isOpen) {\n    if (key >= 0 || millis() - openedAt >= 2000) lockDoor();\n    return;\n  }\n  if (locked) {                       // 锁死的 3 秒里按什么都不理\n    if (millis() - lockedAt >= 3000) {\n      locked = false;\n      wrong = 0;\n      n = 0;\n      digitalWrite(RED, LOW);\n    }\n    return;\n  }\n  if (key < 0) return;\n\n  entered[n] = key;\n  n++;\n  if (n == 4) {\n    n = 0;\n    if (codeRight()) {\n      openDoor();\n    } else {\n      wrong++;\n      if (wrong >= 3) startLockout();\n    }\n  }\n}\n",
+            "replace": "\nint entered[4];                       // 这一组按了哪四个键\nint n = 0;                            // 这一组已经按了几个\n\n// 收满四个再一起比：四个全对才算对\nbool codeRight() {\n  for (int i = 0; i < 4; i++) {\n    if (entered[i] != CODE[i]) return false;\n  }\n  return true;\n}\n\nbool isOpen = false;\nunsigned long openedAt = 0;           // 门是什么时候开的\n\nvoid openDoor() {\n  latch.write(90);\n  digitalWrite(GREEN, HIGH);\n  isOpen = true;\n  openedAt = millis();\n}\n\nvoid lockDoor() {\n  latch.write(0);\n  digitalWrite(GREEN, LOW);\n  isOpen = false;\n  n = 0;\n}\n\nint wrong = 0;                        // 连着输错了几组\nbool locked = false;                  // 是不是锁死了\nunsigned long lockedAt = 0;\n\nvoid startLockout() {\n  locked = true;\n  lockedAt = millis();\n  digitalWrite(RED, HIGH);\n}\n\nvoid setup() {\n  for (int i = 0; i < 3; i++) pinMode(KEYS[i], INPUT_PULLUP);\n  pinMode(GREEN, OUTPUT);\n  pinMode(RED, OUTPUT);\n  latch.attach(LATCH);\n  latch.write(0);\n}\n\nvoid loop() {\n  int key = readKey();\n\n  if (isOpen) {\n    if (key >= 0 || millis() - openedAt >= 2000) lockDoor();\n    return;\n  }\n  if (locked) {                       // 锁死的 3 秒里按什么都不理\n    if (millis() - lockedAt >= 3000) {\n      locked = false;\n      wrong = 0;\n      n = 0;\n      digitalWrite(RED, LOW);\n    }\n    return;\n  }\n  if (key < 0) return;\n\n  entered[n] = key;\n  n++;\n  if (n == 4) {\n    n = 0;\n    if (codeRight()) {\n      wrong = 0;                      // 开了门，之前错的不算了\n      openDoor();\n    } else {\n      wrong++;\n      if (wrong >= 3) startLockout();\n    }\n  }\n}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "做带安全功能的东西，要同时想两头：坏人会怎么钻空子，自己人会不会被误伤。锁得太松，别人可以一直试；锁得太紧，主人自己被锁在门外。「连错三次」里的「连」字，就是为了不误伤。现在还有一个空子：错了两次以后把电拔了再插上，次数就回到零了。下一关堵上它。实物上的锁死时间是几十秒到几分钟，而且常常越错越长；这里用 3 秒。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 3 关：不许一直试"
+      },
+      "text": {
+        "zh-CN": "三个键、四位密码，一共只有 81 种按法，一个一个试用不了几分钟。所以连着错三组就锁死 3 秒，红灯亮着，这期间按什么都不理。"
+      },
+      "view": "board",
+      "part": "ledr"
+    },
+    {
+      "title": {
+        "zh-CN": "程序加了什么"
+      },
+      "text": {
+        "zh-CN": "打开「代码」：多了 wrong（错了几组）、locked（是不是锁死了）。按错一组 wrong 加一，到三就锁死；锁死 3 秒以后恢复。"
+      },
+      "view": "board",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。这一关情景比较长（16 秒）：先错两组，按对开门，再连错三组。"
+      },
+      "view": "desk"
+    }
+  ]
+}

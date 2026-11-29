@@ -1,0 +1,283 @@
+{
+  "id": "33-lock-memory",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "密码门锁",
+    "stage": 4,
+    "of": 4
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "拔电重来也绕不过去"
+  },
+  "learn": [
+    "变量一断电就没了，这本身可以是个漏洞",
+    "该记住的事存进 EEPROM",
+    "全新的 EEPROM 是 255，要认得"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "button-6mm",
+      "count": 3
+    },
+    {
+      "part": "servo-sg90",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "count": 2
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 2
+    },
+    {
+      "part": "jumper-wire",
+      "count": 18
+    }
+  ],
+  "promises": [
+    {
+      "id": "fresh",
+      "text": {
+        "zh-CN": "全新的板子开机时不是锁死的"
+      }
+    },
+    {
+      "id": "remember",
+      "text": {
+        "zh-CN": "错两组、复位、再错一组：算连错三组，锁死"
+      }
+    },
+    {
+      "id": "deny",
+      "text": {
+        "zh-CN": "锁死的时候按对也不开"
+      }
+    },
+    {
+      "id": "power",
+      "text": {
+        "zh-CN": "开发板的电源脚带得动（不超过 USB 的 500mA）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "reset",
+      "name": {
+        "zh-CN": "错两组，按一下复位键（相当于拔电再插上），再错一组，然后按对"
+      },
+      "run": 7.6,
+      "steps": [
+        {
+          "at": 0.5,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 0.8,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 1.1,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 1.4,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 1.9,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 2.2,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 2.5,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 2.8,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 3.2,
+          "reset": true
+        },
+        {
+          "at": 3.9,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 4.2,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 4.5,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 4.8,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 5.5,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 5.8,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 6.1,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 6.4,
+          "press": "ka",
+          "for": 0.12
+        }
+      ],
+      "explain": {
+        "remember": {
+          "look": "第 3.2 秒情景按了一下复位键。把光标拖到第 5.3 秒：红灯亮了吗？打开「代码」看 wrong 存在哪里。",
+          "think": "wrong 是个普通变量，在内存里。一复位（或者一断电）程序从头跑，它又是 0。于是「错两次、拔一下电、再错两次、再拔一下电……」可以一直试下去，锁死的规矩等于没有。",
+          "part": "ledr"
+        }
+      },
+      "expect": [
+        {
+          "promise": "fresh",
+          "active": "ledr",
+          "name": "红灯",
+          "at": 0.4,
+          "is": false
+        },
+        {
+          "promise": "remember",
+          "active": "ledr",
+          "name": "红灯",
+          "at": 5.3
+        },
+        {
+          "promise": "deny",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                7.2,
+                0
+              ]
+            ],
+            "tolerance": 6
+          }
+        },
+        {
+          "promise": "power",
+          "supply": true
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ],
+      "real": {
+        "bounce": true,
+        "supply": true
+      }
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "复位之前错了两组，复位之后又错了一组，一共三组，可红灯没亮，后面按对还把门打开了。想一想复位的时候 wrong 变成了什么。"
+      },
+      "part": "ledr"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "把 wrong 存进 EEPROM：每次它变了就写进去，开机时读回来。两件事别忘：全新的 EEPROM 读出来是 255，要当成 0；读回来已经是 3，说明上次就是锁死的，开机接着锁。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "加一个 saveWrong() 用 EEPROM.update 存；wrong 每次变都调它；setup 里读回来，255 当成 0，够 3 就直接锁死。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "\nint entered[4];                       // 这一组按了哪四个键\nint n = 0;                            // 这一组已经按了几个\n\n// 收满四个再一起比：四个全对才算对\nbool codeRight() {\n  for (int i = 0; i < 4; i++) {\n    if (entered[i] != CODE[i]) return false;\n  }\n  return true;\n}\n\nbool isOpen = false;\nunsigned long openedAt = 0;           // 门是什么时候开的\n\nvoid openDoor() {\n  latch.write(90);\n  digitalWrite(GREEN, HIGH);\n  isOpen = true;\n  openedAt = millis();\n}\n\nvoid lockDoor() {\n  latch.write(0);\n  digitalWrite(GREEN, LOW);\n  isOpen = false;\n  n = 0;\n}\n\nint wrong = 0;                        // 连着输错了几组\nbool locked = false;                  // 是不是锁死了\nunsigned long lockedAt = 0;\n\nvoid startLockout() {\n  locked = true;\n  lockedAt = millis();\n  digitalWrite(RED, HIGH);\n}\n\nvoid setup() {\n  for (int i = 0; i < 3; i++) pinMode(KEYS[i], INPUT_PULLUP);\n  pinMode(GREEN, OUTPUT);\n  pinMode(RED, OUTPUT);\n  latch.attach(LATCH);\n  latch.write(0);\n}\n\nvoid loop() {\n  int key = readKey();\n\n  if (isOpen) {\n    if (key >= 0 || millis() - openedAt >= 2000) lockDoor();\n    return;\n  }\n  if (locked) {                       // 锁死的 3 秒里按什么都不理\n    if (millis() - lockedAt >= 3000) {\n      locked = false;\n      wrong = 0;\n      n = 0;\n      digitalWrite(RED, LOW);\n    }\n    return;\n  }\n  if (key < 0) return;\n\n  entered[n] = key;\n  n++;\n  if (n == 4) {\n    n = 0;\n    if (codeRight()) {\n      wrong = 0;                      // 开了门，之前错的不算了\n      openDoor();\n    } else {\n      wrong++;\n      if (wrong >= 3) startLockout();\n    }\n  }\n}\n",
+            "replace": "\nint entered[4];                       // 这一组按了哪四个键\nint n = 0;                            // 这一组已经按了几个\n\n// 收满四个再一起比：四个全对才算对\nbool codeRight() {\n  for (int i = 0; i < 4; i++) {\n    if (entered[i] != CODE[i]) return false;\n  }\n  return true;\n}\n\nbool isOpen = false;\nunsigned long openedAt = 0;           // 门是什么时候开的\n\nvoid openDoor() {\n  latch.write(90);\n  digitalWrite(GREEN, HIGH);\n  isOpen = true;\n  openedAt = millis();\n}\n\nvoid lockDoor() {\n  latch.write(0);\n  digitalWrite(GREEN, LOW);\n  isOpen = false;\n  n = 0;\n}\n\nint wrong = 0;                        // 连着输错了几组\nbool locked = false;                  // 是不是锁死了\nunsigned long lockedAt = 0;\n\nvoid startLockout() {\n  locked = true;\n  lockedAt = millis();\n  digitalWrite(RED, HIGH);\n}\n\n// 错的次数存在 EEPROM 的第 0 格：变了才写\nvoid saveWrong() {\n  EEPROM.update(0, wrong);\n}\n\nvoid setup() {\n  for (int i = 0; i < 3; i++) pinMode(KEYS[i], INPUT_PULLUP);\n  pinMode(GREEN, OUTPUT);\n  pinMode(RED, OUTPUT);\n  latch.attach(LATCH);\n  latch.write(0);\n  wrong = EEPROM.read(0);             // 上次错到第几次了\n  if (wrong == 255) wrong = 0;        // 全新的芯片每一格都是 255\n  if (wrong >= 3) startLockout();     // 上次就是锁死的：接着锁\n}\n\nvoid loop() {\n  int key = readKey();\n\n  if (isOpen) {\n    if (key >= 0 || millis() - openedAt >= 2000) lockDoor();\n    return;\n  }\n  if (locked) {                       // 锁死的 3 秒里按什么都不理\n    if (millis() - lockedAt >= 3000) {\n      locked = false;\n      wrong = 0;\n      saveWrong();\n      n = 0;\n      digitalWrite(RED, LOW);\n    }\n    return;\n  }\n  if (key < 0) return;\n\n  entered[n] = key;\n  n++;\n  if (n == 4) {\n    n = 0;\n    if (codeRight()) {\n      wrong = 0;                      // 开了门，之前错的不算了\n      saveWrong();\n      openDoor();\n    } else {\n      wrong++;\n      saveWrong();\n      if (wrong >= 3) startLockout();\n    }\n  }\n}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "这把锁到这里四件事都做到了：按对顺序才开，开了自己锁回去，连错三次锁死，拔电也绕不过去。最后这一关的教训在很多地方都用得上：凡是「限制次数」的规矩，次数都得存在断电不丢的地方，不然重启一下就破了。搬到实物上还差几样：真的门闩要比这只小舵机有劲得多，而且带着负载时电流会到几百毫安，要单独供电；三个键换成 4×4 的键盘，密码就有上万种；密码不该写死在程序里，也该存进 EEPROM 并且能改；复位时锁死的时间是从头算的，更严的做法是把还剩多久也存下来。仿真里用复位键代替断电，EEPROM 没有算写入寿命（每格约 10 万次，这里只在次数变化时才写）。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "第 4 关：最后一个空子"
+      },
+      "text": {
+        "zh-CN": "上一关说过：错了两次以后把电拔了再插上，次数就清零了，可以一直试下去。这一关把它堵上。"
+      },
+      "view": "board",
+      "part": "ledr"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会错两组，按一下开发板的复位键（相当于拔电再插上），再错一组，然后按对的密码。"
+      },
+      "view": "desk",
+      "tab": "code"
+    }
+  ]
+}

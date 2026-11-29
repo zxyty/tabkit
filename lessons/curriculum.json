@@ -56,6 +56,16 @@
       ]
     },
     {
+      "title": "项目 · 密码门锁",
+      "project": "密码门锁",
+      "lessons": [
+        "30-lock-code",
+        "31-lock-relock",
+        "32-lock-lockout",
+        "33-lock-memory"
+      ]
+    },
+    {
       "title": "项目 · 自动浇花",
       "project": "自动浇花",
       "lessons": [
@@ -153,6 +163,16 @@
     "29-motor-driver": [
       "24-servo-power",
       "18-pwm-flyback"
+    ],
+    "30-lock-code": [
+      "23-debounce",
+      "22-servo"
+    ],
+    "31-lock-relock": [
+      "25-millis"
+    ],
+    "33-lock-memory": [
+      "28-eeprom"
     ]
   }
 }

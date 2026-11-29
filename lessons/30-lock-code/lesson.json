@@ -1,0 +1,272 @@
+{
+  "id": "30-lock-code",
+  "board": "arduino-uno",
+  "signals": true,
+  "project": {
+    "name": "密码门锁",
+    "stage": 1,
+    "of": 4
+  },
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "按对顺序才开门"
+  },
+  "learn": [
+    "用一个变量记住「现在到哪一步了」",
+    "按错了要有交代",
+    "收满了再一起比，最不容易出漏洞"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "button-6mm",
+      "count": 3
+    },
+    {
+      "part": "servo-sg90",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "count": 2
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 2
+    },
+    {
+      "part": "jumper-wire",
+      "count": 18
+    }
+  ],
+  "promises": [
+    {
+      "id": "wrong",
+      "text": {
+        "zh-CN": "按错的顺序，门不开"
+      }
+    },
+    {
+      "id": "right",
+      "text": {
+        "zh-CN": "按对四下（A、C、B、A），门闩半秒内打开"
+      }
+    },
+    {
+      "id": "power",
+      "text": {
+        "zh-CN": "开发板的电源脚带得动（不超过 USB 的 500mA）"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "try",
+      "name": {
+        "zh-CN": "先按两组错的（A B C B、A B B A），再按对的（A C B A）"
+      },
+      "run": 6,
+      "steps": [
+        {
+          "at": 0.5,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 0.8,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 1.1,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 1.4,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 1.9,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 2.2,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 2.5,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 2.8,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 3.8,
+          "press": "ka",
+          "for": 0.12
+        },
+        {
+          "at": 4.1,
+          "press": "kc",
+          "for": 0.12
+        },
+        {
+          "at": 4.4,
+          "press": "kb",
+          "for": 0.12
+        },
+        {
+          "at": 4.7,
+          "press": "ka",
+          "for": 0.12
+        }
+      ],
+      "explain": {
+        "wrong": {
+          "look": "把光标拖到第 2 秒到第 3 秒之间，点舵机看「摇臂角度」：门是在按到哪个键的时候开的？再打开「代码」，跟着这八个键一个一个走一遍，看 pos 怎么变。",
+          "think": "程序是「按对一位就往前走一位」。那按错的时候呢？它什么都没做，pos 停在原地等着。所以 A、B、C、B、A 里面，对的那几个键（A…C…B…A）被它一个一个捡走了。",
+          "part": "sv1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "wrong",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                3.4,
+                0
+              ]
+            ],
+            "tolerance": 6
+          }
+        },
+        {
+          "promise": "right",
+          "servo_at": {
+            "id": "sv1",
+            "at": [
+              [
+                5.6,
+                90
+              ]
+            ],
+            "tolerance": 6
+          }
+        },
+        {
+          "promise": "power",
+          "supply": true
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ],
+      "real": {
+        "bounce": true,
+        "supply": true
+      }
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "门是开了，可它开早了：还在按错的那两组，它就开了。看时间轴上舵机角度是在第几秒变的。"
+      },
+      "part": "sv1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "按错的键不能当没发生过。两种改法：按错了就把 pos 退回 0；或者换个思路——先不管对不对，把四个键都收下来，收满了再一起比。第二种更不容易留漏洞。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "改成「收满四个再比」：用一个数组 entered 存这一组按的四个键，按满了一起和密码比，四个全对才开。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "\nint pos = 0;                          // 密码按对到第几位了\n\nvoid openDoor() {\n  latch.write(90);\n  digitalWrite(GREEN, HIGH);\n}\n\nvoid setup() {\n  for (int i = 0; i < 3; i++) pinMode(KEYS[i], INPUT_PULLUP);\n  pinMode(GREEN, OUTPUT);\n  pinMode(RED, OUTPUT);\n  latch.attach(LATCH);\n  latch.write(0);\n}\n\nvoid loop() {\n  int key = readKey();\n  if (key < 0) return;\n\n  if (key == CODE[pos]) {             // 这一位按对了，往前走一位\n    pos++;\n    if (pos == 4) {\n      openDoor();\n      pos = 0;\n    }\n  }\n}\n",
+            "replace": "\nint entered[4];                       // 这一组按了哪四个键\nint n = 0;                            // 这一组已经按了几个\n\n// 收满四个再一起比：四个全对才算对\nbool codeRight() {\n  for (int i = 0; i < 4; i++) {\n    if (entered[i] != CODE[i]) return false;\n  }\n  return true;\n}\n\nvoid openDoor() {\n  latch.write(90);\n  digitalWrite(GREEN, HIGH);\n}\n\nvoid setup() {\n  for (int i = 0; i < 3; i++) pinMode(KEYS[i], INPUT_PULLUP);\n  pinMode(GREEN, OUTPUT);\n  pinMode(RED, OUTPUT);\n  latch.attach(LATCH);\n  latch.write(0);\n}\n\nvoid loop() {\n  int key = readKey();\n  if (key < 0) return;\n\n  entered[n] = key;\n  n++;\n  if (n == 4) {                       // 按满四个了\n    n = 0;\n    if (codeRight()) openDoor();\n  }\n}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "「现在到哪一步了」是所有按步骤来的东西的核心：密码锁、洗衣机的流程、红绿灯。这种写法有个名字叫状态机。这一关的教训是：每一种输入在每一步都要有交代——按对了怎么办，按错了又怎么办。原来的程序只写了「按对了」那一半。收满了再一起比还有一个好处：别人没法靠「按一个看一下有没有反应」一位一位地试出密码。现在门开了就一直开着，下一关让它自己锁回去。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "项目：密码门锁"
+      },
+      "text": {
+        "zh-CN": "这个项目分 4 关，做出一把能用的密码锁：按对顺序才开、开了会自己锁回去、连错三次锁死一阵、拔电重来也绕不过去。每一关在上一关做好的程序上往下加。电路四关都不变。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "桌上有什么"
+      },
+      "text": {
+        "zh-CN": "三个按键是 A、B、C，接 D2、D3、D4。舵机当门闩：0 度是锁着，90 度是开着。绿灯表示门开着，红灯后面几关用。密码是 A、C、B、A。"
+      },
+      "view": "board",
+      "part": "sv1"
+    },
+    {
+      "title": {
+        "zh-CN": "程序是怎么想的"
+      },
+      "text": {
+        "zh-CN": "打开右边的「代码」看 loop：用 pos 记住密码按对到第几位，这一位按对了就往前走，走满四位就开门。读按键的 readKey 已经带消抖，不用管它。"
+      },
+      "view": "board",
+      "part": "ka",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景先按两组错的，再按对的。这个项目里的按键和实物一样会弹，电源脚也有 500mA 的上限。"
+      },
+      "view": "desk"
+    }
+  ]
+}
