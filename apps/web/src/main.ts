@@ -1,7 +1,7 @@
 // 课程页面：3D 工作台上接线 → 通电（真固件 + 电路求解）→ 回放 → 「为什么」证据链 → 提示 / 修好 → 过关。
 // 用 ?lesson=02 选课（默认第 1 课）。
 import { schematic, compareWiring } from '../../../packages/board/src/schematic.ts';
-import { createScene, terminalPos, layoutBoards, boardIds, stripOf, allHoles, type Moment } from './scene.ts';
+import { createScene, terminalPos, layoutBoards, boardIds, stripOf, allHoles, perfHole, perfAdjacent, type Moment } from './scene.ts';
 import { setupAI } from './ai.ts';
 import { customDefs, addCustom, removeCustom, setReal } from './mylib.ts';
 import { openPartLab } from './partlab.ts';
@@ -88,9 +88,10 @@ document.body.classList.toggle('bench', BENCH);
   ($('lessonPick') as HTMLSelectElement).onchange = (e) => { const v = (e.target as HTMLSelectElement).value; location.search = v[0] === 'L' ? `?lesson=${v.slice(1)}` : `?bench=${v[0] === 'N' ? newProject(v.slice(1), defs).id : v.slice(1)}`; }; }
 let xray = false;
 const keyName = (id: string) => (id.includes('#') && defs[diagram.parts.find((p) => p.id === id.split('#')[0])?.type ?? '']?.model?.kind === 'keypad' ? `${id.slice(id.indexOf('#') + 1)} 键` : id);
+const BOARD_NAME = startDiagram.parts.some((p: any) => defs[p.type]?.breadboard?.isolated) ? '洞洞板' : '面包板';
 function setXray(on: boolean) { xray = on; scene.xray(on); $('xrayBtn')?.setAttribute('aria-pressed', String(on)); }
 function setView(v: string) { scene.view(v); document.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.v === v))); }
-put($('views'), ...(isEsp ? [['desk', '桌面'], ['esp', '开发板'], ['top', '俯视']] : hasBoard ? [['desk', '桌面'], ['uno', '开发板'], ['board', '面包板'], ['top', '俯视']] : [['desk', '桌面'], ['board', '面包板'], ['top', '俯视']]).map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: () => setView(v) }, t)),
+put($('views'), ...(isEsp ? [['desk', '桌面'], ['esp', '开发板'], ['top', '俯视']] : hasBoard ? [['desk', '桌面'], ['uno', '开发板'], ['board', BOARD_NAME], ['top', '俯视']] : [['desk', '桌面'], ['board', BOARD_NAME], ['top', '俯视']]).map(([v, t], i) => el('button', { 'data-v': v, 'aria-pressed': String(i === 0), onclick: () => setView(v) }, t)),
   scenario.car ? el('button', { 'data-v': 'field', 'aria-pressed': 'false', title: '小车在地上跑的那块场地', onclick: () => setView('field') }, '场地') : null,
   el('button', { id: 'xrayBtn', class: 'xray', 'aria-pressed': 'false', title: '把面包板里面的金属片显示出来', onclick: () => setXray(!xray) }, '看内部'),
   el('button', { id: 'schBtn', class: 'xray', title: '同一个电路画成原理图：只看谁和谁连着', onclick: () => openSchematic() }, '原理图'),
@@ -529,8 +530,8 @@ function judge(d: Drag, hole: string | null): Verdict {
   } else {
     a = d.kind === 'newwire' ? d.from : d.anchor; b = hole;
     if (b === a) return { level: 'none', text: '拖到另一个孔上' };
-    if (taken.has(b)) return { level: 'bad', text: '这个孔已经插了东西' };
-    ops = d.kind === 'newwire' ? [{ op: 'add_wire', wire: { id: freshId(diagram, 'wire'), from: a, to: b, color: autoColor(a, b) } }] : [{ op: 'move_wire', wire: d.wire, end: d.end, to: b }];
+    if (taken.has(b) && !(perfHole(b) && d.kind === 'newwire')) return { level: 'bad', text: '这个孔已经插了东西' };      // 洞洞板上元件的脚就焊在焊盘上：焊锡和导线要能连到它
+    ops = d.kind === 'newwire' ? [{ op: 'add_wire', wire: { id: freshId(diagram, 'wire'), from: a, to: b, color: autoColor(a, b), ...(perfAdjacent(a, b) ? { solder: true } : {}) } }] : [{ op: 'move_wire', wire: d.wire, end: d.end, to: b }];
     if (stripOf(a) && stripOf(a) === stripOf(b)) return { level: 'warn', text: '这两个孔本来就在同一条金属片上，接了等于没接', ops };
   }
   // 试着接上，先算一遍

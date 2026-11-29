@@ -136,3 +136,15 @@ test('对着原理图找错：三处接错，三盏灯都不亮；对照列出�
   const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b)); assert.deepEqual(compareWiring(f.diagram, T, defs), { ok: true, items: [] });
   console.log('   对照：' + d0.items.join('；'));
 });
+
+test('洞洞板：孔互不相通，照面包板的习惯焊上去一盏灯都不亮；连上红灯那一路红灯亮；全连上过关。焊锡桥只能连挨着的孔以外的也照样算连接', { skip }, async () => {
+  const { compareWiring, schematic } = await import('../../board/src/schematic.ts'); const { buildNetlist } = await import('../../board/src/index.ts');
+  const L = load('49-perfboard'), T = L.lesson.target, net = buildNetlist(L.start, defs);
+  assert.notEqual(net.netOf('pb:a12'), net.netOf('pb:b12'), '同一列挨着的两个孔不通'); assert.notEqual(net.netOf('r1:1'), net.netOf('uno:D9')); assert.deepEqual(net.problems, []);
+  const a = await run(L); assert.equal(passed(a, 'red'), false, why(a)); assert.equal(passed(a, 'swap'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  assert.ok(schematic(L.start, defs).ends.filter((e: any) => e.kind === 'open').length >= 3, '原理图上到处是「没接」');
+  const d0 = compareWiring(L.start, T, defs); assert.equal(d0.ok, false);
+  const h2 = after(L, 2), b2 = await run(L, h2.diagram, h2.code); assert.equal(passed(b2, 'red'), true, why(b2)); assert.equal(passed(b2, 'swap'), false, why(b2));
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b)); assert.deepEqual(compareWiring(f.diagram, T, defs), { ok: true, items: [] });
+  console.log('   开局对照：' + d0.items.length + ' 处；' + d0.items[0]);
+});

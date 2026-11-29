@@ -12,6 +12,7 @@ import { buildOled, buildAht20, buildBatteryHolder, batteryLead, buildRouter } f
 import { SHAPES, type Live } from './models/parts2.ts';
 import { buildCustom } from './models/custom.ts';
 import { buildKeypad } from './models/keypad.ts';
+import { buildPerfboard, PERF, perfX, perfZ } from './models/perfboard.ts';
 import { attrsOf } from '../../../packages/board/src/index.ts';
 
 export type Moment = { light: Record<string, number>; state: Record<string, string>; amps: Record<string, number>; pins: Record<string, 0 | 1>; pressed?: Record<string, boolean>; /** 这一刻空中有没有 Wi-Fi 帧在飞（路由器的天线上画一圈圈电波） */ air?: boolean; /** 小车这一刻在场地的哪里（厘米、度） */ car?: { x: number; y: number; deg: number; hit?: boolean; path?: number }; /** 通电中途改过的元件属性、负载动没动 */ attrs?: Record<string, Record<string, any>>; states?: Record<string, boolean>; screens?: Record<string, { on: boolean; invert: boolean; ram: Uint8Array }> };
@@ -23,16 +24,20 @@ const BB = { x: 28, z: 0, cols: BB_SIZE.cols, w: BB_SIZE.w, d: BB_SIZE.d };   //
 const UNO = { x: -76, z: 0 };                                // Uno 中心；板上坐标 (bx, by) → 世界 (UNO.x − w/2 + bx, UNO.z + d/2 − by)
 const TOP = BB_SIZE.h;                                       // 面包板顶面高度
 /** 每块面包板的中心。第一块在老位置；后面的按 attrs.dock 拼在前一块的后面（back，默认）、前面（front）或右边（right），和实物靠燕尾槽拼接一样紧挨着 */
-const BBS = new Map<string, { x: number; z: number }>([['bb', { x: BB.x, z: BB.z }]]);
+const BBS = new Map<string, { x: number; z: number; perf?: boolean }>([['bb', { x: BB.x, z: BB.z }]]);
+/** 洞洞板上的孔：'pb:c12' → [行, 列]；不是洞洞板的孔返回 null */
+export function perfHole(t: string): [string, number] | null { const [part, pin] = t.split(':'), m = /^([a-r])(\d+)$/.exec(pin ?? ''); return BBS.get(part)?.perf && m && +m[2] >= 1 && +m[2] <= PERF.cols ? [m[1], +m[2]] : null; }
+/** 同一块洞洞板上挨着的两个孔（上下或左右）：它们之间可以直接用焊锡连 */
+export function perfAdjacent(a: string, b: string): boolean { const p = perfHole(a), q = perfHole(b); return !!p && !!q && a.split(':')[0] === b.split(':')[0] && Math.abs(PERF.rows.indexOf(p[0]) - PERF.rows.indexOf(q[0])) + Math.abs(p[1] - q[1]) === 1; }
 export function layoutBoards(d: Diagram, defs: Record<string, PartDef>): boolean {
-  const next = new Map<string, { x: number; z: number }>(); let prev = { x: BB.x, z: BB.z }, first = true;
+  const next = new Map<string, { x: number; z: number; perf?: boolean }>(); let prev = { x: BB.x, z: BB.z }, first = true;
   for (const p of d.parts) {
     if (!defs[p.type]?.breadboard) continue;
     const dock = p.attrs?.dock ?? 'back', at = first ? prev : dock === 'right' ? { x: prev.x + BB.w, z: prev.z } : dock === 'front' ? { x: prev.x, z: prev.z + BB.d } : { x: prev.x, z: prev.z - BB.d };
-    next.set(p.id, at); prev = at; first = false;
+    next.set(p.id, defs[p.type].breadboard.isolated ? { ...at, perf: true } : at); prev = at; first = false;
   }
   if (!next.size) next.set('bb', { x: BB.x, z: BB.z });
-  const same = next.size === BBS.size && [...next].every(([k, v]) => BBS.get(k)?.x === v.x && BBS.get(k)?.z === v.z);
+  const same = next.size === BBS.size && [...next].every(([k, v]) => BBS.get(k)?.x === v.x && BBS.get(k)?.z === v.z && !!BBS.get(k)?.perf === !!v.perf);
   if (!same) { BBS.clear(); for (const [k, v] of next) BBS.set(k, v); }
   return !same;
 }
@@ -41,6 +46,7 @@ export const boardIds = () => [...BBS.keys()];
 export function stripOf(t: string): string | null {
   const [part, pin] = t.split(':'), m = /^([a-j])(\d+)$/.exec(pin ?? ''), r = /^([a-z]{2})\.(\d+)$/.exec(pin ?? '');
   if (!BBS.has(part)) return null;
+  if (BBS.get(part)!.perf) return perfHole(t) ? `${part}:h${pin}` : null;
   return m ? `${part}:g${'abcde'.includes(m[1]) ? 0 : 1}c${m[2]}` : r && RAILZ[r[1]] != null ? `${part}:${r[1]}` : null;
 }
 
@@ -52,6 +58,7 @@ const HEADER = new Set<string>();
 export function terminalPos(t: string): THREE.Vector3 | null {
   const x = EXTRA.get(t); if (x) return x.clone();
   const [part, pin] = t.split(':'), at = BBS.get(part);
+  if (at?.perf) { const h = perfHole(t); return h ? new THREE.Vector3(at.x + perfX(h[1]), TOP, at.z + perfZ(h[0])) : null; }
   if (at) {
     const m = /^([a-j])(\d+)$/.exec(pin), r = /^([a-z]{2})\.(\d+)$/.exec(pin);
     if (m && +m[2] >= 1 && +m[2] <= BB.cols) return new THREE.Vector3(at.x + (+m[2] - 15.5) * P, TOP, at.z + ROWZ[m[1]]);
@@ -66,7 +73,8 @@ export function terminalPos(t: string): THREE.Vector3 | null {
 }
 export function allHoles(): string[] {
   const out: string[] = [];
-  for (const id of BBS.keys()) {
+  for (const [id, at] of BBS) {
+    if (at.perf) { for (const r of PERF.rows) for (let c = 1; c <= PERF.cols; c++) out.push(`${id}:${r}${c}`); continue; }
     for (const r of Object.keys(ROWZ)) for (let c = 1; c <= BB.cols; c++) out.push(`${id}:${r}${c}`);
     for (const r of Object.keys(RAILZ)) for (let i = 1; i <= 25; i++) out.push(`${id}:${r}.${i}`);
   }
@@ -126,7 +134,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     const edge = new THREE.MeshStandardMaterial({ color: '#173a2e', roughness: 0.9 }), topM = new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.86 });
     const cut = new THREE.Mesh(new THREE.BoxGeometry(MW, 2.4, MD), [edge, edge, topM, edge, edge, edge]); cut.position.set(30, -1.2, 6); cut.receiveShadow = true; cut.castShadow = true; scene.add(cut);
   }
-  const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd2', metalness: 0.9, roughness: 0.28 });
+  const metal = new THREE.MeshStandardMaterial({ color: '#c9ccd2', metalness: 0.9, roughness: 0.28 }), tin = new THREE.MeshStandardMaterial({ color: '#d5d9dc', metalness: 0.85, roughness: 0.25 });
   const shadow = (o: THREE.Object3D) => { o.traverse((m) => { if ((m as THREE.Mesh).isMesh && !m.userData.noShadow) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
 
   // 面包板：白色塑料体 + 孔（实例化的小方孔）+ 电源轨色线 + 行列标记 + 里面的金属片（透视时才看得见）
@@ -140,6 +148,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   function buildBoards() {
     bbGroup.clear(); strips.clear(); holes = [...allHoles(), ...unoPins, ...extraPins];
     for (const [id, at] of BBS) {
+      if (at.perf) { const pb = buildPerfboard(); pb.position.set(at.x, 0, at.z); bbGroup.add(shadow(pb)); continue; }      // 洞洞板：没有里面的金属片
       const board = buildBreadboard(); board.position.set(at.x, 0, at.z); bbGroup.add(shadow(board));
       // 金属片：中间每列上下各一条（5 个孔），电源轨每条一整根
       for (let c = 1; c <= BB.cols; c++) for (const [g, z] of [[0, (ROWZ.a + ROWZ.e) / 2], [1, (ROWZ.f + ROWZ.j) / 2]] as const) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.22, 4 * P + 1.7), copper()); m.position.set(at.x + (c - 15.5) * P, TOP + 0.14, at.z + z); m.visible = false; m.renderOrder = 3; bbGroup.add(m); strips.set(`${id}:g${g}c${c}`, m); }
@@ -240,7 +249,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
       const a = terminalPos(w.from), b = terminalPos(w.to); if (!a || !b) continue;
       const color = new THREE.Color(w.color ?? '#e5c07b'), hex = '#' + color.getHexString();
       const ends = ([['from', a], ['to', b]] as const).map(([end, hole]) => { if (EXTRA.has(w[end]) && !HEADER.has(w[end])) { const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.4, 10), metal); tip.rotation.x = Math.PI / 2; tip.position.set(hole.x, hole.y, hole.z - 1.0); tip.userData.wire = w.id; tip.userData.end = end; dyn.add(tip); return hole.clone().add(new THREE.Vector3(0, 0, 0.6)); }      // 接在螺丝端子上的那一头：剥出来的线芯插进进线口，没有杜邦头
+        if (w.solder || perfHole(w[end])) { const dot = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 12), tin); dot.scale.y = 0.6; dot.position.set(hole.x, hole.y + 0.3, hole.z); dot.userData.wire = w.id; dot.userData.end = end; dyn.add(dot); return hole.clone().add(new THREE.Vector3(0, w.solder ? 0.3 : 0.5, 0)); }
         const m = buildPlug(hole, hex); m.group.traverse((o) => { o.userData.wire = w.id; o.userData.end = end; }); dyn.add(shadow(m.group)); return m.exit; });
+      if (w.solder) { const line = new THREE.LineCurve3(ends[0], ends[1]), smat = new THREE.MeshStandardMaterial({ color: '#cfd4d8', metalness: 0.85, roughness: 0.3, emissive: new THREE.Color('#cfd4d8'), emissiveIntensity: 0 }), bar = new THREE.Mesh(new THREE.TubeGeometry(line, 4, 1.05, 12), smat); bar.scale.y = 0.55; bar.position.y = ends[0].y * 0.45; bar.userData.wire = w.id; dyn.add(bar);
+        const fl = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 3), 3)), new THREE.PointsMaterial({ color: '#fff2c4', size: 3.4, map: dotTex, alphaTest: 0.02, sizeAttenuation: true, transparent: true, opacity: 0, depthTest: false, blending: THREE.AdditiveBlending })); fl.renderOrder = 5; dyn.add(fl);
+        wires[w.id] = { mat: smat, flow: fl, curve: line, color: new THREE.Color('#cfd4d8') }; continue; }
       const curve = wireCurve(ends[0], ends[1], [...w.id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7));
       const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0 });
       const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.7, 12), mat); tube.userData.wire = w.id; dyn.add(shadow(tube));

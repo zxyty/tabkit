@@ -24,6 +24,7 @@ const localize = (rules: any[] = []): DamageRule[] => rules.map((r) => ({ ...r, 
 /** 面包板上一个孔属于哪条连通的金属片：'e12' → 'top12'，'g12' → 'bot12'，'tp.5' → 'tp' */
 export function strip(def: PartDef, hole: string): string | null {
   const bb = def.breadboard, m = /^([a-z])(\d+)$/.exec(hole), rail = /^([a-z]{2})\.(\d+)$/.exec(hole);
+  if (bb.isolated) return m && bb.rows.includes(m[1]) && +m[2] >= 1 && +m[2] <= bb.columns ? `h${hole}` : null;      // 洞洞板：每个孔是自己一个焊盘，和谁都不通
   if (rail && bb.rails.includes(rail[1])) return rail[1];
   if (!m || +m[2] < 1 || +m[2] > bb.columns) return null;
   const g = bb.groups.findIndex((rows: string[]) => rows.includes(m[1]));
@@ -63,7 +64,7 @@ export function buildNetlist(diagram: Diagram, defs: Record<string, PartDef>): N
   // 端点的规范名：面包板孔换成它所在的金属片
   const canon = (t: string): string => {
     const [part, pin] = t.split(':'); const def = defOf(part);
-    if (def.breadboard) { if (/^g\d+c\d+$/.test(pin) || def.breadboard.rails.includes(pin)) return t;                    // 已经是金属片的名字
+    if (def.breadboard) { if (/^g\d+c\d+$/.test(pin) || def.breadboard.rails.includes(pin) || (def.breadboard.isolated && /^h[a-z]\d+$/.test(pin))) return t;                    // 已经是金属片的名字
       const s = strip(def, pin); if (!s) { problems.push({ kind: 'bad-hole', part, text: `${t} 不是面包板上的孔` }); return t; } return `${part}:${s}`; }
     return t;
   };

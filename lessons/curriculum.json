@@ -111,7 +111,8 @@
       "title": "八 · 从面包板到做出来",
       "lessons": [
         "47-schematic-build",
-        "48-schematic-debug"
+        "48-schematic-debug",
+        "49-perfboard"
       ]
     }
   ],
@@ -250,6 +251,9 @@
     ],
     "48-schematic-debug": [
       "47-schematic-build"
+    ],
+    "49-perfboard": [
+      "48-schematic-debug"
     ]
   }
 }

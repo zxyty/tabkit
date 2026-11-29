@@ -1,0 +1,382 @@
+{
+  "id": "49-perfboard",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "box": [],
+  "title": {
+    "zh-CN": "从面包板搬到洞洞板"
+  },
+  "learn": [
+    "洞洞板的孔互不相通：面包板替你连的，这里要自己连",
+    "挨着的两个焊盘用焊锡连起来（焊锡桥）",
+    "搬之前把元件的脚摆到挨着的孔里，少绕路"
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "pb",
+        "type": "perfboard-5x7"
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "pb:e4",
+          "1b": "pb:h4",
+          "2a": "pb:e6",
+          "2b": "pb:h6"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "pb:a12",
+          "2": "pb:a16"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "pb:b16",
+          "K": "pb:b17"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "pb:a19",
+          "2": "pb:a23"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "pb:b23",
+          "K": "pb:b24"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "k1",
+        "from": "uno:D9",
+        "to": "pb:b12",
+        "color": "#ff453a"
+      },
+      {
+        "id": "l1",
+        "from": "pb:c17",
+        "to": "uno:GND",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "k2",
+        "from": "uno:D10",
+        "to": "pb:b19",
+        "color": "#30d158"
+      },
+      {
+        "id": "l2",
+        "from": "pb:c24",
+        "to": "uno:GND2",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "b1",
+        "from": "uno:D2",
+        "to": "pb:d4",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "b2",
+        "from": "pb:d6",
+        "to": "uno:GND3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "s1",
+        "from": "pb:a12",
+        "to": "pb:b12",
+        "solder": true
+      },
+      {
+        "id": "s2",
+        "from": "pb:a16",
+        "to": "pb:b16",
+        "solder": true
+      },
+      {
+        "id": "s3",
+        "from": "pb:b17",
+        "to": "pb:c17",
+        "solder": true
+      },
+      {
+        "id": "s4",
+        "from": "pb:a19",
+        "to": "pb:b19",
+        "solder": true
+      },
+      {
+        "id": "s5",
+        "from": "pb:a23",
+        "to": "pb:b23",
+        "solder": true
+      },
+      {
+        "id": "s6",
+        "from": "pb:b24",
+        "to": "pb:c24",
+        "solder": true
+      },
+      {
+        "id": "s7",
+        "from": "pb:d4",
+        "to": "pb:e4",
+        "solder": true
+      },
+      {
+        "id": "s8",
+        "from": "pb:d6",
+        "to": "pb:e6",
+        "solder": true
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "red",
+      "text": {
+        "zh-CN": "一通电红灯亮、绿灯不亮"
+      }
+    },
+    {
+      "id": "swap",
+      "text": {
+        "zh-CN": "按一下按键以后，绿灯亮、红灯灭"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "press",
+      "name": {
+        "zh-CN": "通电 3 秒，第 1.2 秒按一下按键"
+      },
+      "run": 3,
+      "steps": [
+        {
+          "at": 1.2,
+          "press": "btn1",
+          "for": 0.2
+        }
+      ],
+      "explain": {
+        "wrong": {
+          "look": "点「原理图」看「桌上现在的」：每条线的尽头都是红叉「没接」。再看桌上：D9 那根红线焊在 b12，电阻的脚在 a12——同一列，挨着，但是中间没有东西把它们连起来。",
+          "think": "这个电路在面包板上是好的，因为面包板的同一列在板子里面是一条金属片。洞洞板没有这条金属片：每个孔是一个独立的焊盘。挨着不等于连着，要用焊锡把两个焊盘连起来才算。",
+          "part": "r1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "red",
+          "active": "led1",
+          "at": 0.8,
+          "name": "红灯"
+        },
+        {
+          "promise": "red",
+          "active": "led2",
+          "at": 0.8,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "swap",
+          "active": "led2",
+          "at": 2.4,
+          "name": "绿灯"
+        },
+        {
+          "promise": "swap",
+          "active": "led1",
+          "at": 2.4,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "还是「按一下换灯」那个电路，这回搬到了洞洞板上：元件和导线都焊上去了，导线焊在元件脚旁边的那个孔里——在面包板上这样就通了，在这里不通。洞洞板上从一个孔按住拖到挨着的另一个孔，就是在这两个焊盘之间堆一道焊锡。"
+      },
+      "part": "r1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "先把红灯这一路连通，一共三处：红线（b12）和电阻的一只脚（a12）；电阻的另一只脚（a16）和红灯的长脚（b16）；红灯的短脚（b17）和回地的黑线（c17）。"
+      },
+      "part": "led1",
+      "fix": {
+        "ops": [
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s1",
+              "from": "pb:a12",
+              "to": "pb:b12",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s2",
+              "from": "pb:a16",
+              "to": "pb:b16",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s3",
+              "from": "pb:b17",
+              "to": "pb:c17",
+              "solder": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "绿灯那一路同样三处，按键两处（蓝线和按键的一头、按键的另一头和回地的黑线）。"
+      },
+      "part": "btn1",
+      "fix": {
+        "ops": [
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s4",
+              "from": "pb:a19",
+              "to": "pb:b19",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s5",
+              "from": "pb:a23",
+              "to": "pb:b23",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s6",
+              "from": "pb:b24",
+              "to": "pb:c24",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s7",
+              "from": "pb:d4",
+              "to": "pb:e4",
+              "solder": true
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "s8",
+              "from": "pb:d6",
+              "to": "pb:e6",
+              "solder": true
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "面包板是用来试的，洞洞板是用来留下的：焊上去以后不会松、不会被碰掉，可以装进盒子里。代价是每一处连接都要自己做，而且焊上去再改很麻烦——所以顺序是：先在面包板上把电路和程序调到完全对，画出原理图，再照着原理图搬到洞洞板上。布局的窍门就是这一课做的事：把要连在一起的脚摆进挨着的孔里，一道焊锡就连上；实在挨不上的才用导线飞过去。几件仿真里没有的事要知道：真板子的焊盘在背面，要翻过来焊；焊点要亮、要像个小山包，灰暗发皱的是虚焊，看着连上了其实不通；焊锡多了会把旁边不该连的焊盘也粘上；LED、三极管这些怕烫，烙铁别按太久。焊完不要直接通电，先拿万用表通断档照着原理图量一遍。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这是洞洞板"
+      },
+      "text": {
+        "zh-CN": "绿色的这块是洞洞板。孔距和面包板一样，但是每个孔是一个独立的焊盘，孔和孔之间互不相通。元件和导线已经焊在上面了。"
+      },
+      "view": "board"
+    },
+    {
+      "title": {
+        "zh-CN": "为什么不亮"
+      },
+      "text": {
+        "zh-CN": "导线焊在元件脚旁边的那个孔里。面包板上同一列是通的，这样就够了；洞洞板上挨着不等于连着。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "先点「通电运行」看现象，再点「原理图」看「桌上现在的」。然后从一个孔拖到挨着的孔，用焊锡把该连的焊盘连起来。"
+      },
+      "view": "desk"
+    }
+  ]
+}

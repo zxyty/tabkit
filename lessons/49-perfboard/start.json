@@ -1,0 +1,104 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "pb",
+      "type": "perfboard-5x7"
+    },
+    {
+      "id": "btn1",
+      "type": "button-6mm",
+      "at": {
+        "1a": "pb:e4",
+        "1b": "pb:h4",
+        "2a": "pb:e6",
+        "2b": "pb:h6"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "pb:a12",
+        "2": "pb:a16"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "pb:b16",
+        "K": "pb:b17"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "pb:a19",
+        "2": "pb:a23"
+      }
+    },
+    {
+      "id": "led2",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "pb:b23",
+        "K": "pb:b24"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "k1",
+      "from": "uno:D9",
+      "to": "pb:b12",
+      "color": "#ff453a"
+    },
+    {
+      "id": "l1",
+      "from": "pb:c17",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "k2",
+      "from": "uno:D10",
+      "to": "pb:b19",
+      "color": "#30d158"
+    },
+    {
+      "id": "l2",
+      "from": "pb:c24",
+      "to": "uno:GND2",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "b1",
+      "from": "uno:D2",
+      "to": "pb:d4",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "b2",
+      "from": "pb:d6",
+      "to": "uno:GND3",
+      "color": "#1c1c1e"
+    }
+  ]
+}
