@@ -1,0 +1,67 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "btn1",
+      "type": "button-6mm",
+      "at": {
+        "1a": "bb:e4",
+        "1b": "bb:f4",
+        "2a": "bb:e6",
+        "2b": "bb:f6"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:a12",
+        "2": "bb:a16"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:c16",
+        "K": "bb:c17"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:a21",
+        "2": "bb:a25"
+      }
+    },
+    {
+      "id": "led2",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "bb:c25",
+        "K": "bb:c26"
+      }
+    }
+  ],
+  "wires": []
+}

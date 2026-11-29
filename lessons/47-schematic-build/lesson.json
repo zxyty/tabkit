@@ -1,0 +1,328 @@
+{
+  "id": "47-schematic-build",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "box": [],
+  "title": {
+    "zh-CN": "照着原理图接线"
+  },
+  "learn": [
+    "原理图只说谁和谁连着，不说插在哪个孔",
+    "认识电阻、LED、按键、地的符号",
+    "接完以后对照一遍再通电"
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e4",
+          "1b": "bb:f4",
+          "2a": "bb:e6",
+          "2b": "bb:f6"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:a12",
+          "2": "bb:a16"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:c16",
+          "K": "bb:c17"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:a21",
+          "2": "bb:a25"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:c25",
+          "K": "bb:c26"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "g",
+        "from": "uno:GND",
+        "to": "bb:tn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "b1",
+        "from": "uno:D2",
+        "to": "bb:a4",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "b2",
+        "from": "bb:a6",
+        "to": "bb:tn.4",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "k1",
+        "from": "uno:D9",
+        "to": "bb:c12",
+        "color": "#ff453a"
+      },
+      {
+        "id": "l1",
+        "from": "bb:a17",
+        "to": "bb:tn.13",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "k2",
+        "from": "uno:D10",
+        "to": "bb:c21",
+        "color": "#30d158"
+      },
+      {
+        "id": "l2",
+        "from": "bb:a26",
+        "to": "bb:tn.20",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "red",
+      "text": {
+        "zh-CN": "一通电红灯亮、绿灯不亮"
+      }
+    },
+    {
+      "id": "swap",
+      "text": {
+        "zh-CN": "按一下按键以后，绿灯亮、红灯灭"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "press",
+      "name": {
+        "zh-CN": "通电 3 秒，第 1.2 秒按一下按键"
+      },
+      "run": 3,
+      "steps": [
+        {
+          "at": 1.2,
+          "press": "btn1",
+          "for": 0.2
+        }
+      ],
+      "explain": {
+        "wrong": {
+          "look": "点桌面上方的「原理图」。「要接成这样」是目标，「桌上现在的」是你接出来的，底下的「对照」会一条一条说差在哪。",
+          "think": "程序是对的，元件也都插好了，差的只是导线。原理图上每一条线，桌上都要有一条通路把那两处连起来——用一根导线、借面包板里的金属片、或者走电源轨，都算。",
+          "part": "led1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "red",
+          "active": "led1",
+          "at": 0.8,
+          "name": "红灯"
+        },
+        {
+          "promise": "red",
+          "active": "led2",
+          "at": 0.8,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "swap",
+          "active": "led2",
+          "at": 2.4,
+          "name": "绿灯"
+        },
+        {
+          "promise": "swap",
+          "active": "led1",
+          "at": 2.4,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "桌上的元件都插好了，一根导线都没有。点「原理图」，照着「要接成这样」那张图，从开发板的脚开始一条线一条线接：D2 → 按键 → 地；D9 → 电阻 → 红灯 → 地；D10 → 电阻 → 绿灯 → 地。拖线的办法：从一个孔按住拖到另一个孔。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "先接地和按键这一路。图上有三个「地」的符号，它们全是连在一起的：从开发板的 GND 拉一根线到面包板最上面那条蓝色的电源轨，以后谁要接地就接到这条轨上。按键跨在中间的槽上，左边一列是一头、右边一列是另一头。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "g",
+              "from": "uno:GND",
+              "to": "bb:tn.1",
+              "color": "#1c1c1e"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "b1",
+              "from": "uno:D2",
+              "to": "bb:a4",
+              "color": "#0a84ff"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "b2",
+              "from": "bb:a6",
+              "to": "bb:tn.4",
+              "color": "#1c1c1e"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "再接两盏灯。电阻的一头和 LED 的长脚插在同一列里，面包板里的金属片已经把它们连上了，这一段不用导线——原理图上的一条线，不一定是一根导线。"
+      },
+      "fix": {
+        "ops": [
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k1",
+              "from": "uno:D9",
+              "to": "bb:c12",
+              "color": "#ff453a"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "l1",
+              "from": "bb:a17",
+              "to": "bb:tn.13",
+              "color": "#1c1c1e"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "k2",
+              "from": "uno:D10",
+              "to": "bb:c21",
+              "color": "#30d158"
+            }
+          },
+          {
+            "op": "add_wire",
+            "wire": {
+              "id": "l2",
+              "from": "bb:a26",
+              "to": "bb:tn.20",
+              "color": "#1c1c1e"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "原理图和面包板是同一个电路的两种画法。面包板上要操心的是「插在哪个孔」；原理图把这些全扔掉，只留下「谁和谁连着」，所以同一张原理图可以有很多种摆法，都对。以后在网上、书上、数据手册里看到的电路都是原理图。照图接线的习惯：从一只脚出发顺着一条线接到头，接完一条在图上划掉一条；所有的地先汇到一条电源轨上；接完别急着通电，先对照一遍。这里的「对照」是程序帮你比的，实物上要自己拿万用表的通断档一条一条量。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一课不改程序"
+      },
+      "text": {
+        "zh-CN": "程序是对的，元件也都插好了，但是一根导线都没有。要做的是照着一张原理图把线接上。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "原理图在哪"
+      },
+      "text": {
+        "zh-CN": "点桌面上方那一排的「原理图」。打开以后有两页：「要接成这样」是目标，「桌上现在的」是你接出来的样子。底下的「对照」会告诉你还差哪几处。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "先看图，再接线。接好了点「通电运行」：一通电红灯亮，按一下按键换成绿灯。"
+      },
+      "view": "desk"
+    }
+  ]
+}

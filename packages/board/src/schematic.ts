@@ -84,7 +84,7 @@ export function schematic(diagram: Diagram, defs: Record<string, PartDef>): Sche
   }
   // ── 没有从开发板的脚走到的两脚元件：各起一行，左边写它接在哪 ──
   for (const t of twos) { if (placed.has(t.p.id)) continue; nameOf(t.na); nameOf(t.nb); const start = batPos.has(t.na) || kind[t.na] === 'signal' ? t.na : kind[t.nb] === 'signal' ? t.nb : t.na;
-    const y = 44 + row * ROW; nameOf(start); endAt(start, X0 - 46, y, 'l'); wires.push({ net: start, from: [X0 - 46, y], to: [X0 - 30, y] }); chain(start, X0 - 30, y); row++; }
+    const y = 44 + row * ROW; nameOf(start); endAt(start, X0 - 46, y, 'l', kind[start] === 'signal' && loadOn(start) < 2 && !(net.nets[start] ?? []).some((q) => bpin.has(q))); wires.push({ net: start, from: [X0 - 46, y], to: [X0 - 30, y] }); chain(start, X0 - 30, y); row++; }
   // ── 多只脚的模块：方框，每只脚左边一截线加网络标号 ──
   let bx = X0 - 10, by = 44 + row * ROW + 6, lineH = 0, maxX = Math.max(X0 + 200, ...syms.map((s) => s.x + s.w), ...ends.map((e) => e.x + 70));
   for (const { p, def } of boxes) {
@@ -94,4 +94,37 @@ export function schematic(diagram: Diagram, defs: Record<string, PartDef>): Sche
   }
   const w = Math.max(...syms.map((s) => s.x + s.w + 20), ...ends.map((e) => e.x + 76), 320), h = Math.max(...syms.map((s) => s.y + s.h + 30), ...ends.map((e) => e.y + 40), 120);
   return { syms, wires, ends, names, w, h };
+}
+
+export type WiringDiff = { ok: boolean; items: string[] };
+/** 桌上现在的接法和目标接法差在哪。只比谁和谁连在一起：插在哪个孔、用了几根线、走不走电源轨都不管；电阻、按键、瓷片电容两头对调不算错 */
+export function compareWiring(now: Diagram, target: Diagram, defs: Record<string, PartDef>): WiringDiff {
+  const groups = (d: Diagram) => {
+    const net = buildNetlist(d, defs), out: string[][] = [];
+    for (const terms of Object.values(net.nets)) {
+      const keys: string[] = [];
+      for (const t of terms) { const [id, pin] = t.split(':'), p = d.parts.find((q) => q.id === id), def = p && defs[p.type]; if (!p || !def || def.breadboard) continue; const q = (def.pins ?? []).find((x: any) => x.id === pin); if (!q) continue;
+        if (def.mcu) { const k = q.ground ? 'GND' : q.power ? String(q.label ?? q.id) : `${id}:${pin}`; if (!(q.ground || q.power) || !keys.includes(k)) keys.push(k); continue; }
+        const m = def.model, same = m && (m.kind === 'resistor' || m.kind === 'switch' || (m.kind === 'capacitor' && m.a !== 'POS')); keys.push(same ? `${id}:*` : `${id}:${pin}`); }
+      if (keys.length > 1) out.push(keys.sort());
+    }
+    return out;
+  };
+  const board = target.parts.find((p) => defs[p.type]?.mcu), bdef = board && defs[board.type];
+  const one = (k: string) => { if (k === 'GND') return '地（GND）'; const [id, pin] = k.split(':'); if (pin == null) return k; if (board && id === board.id) return String(bdef!.pins.find((q: any) => q.id === pin)?.label ?? pin); return pin === '*' ? `${id} 的一头` : `${id} 的 ${pin} 脚`; };
+  const say = (keys: string[]) => { const n = new Map<string, number>(); for (const k of keys) n.set(k, (n.get(k) ?? 0) + 1); return [...n].map(([k, c]) => (k.endsWith(':*') && c >= (defs[target.parts.find((p) => p.id === k.split(':')[0])?.type ?? '']?.pins?.length ?? 2) ? `${k.split(':')[0]} 的两头` : one(k))).join('、'); };
+  const minus = (a: string[], b: string[]) => { const left = [...b]; return a.filter((k) => { const i = left.indexOf(k); if (i < 0) return true; left.splice(i, 1); return false; }); };
+  const items: string[] = [], have = groups(now), want = groups(target);
+  for (const p of target.parts) if (!defs[p.type]?.breadboard && !now.parts.some((q) => q.id === p.id)) items.push(`桌上没有 ${p.id} 这个元件`);
+  const pinsOf = (k: string) => defs[target.parts.find((p) => p.id === k.split(':')[0])?.type ?? '']?.pins?.length ?? 2;
+  const shorted = (N: string[]) => [...new Set(N.filter((k) => k.endsWith(':*')))].filter((k) => N.filter((x) => x === k).length >= pinsOf(k));
+  const okShort = new Set(want.flatMap(shorted));
+  for (const N of have) for (const k of shorted(N)) if (!okShort.has(k)) items.push(`桌上 ${k.split(':')[0]} 的两头被直接连在了一起（它被短路了，等于不存在），图上不是这样`);
+  for (const T of want) {
+    let best: string[] = [], hit = 0; for (const N of have) { const n = T.length - minus(T, N).length; if (n > hit) { hit = n; best = N; } }
+    const anchor = hit ? T.filter((k) => best.includes(k)) : [], missing = hit ? minus(T, best) : T, extra = (hit > 1 || (hit === 1 && T.length === 1)) && !shorted(best).some((k) => !okShort.has(k)) ? minus(best, T) : [];
+    if (hit < 2 && T.length > 1) items.push(`图上 ${say(T)} 是连在一起的，桌上还没有连起来`);
+    else { if (missing.length) items.push(`图上 ${say(T)} 是连在一起的，桌上 ${say(missing)} 还没接上`); if (extra.length) items.push(`桌上 ${say(extra)} 也和 ${say(anchor)} 连在了一起，图上没有这条线`); }
+  }
+  return { ok: items.length === 0, items };
 }

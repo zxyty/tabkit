@@ -106,6 +106,13 @@
         "44-car-turn",
         "45-car-reverse"
       ]
+    },
+    {
+      "title": "八 · 从面包板到做出来",
+      "lessons": [
+        "47-schematic-build",
+        "48-schematic-debug"
+      ]
     }
   ],
   "after": {
@@ -237,6 +244,12 @@
     ],
     "46-keypad": [
       "23-debounce"
+    ],
+    "47-schematic-build": [
+      "23-debounce"
+    ],
+    "48-schematic-debug": [
+      "47-schematic-build"
     ]
   }
 }

@@ -1,6 +1,6 @@
 // 课程页面：3D 工作台上接线 → 通电（真固件 + 电路求解）→ 回放 → 「为什么」证据链 → 提示 / 修好 → 过关。
 // 用 ?lesson=02 选课（默认第 1 课）。
-import { schematic } from '../../../packages/board/src/schematic.ts';
+import { schematic, compareWiring } from '../../../packages/board/src/schematic.ts';
 import { createScene, terminalPos, layoutBoards, boardIds, stripOf, allHoles, type Moment } from './scene.ts';
 import { setupAI } from './ai.ts';
 import { customDefs, addCustom, removeCustom, setReal } from './mylib.ts';
@@ -384,8 +384,8 @@ function shoppingList() {
   return { list, total, unpriced, wiring, placing };
 }
 /** 原理图：同一个电路，只画「谁和谁连着」。白纸黑线，和书上、手册上的画法一样 */
-function schematicSvg(): string {
-  const s = schematic(diagram, defs), esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)), L = 'stroke="#111" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+function schematicSvg(d: Diagram = diagram): string {
+  const s = schematic(d, defs), esc = (t: string) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!)), L = 'stroke="#111" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"';
   let o = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${s.w} ${s.h}" width="${s.w}" height="${s.h}" font-family="ui-sans-serif, system-ui, sans-serif"><rect width="${s.w}" height="${s.h}" fill="#fbfaf6"/>`;
   for (const w of s.wires) o += `<path d="M${w.from[0]} ${w.from[1]}L${w.to[0]} ${w.to[1]}" ${L}/>`;
   for (const m of s.syms) {
@@ -415,19 +415,22 @@ function schematicSvg(): string {
   }
   return o + '</svg>';
 }
-function openSchematic() {
-  const svg = schematicSvg(), name = project?.name ?? T(lesson.title);
+function openSchematic(tab?: 'target' | 'now') {
+  const target = (lesson as any).target as Diagram | undefined, page = tab ?? (target ? 'target' : 'now'), svg = schematicSvg(page === 'target' && target ? target : diagram), name = project?.name ?? T(lesson.title), diff = target ? compareWiring(diagram, target, defs) : null;
   const dlg = (document.getElementById('sch') ?? el('dialog', { id: 'sch' })) as HTMLDialogElement; if (!dlg.isConnected) document.body.append(dlg);
   const paper = el('div', { class: 'paper' }); paper.innerHTML = svg;
   put(dlg, el('div', { class: 'bwrap' }, el('header', {}, el('h3', {}, '原理图'),
     el('button', { class: 'small', onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })), download: `${name}-原理图.svg` }); a.click(); } }, '下载'),
     el('button', { class: 'small primary', onclick: () => dlg.close() }, '关闭')),
-    el('div', { class: 'bbody' }, paper,
-      el('p', { class: 'dim' }, '这是桌上这个电路的原理图：只画谁和谁连着，不管它们插在面包板的哪个孔。改了接线再打开，图会跟着变。'),
+    el('div', { class: 'bbody' },
+      target ? el('div', { class: 'schtabs' }, el('button', { class: 'small', 'aria-pressed': String(page === 'target'), onclick: () => openSchematic('target') }, '要接成这样'), el('button', { class: 'small', 'aria-pressed': String(page === 'now'), onclick: () => openSchematic('now') }, '桌上现在的')) : null,
+      paper,
+      diff ? el('div', { class: 'schdiff' + (diff.ok ? ' ok' : '') }, el('h4', {}, diff.ok ? '对照：桌上的连接和图上一致' : `对照：桌上和图上还有 ${diff.items.length} 处不一样`), diff.ok ? el('p', { class: 'dim' }, '只比了谁和谁连着。插在哪个孔、用了几根线都不要紧。') : el('ol', {}, ...diff.items.map((t) => el('li', {}, t)))) : null,
+      el('p', { class: 'dim' }, page === 'target' && target ? '这是这一课要你接出来的电路。它只说谁和谁连着，不管插在面包板的哪个孔——怎么摆、走哪根线由你定。' : '这是桌上这个电路的原理图：只画谁和谁连着，不管它们插在面包板的哪个孔。改了接线再打开，图会跟着变。'),
       el('h4', {}, '怎么读'),
       el('ol', {}, el('li', {}, '一条线 = 一根导线，或者面包板里的一条金属片：线两头的脚是直接连在一起的。'), el('li', {}, '三条横线是「地」（GND），顶上一横、写着 5V / 3V3 的是电源。图上所有的地都是连在一起的，所有同名的电源也是——只是不把线画出来。'), el('li', {}, '模块的脚旁边，地和电源写成灰色、红色的小框（GND、5V），意思一样。'), el('li', {}, '蓝色小框是「网络标号」：两个地方写着同一个名字，就表示它们是连着的（比如模块的一只脚旁边写 D9，就是接到开发板的 D9）。'), el('li', {}, '红色的叉和「没接」：这只脚现在什么都没连上。'), el('li', {}, '元件上面是它在桌上的名字，下面是参数。LED 和二极管的三角形尖头指的方向，就是电流能走的方向。')),
       el('p', { class: 'dim' }, '这是按固定规则自动排出来的图：元件一行一行排，不会像人画的那样把相关的部分摆在一起，复杂的电路会比较散。'))));
-  dlg.showModal();
+  if (!dlg.open) dlg.showModal();
 }
 function openBom() {
   const b = shoppingList(), name = project?.name ?? T(lesson.title);
@@ -1191,4 +1194,4 @@ function frameScene(view?: string) {
 relink(); render(); requestAnimationFrame(tick);
 if (lesson.guide && !new URLSearchParams(location.search).has('noguide')) showGuide(0); else frameScene();
 phone.addEventListener('change', () => (guideAt >= 0 ? showGuide(guideAt) : frameScene()));
-(window as any).tk = { start, edit, setCode, get code() { return source; }, lesson, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, get project() { return project; }, arm, bench: BENCH, makePart, get lab() { return lab; }, defs, showGuide, setXray, setView, pick: onPick, get selected() { return selected; }, ai, get demo() { return demo; }, exitDemo };
+(window as any).tk = { wiringDiff: () => ((lesson as any).target ? compareWiring(diagram, (lesson as any).target, defs) : null), start, edit, setCode, get code() { return source; }, lesson, get run() { return run; }, get diagram() { return diagram; }, setCursor: (t: number) => { cursor = t; playing = false; burned = new Set(momentAt(t).damaged.map((d) => d.id)); render(); }, setRight, scene, hint: (n: number) => { hintLevel = n; renderNav(); }, terminalPos, get project() { return project; }, arm, bench: BENCH, makePart, get lab() { return lab; }, defs, showGuide, setXray, setView, pick: onPick, get selected() { return selected; }, ai, get demo() { return demo; }, exitDemo };

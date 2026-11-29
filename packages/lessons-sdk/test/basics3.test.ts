@@ -110,3 +110,29 @@ test('矩阵键盘：行线全接低时只分得出列，按 5 打印成 2；一
   const n = b.events.length; assert.ok(n < 6000, '扫描的时候不该把每一下都记进时间线：' + n);
   console.log('   开局：' + said(a) + '\n   修好：' + said(b) + '（时间线 ' + n + ' 条）');
 });
+
+test('照着原理图接线：一根线都没有时灯不亮；只接按键那一路还是不亮；接完过关。换一种摆法（不走电源轨、换孔）对照也算一致，照样过关', { skip }, async () => {
+  const { compareWiring } = await import('../../board/src/schematic.ts');
+  const L = load('47-schematic-build'), T = L.lesson.target, a = await run(L); assert.equal(passed(a, 'red'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  const d0 = compareWiring(L.start, T, defs); assert.equal(d0.ok, false); assert.equal(d0.items.length, 4, d0.items.join(' / '));
+  const h2 = after(L, 2), d2 = compareWiring(h2.diagram, T, defs), b2 = await run(L, h2.diagram, h2.code); assert.equal(b2.pass, false); assert.ok(d2.items.length > 0 && d2.items.length < d0.items.length, d2.items.join(' / '));
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b)); assert.deepEqual(compareWiring(f.diagram, T, defs), { ok: true, items: [] });
+  // 另一种摆法：地不走电源轨，直接用开发板的三个 GND 脚；电阻两头对调着接
+  const alt = { parts: L.start.parts, wires: [['uno:D2', 'bb:j6'], ['bb:j4', 'uno:GND'], ['uno:D9', 'bb:e16'], ['bb:b12', 'bb:b30'], ['bb:e30', 'bb:d16'], ['bb:e17', 'uno:GND2'], ['uno:D10', 'bb:d21'], ['bb:b26', 'uno:GND3']].map(([from, to], i) => ({ id: 'x' + i, from, to })) };
+  // 上面故意把 r1 接坏了一下（第 12 列绕到第 30 列再回第 16 列，把电阻短路）：对照要说得出来
+  const bad = compareWiring(alt, T, defs); assert.equal(bad.ok, false, '短路的电阻'); assert.ok(bad.items.some((s: string) => s.includes('r1')), bad.items.join(' / '));
+  alt.wires = alt.wires.filter((w: any) => w.id !== 'x3' && w.id !== 'x4'); alt.wires[2].to = 'bb:e12';
+  assert.deepEqual(compareWiring(alt, T, defs), { ok: true, items: [] }); const c = await run(L, alt, L.code); assert.equal(c.pass, true, why(c));
+  console.log('   一根线都没有：' + d0.items[0] + '\n   短路的电阻：' + bad.items.join('；'));
+});
+
+test('对着原理图找错：三处接错，三盏灯都不亮；对照列出三路各自的错；改一处亮一盏，全改完过关', { skip }, async () => {
+  const { compareWiring, schematic } = await import('../../board/src/schematic.ts');
+  const L = load('48-schematic-debug'), T = L.lesson.target, a = await run(L);
+  for (const id of ['red', 'yellow', 'green']) assert.equal(passed(a, id), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  const d0 = compareWiring(L.start, T, defs); assert.equal(d0.ok, false); for (const k of ['D10', 'led1', 'led3']) assert.ok(d0.items.some((s: string) => s.includes(k)), k + '：' + d0.items.join(' / '));
+  const now = schematic(L.start, defs); assert.equal(now.syms.find((x: any) => x.id === 'led3').flip, true, '绿灯在图上是反的'); assert.ok(now.ends.some((e: any) => e.kind === 'open'), '有「没接」的尽头');
+  const h2 = after(L, 2), b2 = await run(L, h2.diagram, h2.code); assert.equal(passed(b2, 'yellow'), true, why(b2)); assert.equal(passed(b2, 'green'), false, why(b2));
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b)); assert.deepEqual(compareWiring(f.diagram, T, defs), { ok: true, items: [] });
+  console.log('   对照：' + d0.items.join('；'));
+});

@@ -1,0 +1,122 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:a8",
+        "2": "bb:a12"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:c12",
+        "K": "bb:c13"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:a15",
+        "2": "bb:a19"
+      }
+    },
+    {
+      "id": "led2",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "at": {
+        "A": "bb:c19",
+        "K": "bb:c20"
+      }
+    },
+    {
+      "id": "r3",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:a22",
+        "2": "bb:a26"
+      }
+    },
+    {
+      "id": "led3",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "bb:c27",
+        "K": "bb:c26"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "g",
+      "from": "uno:GND",
+      "to": "bb:tn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "k1",
+      "from": "uno:D9",
+      "to": "bb:c8",
+      "color": "#ff453a"
+    },
+    {
+      "id": "l1",
+      "from": "bb:a13",
+      "to": "bb:tp.9",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "k2",
+      "from": "uno:D10",
+      "to": "bb:c14",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "l2",
+      "from": "bb:a20",
+      "to": "bb:tn.15",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "k3",
+      "from": "uno:D11",
+      "to": "bb:c22",
+      "color": "#30d158"
+    },
+    {
+      "id": "l3",
+      "from": "bb:a27",
+      "to": "bb:tn.21",
+      "color": "#1c1c1e"
+    }
+  ]
+}
