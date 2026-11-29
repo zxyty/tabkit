@@ -47,6 +47,8 @@
       "title": "六 · 做项目的基本功",
       "lessons": [
         "23-debounce",
+        "25-millis",
+        "26-smoothing",
         "24-servo-power"
       ]
     },
@@ -132,6 +134,12 @@
     "24-servo-power": [
       "22-servo",
       "15-motor"
+    ],
+    "25-millis": [
+      "23-debounce"
+    ],
+    "26-smoothing": [
+      "22-servo"
     ]
   }
 }

@@ -1,0 +1,196 @@
+{
+  "id": "26-smoothing",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "读数会跳：平均和回差"
+  },
+  "learn": [
+    "模拟读数不是一个死数",
+    "多读几次取平均",
+    "开和关用两个门限（回差）"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "dark",
+      "text": {
+        "zh-CN": "旋钮在低处时灯灭"
+      }
+    },
+    {
+      "id": "steady",
+      "text": {
+        "zh-CN": "整个过程灯只变一次（不乱闪）"
+      }
+    },
+    {
+      "id": "on",
+      "text": {
+        "zh-CN": "旋钮拧到高处时灯亮"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "edge",
+      "name": {
+        "zh-CN": "旋钮先在 20%，第 1 秒拧到正好一半，第 3 秒拧到 80%（读数和实物一样会跳）"
+      },
+      "run": 4.5,
+      "real": {
+        "noise": true
+      },
+      "steps": [
+        {
+          "at": 1,
+          "set": "pot1",
+          "attr": "pos",
+          "value": 0.501
+        },
+        {
+          "at": 3,
+          "set": "pot1",
+          "attr": "pos",
+          "value": 0.8
+        }
+      ],
+      "explain": {
+        "steady": {
+          "look": "把光标拖到第 1–3 秒之间，看时间轴上灯的那一行：旋钮没人碰，灯却在抖。",
+          "think": "旋钮停在一半时，读数应该是 512 左右。可实际读到的是 510、513、511、514……在门限两边来回跳，每跳过去一次，灯就变一次。",
+          "part": "pot1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "dark",
+          "active": "led1",
+          "name": "灯",
+          "at": 0.6,
+          "is": false
+        },
+        {
+          "promise": "steady",
+          "light": "led1",
+          "toggles": [
+            1,
+            1
+          ]
+        },
+        {
+          "promise": "on",
+          "active": "led1",
+          "name": "灯",
+          "at": 4.2
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "旋钮在两头时一切正常，停在中间时灯乱闪。旋钮没人碰，是读数自己在跳：这一课打开了「读数会跳」，和实物一样。"
+      },
+      "part": "pot1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "两招一起用。第一招：多读几次取平均，跳动会小很多。第二招：开灯和关灯用两个不同的门限——高过 540 才开，低过 484 才关，中间那一段保持原样。这样读数在门限附近晃，灯也不跟着晃。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "把 loop 换成：读 8 次取平均；用两个门限决定开关。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "void loop() {\n  int v = analogRead(KNOB);          // 0–1023\n  if (v > 512) {\n    digitalWrite(LED, HIGH);\n  } else {\n    digitalWrite(LED, LOW);\n  }\n  delay(5);\n}\n",
+            "replace": "bool on = false;                     // 灯现在亮不亮\n\nint readSmooth() {                   // 隔 1 毫秒读一次，读 8 次取平均\n  long sum = 0;\n  for (int i = 0; i < 8; i++) {\n    sum += analogRead(KNOB);\n    delay(1);\n  }\n  return sum / 8;\n}\n\nvoid loop() {\n  int v = readSmooth();\n  if (!on && v > 540) on = true;     // 明显高过门限才开\n  if (on && v < 484) on = false;     // 明显低过门限才关\n  digitalWrite(LED, on);\n}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "两个门限之间那一段叫「回差」（也叫滞回）：读数要明显越过去才算数。空调、电热水壶、自动路灯都这么做，不然会在临界点上不停地开开关关，继电器这类东西很快就坏了。平均能把跳动压小，但压不到零，所以只靠平均在临界点上还是会偶尔跳；只靠回差则挡不住偶尔一下很大的干扰，所以常常两招一起用。代价是反应慢一点：这里读 8 次要 8 毫秒。仿真里的跳动幅度是照常见情况估的（Uno 约 ±2 个读数），实物随接线长短、电源干净不干净变化，长导线、马达旁边会大得多。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "旋钮当门限"
+      },
+      "text": {
+        "zh-CN": "想做一个「拧过一半灯就亮」的开关：电位器中间脚接 A0，程序读它，大于 512 就开灯。"
+      },
+      "view": "board",
+      "part": "pot1"
+    },
+    {
+      "title": {
+        "zh-CN": "程序很短"
+      },
+      "text": {
+        "zh-CN": "打开右边的「代码」：读一次，比一次，开或者关。"
+      },
+      "view": "board",
+      "part": "led1",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会把旋钮从 20% 拧到正好一半，停两秒，再拧到 80%。"
+      },
+      "view": "desk"
+    }
+  ]
+}

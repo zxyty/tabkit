@@ -1,0 +1,195 @@
+{
+  "id": "25-millis",
+  "board": "arduino-uno",
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "同时做两件事：不用 delay"
+  },
+  "learn": [
+    "delay 的时候程序什么都看不见",
+    "用 millis 记时间：到点了才做",
+    "每一圈都很快，谁也不耽误谁"
+  ],
+  "box": [
+    {
+      "part": "arduino-uno"
+    },
+    {
+      "part": "breadboard-half"
+    },
+    {
+      "part": "button-6mm",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "count": 2
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 2
+    },
+    {
+      "part": "jumper-wire",
+      "count": 10
+    }
+  ],
+  "promises": [
+    {
+      "id": "blink",
+      "text": {
+        "zh-CN": "红灯一直每秒闪一次"
+      }
+    },
+    {
+      "id": "press",
+      "text": {
+        "zh-CN": "按一下，绿灯恰好变一次"
+      }
+    },
+    {
+      "id": "quiet",
+      "text": {
+        "zh-CN": "没按的时候，绿灯不许自己变"
+      }
+    },
+    {
+      "id": "alive",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "press3",
+      "name": {
+        "zh-CN": "5 秒里很快地按 3 下（每下 0.15 秒）"
+      },
+      "run": 5,
+      "steps": [
+        {
+          "at": 0.6,
+          "press": "btn1",
+          "for": 0.15
+        },
+        {
+          "at": 1.6,
+          "press": "btn1",
+          "for": 0.15
+        },
+        {
+          "at": 3.3,
+          "press": "btn1",
+          "for": 0.15
+        }
+      ],
+      "explain": {
+        "press": {
+          "look": "看时间轴：按键按下的那一小段（蓝色），程序这时候正在干什么？打开「代码」数一数 loop 一圈要花多久。",
+          "think": "delay(500) 的意思是「站着不动等半秒」。等的时候程序不读按键。一圈一秒钟，只在圈尾看一眼按键；按下又松开要是落在等的那段里，程序根本不知道。",
+          "part": "btn1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "blink",
+          "light": "led1",
+          "toggles": [
+            4,
+            6
+          ]
+        },
+        {
+          "promise": "press",
+          "light": "led2",
+          "each_press": "btn1",
+          "within": 0.2
+        },
+        {
+          "promise": "quiet",
+          "light": "led2",
+          "quiet_except": "btn1",
+          "within": 0.2
+        },
+        {
+          "promise": "alive",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "红灯闪得没问题，按键却像坏了一样。接线是对的。看 loop 里：读按键的那一行，一秒钟才轮到一次。"
+      },
+      "part": "btn1"
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "不要「等」，改成「看表」：millis() 告诉你通电到现在多少毫秒。记下红灯上次翻转的时刻，每一圈比一下，过了 500 毫秒才翻。这样一圈只要几微秒，按键每一圈都读得到。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "把整个 loop 换成用 millis 的写法：红灯到点才翻；按键每圈都读，从高变低算按了一下。"
+      },
+      "fix": {
+        "code": [
+          {
+            "find": "void loop() {\n  digitalWrite(RED, HIGH);\n  delay(500);\n  digitalWrite(RED, LOW);\n  delay(500);\n\n  if (digitalRead(BUTTON) == LOW) {   // 按下了吗？\n    green = !green;\n    digitalWrite(GREEN, green);\n  }\n}\n",
+            "replace": "unsigned long lastBlink = 0;   // 红灯上一次翻转是什么时候\nbool red = false;\nbool last = HIGH;              // 按键上一次读到的\n\nvoid loop() {\n  unsigned long now = millis();        // 通电到现在过了多少毫秒\n\n  if (now - lastBlink >= 500) {        // 到点了才翻一次红灯，不到点就往下走\n    lastBlink = now;\n    red = !red;\n    digitalWrite(RED, red);\n  }\n\n  bool b = digitalRead(BUTTON);        // 每一圈都看一眼按键\n  if (b != last) {\n    last = b;\n    if (b == LOW) {\n      green = !green;\n      digitalWrite(GREEN, green);\n    }\n  }\n}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "现在 loop 一圈只要几微秒，一秒钟转几万圈：每一圈都问两件事——红灯到点了吗？按键变了吗？谁也不用等谁。这是做项目最常用的写法：有几件事要同时管，就给每件事记一个「上次做是什么时候」。原来的写法按键也不是完全没反应：要是正好在圈尾那一瞬间按着，它能读到，所以实物上的表现是「有时灵有时不灵」，按久一点就灵。这一课的按键是干净的；实物上还要加上消抖（等 20 毫秒再读一次，或者记下上次变化的时刻、隔 20 毫秒才认）。"
+  },
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "两件事一起做"
+      },
+      "text": {
+        "zh-CN": "红灯每秒闪一次，当「我还活着」的指示；按一下按键，绿灯亮，再按一下灭。红灯接 D8，绿灯接 D9，按键接 D2。"
+      },
+      "view": "board",
+      "part": "led1"
+    },
+    {
+      "title": {
+        "zh-CN": "程序看着很自然"
+      },
+      "text": {
+        "zh-CN": "打开右边的「代码」：先让红灯亮半秒、灭半秒，然后看一眼按键。"
+      },
+      "view": "board",
+      "part": "btn1",
+      "tab": "code"
+    },
+    {
+      "title": {
+        "zh-CN": "开始"
+      },
+      "text": {
+        "zh-CN": "点「通电运行」。情景会很快地按 3 下，每下只按 0.15 秒，和人随手一按差不多。"
+      },
+      "view": "desk"
+    }
+  ]
+}

@@ -139,6 +139,33 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
   let diagram: Diagram = { parts: [], wires: [] };
   const leg = (from: THREE.Vector3, to: THREE.Vector3, r = 0.28) => { const d = to.clone().sub(from), m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, d.length(), 8), metal); m.position.copy(from).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m; };
 
+  /** 一个插在板上的元件的模型（会把灯、按键帽、屏幕这些要逐帧更新的东西登记到上面几张表里） */
+  function makePart(p: Diagram['parts'][number]): THREE.Group | null {
+    const def = opts.defs[p.type]; if (!def?.model || !p.at) return null;
+    const g = new THREE.Group(); g.userData.part = p.id;
+    const pins = () => def.pins.map((q: any) => terminalPos(p.at![q.id])!).filter(Boolean) as THREE.Vector3[];
+    const tag = (list: THREE.Object3D[]) => { for (const o of list) o.userData.part = p.id; };
+    if (def.shape && (SHAPES[def.shape] || def.shape === 'custom' || def.shape === 'template')) {
+      const m = !SHAPES[def.shape] ? buildCustom(pins(), def) : SHAPES[def.shape](pins(), def, attrsOf(def, p)); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, powered: false, phase: 0 }); }
+    } else if (def.model.kind === 'battery') {
+      // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
+      const pos = terminalPos(p.at[def.model.pos])!, neg = terminalPos(p.at[def.model.neg])!, b0 = BBS.get(p.at[def.model.pos].split(':')[0])!;
+      const [bw, bd] = def.mechanical.holder, beside = !diagram.parts.some((q) => q.type === 'arduino-uno'), m = buildBatteryHolder(beside ? new THREE.Vector3(b0.x - BB.w / 2 - 12 - bw / 2, 0, b0.z + BB.d / 2 - bd / 2 + 6) : new THREE.Vector3(b0.x - BB.w / 2 - 14, 0, b0.z + BB.d / 2 + 12 + bd / 2), def);                    // 靠左前方：别挡住板上的东西
+      g.add(m.group, batteryLead(m.red, pos, '#d92b2b'), batteryLead(m.black, neg, '#151517')); tag(m.pickable);
+    } else if (def.model.kind === 'i2c' && def.model.screen) {
+      const m = buildOled(pins(), def); g.add(m.group); tag(m.pickable); screens[p.id] = { canvas: m.canvas, tex: m.tex, shown: null };
+    } else if (def.model.kind === 'i2c') {
+      const m = buildAht20(pins(), def); g.add(m.group); tag(m.pickable);
+    } else if (def.model.kind === 'switch') {
+      const m = buildButton(Object.values(p.at).map((h) => terminalPos(h)!)); g.add(m.group); tag(m.pickable); buttons[p.id] = { cap: m.cap, y: m.capY };
+    } else if (def.model.kind === 'diode') {
+      const m = buildLed(terminalPos(p.at[def.model.a])!, terminalPos(p.at[def.model.k])!, def.variants.color[p.attrs?.color ?? def.variants.default.color].tint);
+      g.add(m.group); tag(m.pickable); leds[p.id] = { dome: m.dome, light: m.light, tint: m.tint };
+    } else if (def.model.kind === 'resistor') {
+      const m = buildResistor(terminalPos(p.at[def.model.a])!, terminalPos(p.at[def.model.b])!, +(p.attrs?.ohms ?? 220)); g.add(m);
+    }
+    return g;
+  }
   function build(d: Diagram) {
     if (layoutBoards(d, opts.defs)) buildBoards();
     diagram = d; dyn.clear(); for (const k of Object.keys(leds)) delete leds[k]; for (const k of Object.keys(wires)) delete wires[k]; for (const k of Object.keys(buttons)) delete buttons[k]; for (const k of Object.keys(screens)) delete screens[k]; for (const k of Object.keys(live)) delete live[k]; routers.length = 0;
@@ -165,30 +192,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
         dyn.add(shadow(m.group)); routers.push({ rings: m.rings, leds: m.lights, at });
         continue;
       }
-      if (!def?.model || !p.at) continue;
-      const g = new THREE.Group(); g.userData.part = p.id;
-      const pins = () => def.pins.map((q: any) => terminalPos(p.at![q.id])!).filter(Boolean) as THREE.Vector3[];
-      const tag = (list: THREE.Object3D[]) => { for (const o of list) o.userData.part = p.id; };
-      if (def.shape && (SHAPES[def.shape] || def.shape === 'custom' || def.shape === 'template')) {
-        const m = !SHAPES[def.shape] ? buildCustom(pins(), def) : SHAPES[def.shape](pins(), def, attrsOf(def, p)); g.add(m.group); tag(m.pickable); if (m.update) { live[p.id] = { base: attrsOf(def, p), update: m.update }; m.update({ attrs: live[p.id].base, on: false, powered: false, phase: 0 }); }
-      } else if (def.model.kind === 'battery') {
-        // 三节 5 号电池的电池盒：放在面包板左前方的桌面上，红黑两根引线插到板子上
-        const pos = terminalPos(p.at[def.model.pos])!, neg = terminalPos(p.at[def.model.neg])!, b0 = BBS.get(p.at[def.model.pos].split(':')[0])!;
-        const [bw, bd] = def.mechanical.holder, beside = !diagram.parts.some((q) => q.type === 'arduino-uno'), m = buildBatteryHolder(beside ? new THREE.Vector3(b0.x - BB.w / 2 - 12 - bw / 2, 0, b0.z + BB.d / 2 - bd / 2 + 6) : new THREE.Vector3(b0.x - BB.w / 2 - 14, 0, b0.z + BB.d / 2 + 12 + bd / 2), def);                    // 靠左前方：别挡住板上的东西
-        g.add(m.group, batteryLead(m.red, pos, '#d92b2b'), batteryLead(m.black, neg, '#151517')); tag(m.pickable);
-      } else if (def.model.kind === 'i2c' && def.model.screen) {
-        const m = buildOled(pins(), def); g.add(m.group); tag(m.pickable); screens[p.id] = { canvas: m.canvas, tex: m.tex, shown: null };
-      } else if (def.model.kind === 'i2c') {
-        const m = buildAht20(pins(), def); g.add(m.group); tag(m.pickable);
-      } else if (def.model.kind === 'switch') {
-        const m = buildButton(Object.values(p.at).map((h) => terminalPos(h)!)); g.add(m.group); tag(m.pickable); buttons[p.id] = { cap: m.cap, y: m.capY };
-      } else if (def.model.kind === 'diode') {
-        const m = buildLed(terminalPos(p.at[def.model.a])!, terminalPos(p.at[def.model.k])!, def.variants.color[p.attrs?.color ?? def.variants.default.color].tint);
-        g.add(m.group); tag(m.pickable); leds[p.id] = { dome: m.dome, light: m.light, tint: m.tint };
-      } else if (def.model.kind === 'resistor') {
-        const m = buildResistor(terminalPos(p.at[def.model.a])!, terminalPos(p.at[def.model.b])!, +(p.attrs?.ohms ?? 220)); g.add(m);
-      }
-      dyn.add(shadow(g));
+      const g = makePart(p); if (g) dyn.add(shadow(g));
     }
     for (const w of d.wires) {
       const a = terminalPos(w.from), b = terminalPos(w.to); if (!a || !b) continue;
@@ -253,6 +257,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     holes.forEach((h, i) => holeIM.setColorAt(i, !on || busy.has(h) ? cBase : bad.has(h) ? cBad : cArm));
     holeIM.instanceColor!.needsUpdate = true; (holeIM.material as THREE.MeshStandardMaterial).emissive.set(on ? '#1d6b43' : '#000'); (holeIM.material as THREE.MeshStandardMaterial).emissiveIntensity = on ? 0.6 : 0;
   }
+  /** 只让这几个孔 / 针脚亮起来（拖线时提示「这只脚该接到哪」）；null = 都不亮 */
+  const hintG = new THREE.Group(); scene.add(hintG);
+  function lightHoles(set: Set<string> | null) {
+    hintG.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }); hintG.clear();
+    if (set && set.size <= 160) { const geo = new THREE.CylinderGeometry(1.15, 1.15, 0.5, 14), mat = new THREE.MeshBasicMaterial({ color: '#3ad17f', transparent: true, opacity: 0.95, depthTest: false }), im = new THREE.InstancedMesh(geo, mat, set.size), mx = new THREE.Matrix4(); let k = 0; for (const h of set) { const p = terminalPos(h); if (p) { mx.setPosition(p.x, p.y + 0.5, p.z); im.setMatrixAt(k++, mx); } } im.count = k; im.renderOrder = 7; hintG.add(im); }
+    holes.forEach((h, i) => holeIM.setColorAt(i, set?.has(h) ? cArm : cBase));
+    holeIM.instanceColor!.needsUpdate = true; (holeIM.material as THREE.MeshStandardMaterial).emissive.set(set ? '#1d6b43' : '#000'); (holeIM.material as THREE.MeshStandardMaterial).emissiveIntensity = set ? 0.9 : 0;
+  }
   const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down: [number, number] | null = null, grabbed = false;
   const aim = (x: number, y: number) => { const r = canvas.getBoundingClientRect(); ptr.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1); ray.setFromCamera(ptr, camera); };
   /** 页面上这一点底下是什么：元件、导线（哪一头的插头）、孔 */
@@ -303,9 +315,19 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     if (to) { const ring = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.32, 8, 28), glowMat(color, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(b.x, b.y + 0.4, b.z); ring.renderOrder = 8; dragG.add(ring); }
   }
   /** 元件的影子：每只脚一根针，上面一块半透明的身子。ok 决定绿还是红 */
-  function ghost(list: string[], ok = true) {
+  function ghost(list: string[], ok = true, part?: { type: string; attrs?: Record<string, any>; at: Record<string, string> }) {
     wipe(ghostG); const pts = list.map((h) => terminalPos(h)).filter(Boolean) as THREE.Vector3[]; if (!pts.length) return;
     const c = ok ? '#3ad17f' : '#ff5f72';
+    // 有元件本身的模型就用它：半透明、带一点绿 / 红；造不出来再退回方块
+    let real: THREE.Group | null = null;
+    if (part) { try { real = makePart({ id: '__ghost', type: part.type, attrs: part.attrs, at: part.at } as any); } catch { real = null; } for (const t of [leds, live, buttons, screens] as Array<Record<string, unknown>>) delete t.__ghost; }
+    if (real) {
+      real.traverse((o) => { o.userData = {}; const l = o as THREE.Light; if (l.isLight) l.intensity = 0; const m = o as THREE.Mesh; if (!m.isMesh) return; const one = (x: THREE.Material) => { const y = x.clone() as THREE.MeshStandardMaterial; y.transparent = true; y.opacity = 0.88; y.depthWrite = false; if (y.emissive) { y.emissive.set(c); y.emissiveIntensity = 0.75; } return y; }; m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material); m.castShadow = false; });
+      ghostG.add(real);
+      { const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z), halo = new THREE.Mesh(new THREE.BoxGeometry(Math.max(...xs) - Math.min(...xs) + 6, 0.3, Math.max(...zs) - Math.min(...zs) + 6), glowMat(c, 0.38)); halo.position.set((Math.max(...xs) + Math.min(...xs)) / 2, pts[0].y + 0.25, (Math.max(...zs) + Math.min(...zs)) / 2); halo.renderOrder = 6; ghostG.add(halo); }
+      for (const p of pts) { const ring = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.34, 8, 20), glowMat(c, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(p.x, p.y + 0.4, p.z); ghostG.add(ring); }
+      return;
+    }
     for (const p of pts) { const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 8), glowMat(c)); pin.position.set(p.x, p.y + 3, p.z); ghostG.add(pin); const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.25, 8, 20), glowMat(c, 1)); ring.rotation.x = Math.PI / 2; ring.position.set(p.x, p.y + 0.4, p.z); ghostG.add(ring); }
     const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z), w = Math.max(...xs) - Math.min(...xs) + 3.2, d = Math.max(...zs) - Math.min(...zs) + 3.2;
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, 4.5, d), glowMat(c, 0.45)); body.position.set((Math.max(...xs) + Math.min(...xs)) / 2, pts[0].y + 8, (Math.max(...zs) + Math.min(...zs)) / 2); ghostG.add(body);
@@ -347,7 +369,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: Opts) {
     else { camera.position.set(cx - 2, 100 * k, cz + 118 * k); controls.target.set(cx, 8, cz + 2); }
   }
   return {
-    build, setMoment, armHoles, hitAt, holeNear, rubber, ghost, pulse,
+    build, setMoment, armHoles, lightHoles, hitAt, holeNear, rubber, ghost, pulse,
     /** 现在是不是「看内部」 */
     get xrayOn() { return xrayOn; },
     inset(left: number, top: number, bottom: number) { covered = { left, top, bottom }; resize(); },

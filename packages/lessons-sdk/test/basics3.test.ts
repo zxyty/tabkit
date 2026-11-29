@@ -33,3 +33,18 @@ test('供电：四个舵机接板子的 5V 超过 500mA；改接电池后没共�
   const one = await run(L, applyOps(L.start, [1, 2, 3].flatMap((k) => [{ op: 'remove_wire', id: `v${k + 1}` }]) as any)); assert.equal(passed(one, 'supply'), true, '只有一个舵机时带得动：' + why(one));
   console.log(`   开局：${a.checks.find((c: any) => c.promise === 'supply').detail}`);
 });
+
+test('不用 delay：原程序红灯照闪、很快的按键全漏掉；换成 millis 的写法两件事都对', { skip }, async () => {
+  const L = load('25-millis'), a = await run(L);
+  assert.equal(passed(a, 'blink'), true, why(a)); assert.equal(passed(a, 'press'), false, why(a)); assert.equal(passed(a, 'alive'), true, why(a));
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b));
+  console.log('   原程序：' + a.checks.find((c: any) => c.promise === 'press').detail + '\n   millis：' + why(b));
+});
+
+test('读数平滑：读数会跳时原程序在门限上乱闪；平均加回差以后只变一次', { skip }, async () => {
+  const L = load('26-smoothing'), a = await run(L);
+  assert.equal(passed(a, 'steady'), false, why(a)); assert.equal(passed(a, 'dark'), true, why(a)); assert.equal(passed(a, 'on'), true, why(a));
+  const f = after(L, 3), b = await run(L, f.diagram, f.code); assert.equal(b.pass, true, why(b));
+  const calm = await run(L, L.start, L.code, { ...L.lesson.scenarios[0], real: {} }), d = (r: any) => r.checks.find((c: any) => c.promise === 'steady').detail;
+  console.log('   会跳：' + d(a) + '\n   平均加回差：' + d(b) + '\n   读数不跳时的原程序：' + d(calm));
+});

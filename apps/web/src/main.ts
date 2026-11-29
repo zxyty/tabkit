@@ -1,6 +1,6 @@
 // 课程页面：3D 工作台上接线 → 通电（真固件 + 电路求解）→ 回放 → 「为什么」证据链 → 提示 / 修好 → 过关。
 // 用 ?lesson=02 选课（默认第 1 课）。
-import { createScene, terminalPos, layoutBoards, boardIds, stripOf, type Moment } from './scene.ts';
+import { createScene, terminalPos, layoutBoards, boardIds, stripOf, allHoles, type Moment } from './scene.ts';
 import { setupAI } from './ai.ts';
 import { customDefs, addCustom, removeCustom, setReal } from './mylib.ts';
 import { openPartLab } from './partlab.ts';
@@ -19,7 +19,8 @@ const params = new URLSearchParams(location.search);
 /** 自由搭建：?bench=工程号。不跟课程走，工程存在浏览器里 */
 const BENCH = params.has('bench');
 let project: Project | null = null;
-if (BENCH) { project = loadProject(params.get('bench')!) ?? listProjects()[0] ?? newProject('esp32', defs); if (project.id !== params.get('bench')) history.replaceState(null, '', `?bench=${project.id}`); }
+// ?bench=new-uno 这样的链接：直接照某个起点新建一个工程
+if (BENCH) { const fresh = /^new-([a-z0-9]+)$/.exec(params.get('bench') ?? '')?.[1]; project = (fresh && TEMPLATES.some((t) => t.id === fresh) ? newProject(fresh, defs) : null) ?? loadProject(params.get('bench')!) ?? listProjects()[0] ?? newProject('esp32', defs); if (project.id !== params.get('bench')) history.replaceState(null, '', `?bench=${project.id}`); }
 /** 课程表 lessons/curriculum.json 决定分哪几个阶段、先学什么，课号按它算。目录名只是固定的编号：链接和学习记录靠它，挪顺序不改 */
 const dirOf = (k: string) => k.split('/').at(-2)!, keyOf = (dir: string) => `../../../lessons/${dir}/lesson.json`;
 const ORDER = CURRICULUM.stages.flatMap((s) => s.lessons), COURSE = CURRICULUM.stages.filter((s) => !s.project).flatMap((s) => s.lessons);
@@ -316,7 +317,7 @@ function edit(ops: Op[], say?: string) {
 // ── 拖着接：从孔里拉出一根线、拖导线的插头、拖元件（盒子里的，或者板上已有的）──
 // 手还没松开就先算一遍：落点能不能插、接上以后和谁连在一起、会不会短路或者烧东西。
 type Drag = ({ kind: 'newwire'; from: string } | { kind: 'wire'; wire: string; end: 'from' | 'to'; anchor: string } | { kind: 'part'; type: string; attrs: Record<string, any> } | { kind: 'move'; part: string })
-  & { x0: number; y0: number; id: number; touch: boolean; live: boolean; xray: boolean; hole?: string | null; verdict?: Verdict };
+  & { x0: number; y0: number; id: number; touch: boolean; live: boolean; xray: boolean; hole?: string | null; verdict?: Verdict; hint?: string; at?: [number, number] };
 type Verdict = { level: 'ok' | 'warn' | 'bad' | 'none'; text: string; ops?: Op[]; holes?: string[] };
 let drag: Drag | null = null, probing = false, probed: NonNullable<typeof arming> | null = null;
 const AUTO_COLORS = ['#ff9f0a', '#ffd60a', '#30d158', '#0a84ff', '#bf5af2'];
@@ -336,6 +337,44 @@ function autoColor(a: string, b: string): string {
   if (nodes.includes('0') || rails.includes('n')) return '#1c1c1e';
   if (rails.includes('p') || (net.comps as any[]).some((c) => c.kind === 'vsource' && nodes.includes(c.a))) return '#ff453a';
   return AUTO_COLORS[diagram.wires.filter((w) => AUTO_COLORS.includes(w.color ?? '')).length % AUTO_COLORS.length];
+}
+/** 这只脚该接到哪：顺着线头所在的节点找到元件的脚，看它是电源、地、I2C 还是信号，把合适的空孔 / 针脚列出来 */
+function suggest(from: string): { holes: Set<string>; text: string } | null {
+  const terms = (net.nets[net.netOf(from)] ?? []).filter((t) => !/^bb\d*:/.test(t)); if (!terms.length) return null;
+  if (terms.some((t) => defs[diagram.parts.find((p) => p.id === t.split(':')[0])?.type ?? '']?.mcu)) return null;      // 已经接到开发板上了，不用再提示
+  let role = '', who = '';
+  for (const t of terms) { const [pid, pin] = t.split(':'), p = diagram.parts.find((x) => x.id === pid), mm: any = p && defs[p.type]?.model; if (!mm) continue;
+    const key = Object.entries({ ...(mm.pins ?? {}), ...Object.fromEntries(['vcc', 'gnd', 'in', 'pos', 'neg'].filter((k) => typeof mm[k] === 'string').map((k) => [k, mm[k]])) }).find(([, v]) => v === pin)?.[0];
+    const r = key === 'gnd' || key === 'neg' ? 'gnd' : key === 'vcc' || key === 'pos' ? (mm.kind === 'battery' ? '' : 'vcc') : key === 'sda' || key === 'scl' ? key : key && ['sig', 'trig', 'echo', 'data', 'in'].includes(key) ? 'signal' : '';
+    if (r) { role = r; const pd = defs[p!.type].pins?.find((q: any) => q.id === pin); who = `${T(defs[p!.type].name)}的${pd?.name ? String(T(pd.name)).split('（')[0] : pin}`; break; } }
+  if (!role) return null;
+  const board = diagram.parts.find((p) => defs[p.type]?.mcu), uno = board && defs[board.type].mcu.core === 'avr' ? board.id : null, taken = occupied();
+  const all = [...allHoles(), ...(uno ? defs[board!.type].pins.map((q: any) => `${uno}:${q.id}`) : [])].filter((h) => !taken.has(h) && terminalPos(h));
+  const plus = new Set((net.comps as any[]).filter((c) => c.kind === 'vsource').map((c) => c.a));
+  let holes: string[] = [], text = '';
+  if (role === 'gnd') { holes = all.filter((h) => net.netOf(h) === '0'); text = `${who}要接地：亮着的地方都是地`; }
+  else if (role === 'vcc') { holes = all.filter((h) => plus.has(net.netOf(h))); text = `${who}要接电源：亮着的地方有电（看清是几伏）`; }
+  else if (role === 'sda' || role === 'scl') { if (!uno) return null; const pin = `${uno}:${role === 'sda' ? 'A4' : 'A5'}`; holes = all.filter((h) => net.netOf(h) === net.netOf(pin)); text = `${who}：Uno 上 ${role === 'sda' ? 'SDA 是 A4' : 'SCL 是 A5'}`; }
+  else { if (!uno) return null; holes = all.filter((h) => /:D([2-9]|1[0-3])$/.test(h)); text = `${who}：接到开发板的数字脚（亮着的都行，程序里写同一个号）`; }
+  return holes.length ? { holes: new Set(holes), text } : null;
+}
+/** 触屏上手指会盖住落点：在手指上方放一面放大镜，照着落点周围 */
+const loupe = el('canvas', { id: 'loupe', width: 300, height: 300, hidden: true }) as HTMLCanvasElement; document.body.append(loupe);
+function loupeLoop() {
+  const d = drag; if (!d?.live || !d.at) { if (d?.live) requestAnimationFrame(loupeLoop); return; }
+  const cv = $('scene') as HTMLCanvasElement, r = cv.getBoundingClientRect(), k = cv.width / r.width, [x, y] = d.at, half = 34, g = loupe.getContext('2d')!;
+  g.fillStyle = '#101013'; g.fillRect(0, 0, 300, 300);
+  try { g.drawImage(cv, (x - r.left - half) * k, (y - r.top - half) * k, half * 2 * k, half * 2 * k, 0, 0, 300, 300); } catch { /* 画不出来就空着 */ }
+  g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(150, 128); g.lineTo(150, 172); g.moveTo(128, 150); g.lineTo(172, 150); g.stroke();
+  const size = 132, left = Math.max(8, Math.min(innerWidth - size - 8, x - size / 2)), top = y - size - 78;
+  loupe.hidden = false; loupe.style.left = left + 'px'; loupe.style.top = (top < 8 ? Math.min(innerHeight - size - 8, y + 70) : top) + 'px';
+  requestAnimationFrame(loupeLoop);
+}
+/** 自由搭建：要不要像实物一样（按键会弹、读数会跳、USB 供电有上限）。改了以后重新载入，检查项跟着变 */
+function realRow() {
+  const r = ((scenario as any).real ??= {}) as Record<string, boolean>;
+  const box = (k: string, label: string, title: string) => { const i = el('input', { type: 'checkbox', checked: !!r[k] }) as HTMLInputElement; i.onchange = () => { r[k] = i.checked; persist(); location.reload(); }; return el('label', { class: 'realopt', title }, i, label); };
+  return el('div', { class: 'srow realrow' }, el('span', { class: 'dim' }, '像实物一样：'), box('bounce', '按键会弹', '按下、松开的几毫秒里触点会通断好几次'), box('noise', '读数会跳', '模拟输入的读数在几个数之间跳'), box('supply', '供电有上限', '开发板自己加上电源脚往外供的，超过 USB 的 500mA 就报出来'));
 }
 function judge(d: Drag, hole: string | null): Verdict {
   const isPart = d.kind === 'part' || d.kind === 'move';
@@ -367,7 +406,7 @@ function judge(d: Drag, hole: string | null): Verdict {
   let found: ReturnType<Circuit['preflight']> = []; try { found = new Circuit(structuredClone(n2.comps)).preflight(); } catch { /* 算不出来就不预判 */ }
   const fresh = found.find((f) => !pre.some((q) => q.id === f.id && q.over === f.over));
   if (fresh) { const label = (n2.comps as any[]).find((c) => c.id === fresh.id)?.label ?? fresh.id, unit = fresh.over.startsWith('v') ? 'V' : 'A'; return { level: 'warn', text: `这样接，${label}会超限：${fmt(fresh.value, unit)}，它最多 ${fmt(fresh.rated, unit)}`, ops, holes }; }
-  return { level: 'ok', text: isPart ? `放在${describe(hole)}` : `接到${describe(b)}`, ops, holes };
+  return { level: 'ok', text: isPart ? `放在${describe(hole)}` : `接到${/^[A-Za-z0-9]/.test(describe(b)) ? ' ' : ''}${describe(b)}`, ops, holes };
 }
 function onGrab(hit: { part?: string; wire?: string; end?: 'from' | 'to'; hole?: string; near: string | null }, e: PointerEvent): boolean {
   if (busy || demo || arming || drag) return false;
@@ -392,19 +431,19 @@ function boxGrab(e: PointerEvent, click: () => void) {
 function watchDrag() {
   const move = (e: PointerEvent) => {
     const d = drag; if (!d || e.pointerId !== d.id) return;
-    if (!d.live) { if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 7) return; d.live = true; cancelArm(); setXray(true); document.body.classList.add('dragging'); }
+    if (!d.live) { if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 7) return; d.live = true; cancelArm(); setXray(true); document.body.classList.add('dragging'); if (d.kind === 'newwire' || d.kind === 'wire') { const s = suggest(d.kind === 'newwire' ? d.from : d.anchor); if (s) { d.hint = s.text; scene.lightHoles(s.holes); } } if (d.touch) loupeLoop(); }
     // 触屏上手指会盖住孔：落点取手指上方一截
     const x = e.clientX, y = d.touch ? e.clientY - 46 : e.clientY, hole = scene.holeNear(x, y, d.touch ? 26 : 18);
     if (hole !== d.hole || !d.verdict) { d.hole = hole; d.verdict = judge(d, hole); scene.strip(hole); }
-    const v = d.verdict, color = v.level === 'bad' ? '#ff5f72' : v.level === 'warn' ? '#ffb340' : '#3ad17f';
-    if (d.kind === 'part' || d.kind === 'move') scene.ghost(v.holes ?? [], v.level !== 'bad' && v.level !== 'warn'); else scene.rubber(d.kind === 'newwire' ? d.from : d.anchor, hole, [x, y], color);
+    d.at = [x, y]; const v = d.verdict.level === 'none' && d.hint ? { ...d.verdict, text: d.hint } : d.verdict, color = v.level === 'bad' ? '#ff5f72' : v.level === 'warn' ? '#ffb340' : '#3ad17f';
+    if (d.kind === 'part' || d.kind === 'move') { const op = v.ops?.[0] as any, moved = d.kind === 'move' ? diagram.parts.find((p) => p.id === d.part) : null, shape = op?.part ? op.part : moved && op?.at ? { type: moved.type, attrs: moved.attrs, at: op.at } : undefined; scene.ghost(v.holes ?? [], v.level !== 'bad' && v.level !== 'warn', shape); } else scene.rubber(d.kind === 'newwire' ? d.from : d.anchor, hole, [x, y], color);
     dragTip.hidden = false; dragTip.textContent = v.text; dragTip.className = v.level; const w = dragTip.offsetWidth;
-    dragTip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px'; dragTip.style.top = Math.max(8, y - (d.touch ? 64 : 46)) + 'px';
+    dragTip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2)) + 'px'; dragTip.style.top = Math.max(8, y - (d.touch ? 64 : d.kind === 'part' || d.kind === 'move' ? 70 : 46)) + 'px';
   };
   const done = (drop: boolean) => {
     const d = drag; removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); removeEventListener('pointerdown', second, true);
     drag = null; if (!d) return;
-    scene.rubber(null, null, null); scene.ghost([]); dragTip.hidden = true; document.body.classList.remove('dragging');
+    scene.rubber(null, null, null); scene.ghost([]); scene.lightHoles(null); dragTip.hidden = true; loupe.hidden = true; document.body.classList.remove('dragging');
     if (!d.live) return;
     setXray(d.xray); scene.strip(null);
     const v = d.verdict;
@@ -412,7 +451,7 @@ function watchDrag() {
     edit(v.ops, v.level === 'warn' ? v.text : undefined); blip(v.level === 'ok');
     for (const h of v.holes ?? [d.hole!]) scene.pulse(h, v.level === 'ok' ? '#3ad17f' : '#ffb340');
     if (d.kind === 'part') { const id = (v.ops[0] as any).part?.id; if (id) { selected = { part: id }; scene.select(id); setRight('part'); } }
-    if (BENCH && !hasCode && !busy) start();                                                  // 没有程序的电路：接上就通电，灯当场亮
+    if (BENCH && !isEsp && !busy) start();                                                    // 接上就通电：没有程序的电路和 Uno 都很快；ESP32 要算好几秒，还是等人点
   };
   const up = (e: PointerEvent) => { if (drag && e.pointerId === drag.id) done(true); }, cancel = () => done(false);
   const second = (e: PointerEvent) => { if (drag && e.pointerId !== drag.id) done(false); };   // 第二根手指落下来：是要缩放，不是要拖
@@ -767,7 +806,7 @@ function flashTab(name: string) { const b = document.querySelector<HTMLElement>(
 /** 把现在的样子存进工程（每改一步都存） */
 function persist() {
   if (!BENCH || !project || demo) return;
-  project = { ...project, diagram, code: hasCode ? source : null, seconds: scenario.run, steps: scenario.steps ?? [] };
+  project = { ...project, diagram, code: hasCode ? source : null, seconds: scenario.run, steps: scenario.steps ?? [], real: scenario.real ?? {} } as any;
   if (!saveProject(project)) toast('这个浏览器存不了工程（可能禁用了存储）。用「导出」把它存成文件');
 }
 /** AI 做的元件在现实里有没有：只有人能填。四种：没核实、有现成货（要写型号）、要自己拼（要写清单）、只能仿真 */
@@ -810,7 +849,7 @@ function setBoard(type: string | null) {
   const esp = type === 'esp32-c3-devkitm-1', at = esp ? espPlacement(defs[type!]) : undefined, taken = occupied();
   if (at && Object.values(at).some((h) => taken.has(h) && !mcu.some((id) => Object.values(diagram.parts.find((p) => p.id === id)!.at ?? {}).includes(h)))) { toast('ESP32 要插在第 3–17 列的 b 行和 i 行，那里现在有东西，先挪开'); return; }
   diagram = { parts: [...diagram.parts.filter((p) => !mcu.includes(p.id)), ...(type ? [{ id: esp ? 'esp' : 'uno', type, ...(at ? { at } : {}) }] : [])], wires: diagram.wires.filter((w) => !gone(w.from) && !gone(w.to)) };
-  project = { ...project!, diagram, code: type ? (esp ? DEFAULT_CODE.micropython : DEFAULT_CODE.arduino) : null, seconds: scenario.run, steps: scenario.steps ?? [] };
+  project = { ...project!, diagram, code: type ? (esp ? DEFAULT_CODE.micropython : DEFAULT_CODE.arduino) : null, seconds: scenario.run, steps: scenario.steps ?? [], real: scenario.real ?? {} } as any;
   saveProject(project); location.reload();
 }
 const picked = { ohms: 220, color: 'red', wire: '#ff453a' };
@@ -833,7 +872,7 @@ function renderBenchNav() {
   const steps = (scenario.steps ?? []) as any[], buttons = diagram.parts.filter((p) => defs[p.type]?.model?.kind === 'switch'), sensors = diagram.parts.filter((p) => defs[p.type]?.model?.device === 'aht20');
   const script = (seconds: number, list: any[]) => { scenario.run = Math.max(1, Math.min(60, seconds || 5)); scenario.steps = list.filter((q) => q.at < scenario.run).sort((a, b) => a.at - b.at); scenario.name = { 'zh-CN': `通电 ${scenario.run} 秒` }; run = null; cursor = 0; persist(); render(); };
   const num = (value: number, on: (v: number) => void, attrs: any = {}) => { const i = el('input', { class: 'field num', type: 'number', value, step: 0.1, min: 0, ...attrs }) as HTMLInputElement; i.onchange = () => on(+i.value); return i; };
-  put($('scriptBox'), el('div', { class: 'srow' }, '通电', num(scenario.run, (v) => script(v, steps), { step: 1, min: 1, max: 60, 'aria-label': '通电多少秒' }), '秒'),
+  put($('scriptBox'), realRow(), el('div', { class: 'srow' }, '通电', num(scenario.run, (v) => script(v, steps), { step: 1, min: 1, max: 60, 'aria-label': '通电多少秒' }), '秒'),
     ...steps.map((st, k) => el('div', { class: 'srow' }, '第', num(st.at, (v) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, at: v } : q))), { 'aria-label': '第几秒' }), '秒',
       ...(st.press ? [el('span', {}, `按一下 ${st.press}`)] : typeof st.type === 'string' ? (() => { const i = el('input', { class: 'field grow', value: st.type, maxlength: 200, placeholder: '发给板子的一行字', 'aria-label': '往串口发的字' }) as HTMLInputElement; i.onchange = () => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, type: i.value } : q))); return [el('span', {}, '往串口发'), i]; })() : st.attr != null ? (() => { const ctl = (defs[diagram.parts.find((p) => p.id === st.set)?.type ?? '']?.controls ?? []).find((c: any) => c.attr === st.attr), change = (value: any) => script(scenario.run, steps.map((q, n) => (n === k ? { ...q, value } : q)));
         if (ctl?.kind === 'choice') { const sel = el('select', { class: 'field', 'aria-label': ctl.label }, ...ctl.options.map(([v, t]: any) => el('option', { value: v, selected: String(v) === String(st.value) }, String(t).split('（')[0]))) as HTMLSelectElement; sel.onchange = () => change(isNaN(+sel.value) ? sel.value : +sel.value); return [el('span', {}, `${st.set} ${ctl.label}`), sel]; }

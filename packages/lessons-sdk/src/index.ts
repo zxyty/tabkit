@@ -126,7 +126,7 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     }
     if (x.light) {
       const ons = lights[x.light]?.filter(([, b], i, a) => b > 0.05 && (i === 0 || a[i - 1][1] <= 0.05)).length ?? 0;
-      return { ...x, pass: ons >= x.toggles[0] && ons <= x.toggles[1], count: ons, detail: `亮了 ${ons} 次（要求 ${x.toggles[0]}–${x.toggles[1]} 次）` };
+      return { ...x, pass: ons >= x.toggles[0] && ons <= x.toggles[1], count: ons, detail: `亮了 ${ons} 次（要求 ${x.toggles[0] === x.toggles[1] ? x.toggles[0] : x.toggles[0] + '–' + x.toggles[1]} 次）` };
     }
     if (x.soil_keep || x.pump_burst != null || x.pump_limit || x.soil_says) {            // 浇花项目的几种检查
       const g = sim.events.filter((e) => e.kind === 'garden') as any[]; if (!g.length) return { ...x, pass: false, detail: '这个情景里没有花盆' };
