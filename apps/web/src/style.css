@@ -231,3 +231,20 @@ button.term:hover, button.term:focus-visible { color: #fff; border-bottom-style:
 .quiz .opt:hover:not(:disabled) { background: rgba(255,255,255,.06); } .quiz .opt:disabled { cursor: default; opacity: .6; }
 .quiz .opt.right { opacity: 1; border-color: var(--green); color: var(--green); } .quiz .opt.wrong { opacity: 1; border-color: #ff6961; color: #ff6961; }
 .quiz .qwhy { margin: 6px 0 0; color: var(--dim); font-size: 12px; }
+
+/* 实物接线清单：每一步能勾；打印时只印这张单子，白纸黑字 */
+#bom ol.ticks { list-style: none; padding-left: 0; } #bom ol.ticks label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: start; padding: 3px 0; cursor: pointer; } #bom ol.ticks input { margin: 4px 0 0; width: 14px; height: 14px; }
+#bom ol.ticks input:checked + span { color: #7d7d86; text-decoration: line-through; } #bom .warn { margin: 0 0 10px; } .printonly { display: none; }
+@media print {
+  html, body { background: #fff !important; height: auto !important; overflow: visible !important; } body > *:not(#bom) { display: none !important; }
+  #bom { position: static !important; display: block !important; width: auto !important; max-width: none !important; max-height: none !important; margin: 0; border: 0 !important; background: #fff !important; overflow: visible !important; }
+  #bom::backdrop { display: none; } #bom header { display: none !important; } #bom .bbody { overflow: visible !important; padding: 0 !important; } #bom, #bom * { color: #000 !important; border-color: #999 !important; }
+  #bom .printonly { display: block; margin: 0 0 10px; font-size: 18px; } #bom .warn { background: none !important; border: 1px solid #999; padding: 6px 8px; } #bom ol.ticks li { break-inside: avoid; } #bom ol.ticks input:checked + span { text-decoration: none; }
+}
+/* 真板的串口 */
+#rserial { width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid rgba(255,255,255,.14); border-radius: 16px; background: #17171b; color: #e6e6ea; overflow: hidden; } #rserial::backdrop { background: rgba(0,0,0,.55); }
+#rserial .bwrap { display: flex; flex-direction: column; max-height: calc(100vh - 32px); } #rserial header { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; } #rserial header h3 { margin: 0; flex: 1; font-size: 16px; } #rserial .bbody { overflow: auto; padding: 0 16px 16px; font-size: 13px; line-height: 1.6; }
+#rserial h4 { margin: 16px 0 6px; font-size: 13px; color: #c9c9d0; } #rserial ol { margin: 0; padding-left: 20px; font-size: 12.5px; line-height: 1.7; color: #cfcfd6; } #rserial .dim { color: #9a9aa4; font-size: 12px; } #rserial p { margin: 0 0 8px; }
+#rserial .rsbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } #rserial .rsbar input.field { flex: 1; min-width: 0; } #rserial .rsspeed { display: flex; align-items: center; gap: 6px; color: #9a9aa4; } #rserial .rsspeed select { width: auto; }
+#rserial .rsstatus { color: #9a9aa4; font-size: 12px; margin: 0 0 6px; } #rserial .rsout { margin: 0; height: 220px; overflow: auto; padding: 10px 12px; border-radius: 10px; background: #0f0f12; border: 1px solid rgba(255,255,255,.08); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
+#rserial .rsout.sim { height: auto; max-height: 160px; margin-top: 6px; } #rserial details { margin-top: 8px; } #rserial summary { cursor: pointer; color: #9a9aa4; font-size: 12px; } #rserial .warn { margin: 0 0 8px; }

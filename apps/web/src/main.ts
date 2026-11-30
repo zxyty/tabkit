@@ -14,6 +14,7 @@ import { applyOps, type Op, type Run, type Step, type Firmware } from '../../../
 
 import CURRICULUM from '../../../lessons/curriculum.json';
 import { gloss as glossRaw, quizBox } from './gloss.ts';
+import { openRealSerial, guessBaud } from './rserial.ts';
 const LESSONS = import.meta.glob('../../../lessons/*/lesson.json', { eager: true, import: 'default' }) as Record<string, any>;
 const STARTS = import.meta.glob('../../../lessons/*/start.json', { eager: true, import: 'default' }) as Record<string, any>;
 const RAW = import.meta.glob('../../../lessons/*/*.{ino,hex,py}', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -99,6 +100,7 @@ put($('views'), ...(isEsp ? [['desk', '桌面'], ['esp', '开发板'], ['top', '
   scenario.car ? el('button', { 'data-v': 'field', 'aria-pressed': 'false', title: '小车在地上跑的那块场地', onclick: () => setView('field') }, '场地') : null,
   el('button', { id: 'xrayBtn', class: 'xray', 'aria-pressed': 'false', title: '把面包板里面的金属片显示出来', onclick: () => setXray(!xray) }, '看内部'),
   el('button', { id: 'schBtn', class: 'xray', title: '同一个电路画成原理图：只看谁和谁连着', onclick: () => openSchematic() }, '原理图'),
+  el('button', { id: 'bomBtn', class: 'xray', title: '照着在真的板子上接：要买什么、元件插哪、每根线从哪到哪', onclick: () => openBom() }, '清单'),
   el('button', { id: 'meterBtn', class: 'xray', 'aria-pressed': 'false', title: '两支表笔：量任意两点之间的电压，看它们通不通', onclick: () => toggleMeter() }, '万用表'),
   lesson.guide ? el('button', { class: 'xray', onclick: () => showGuide(0) }, '讲解') : null);
 if (!hasCode) (document.querySelector('[data-rt="code"]') as HTMLElement).hidden = true;
@@ -346,10 +348,10 @@ function renderField() {
 const meter: { on: boolean; red: string | null; black: string | null; next: 'red' | 'black'; shown: string } = { on: false, red: null, black: null, next: 'red', shown: '' };
 const meterBox = el('div', { id: 'meter', hidden: true }); document.querySelector('.stage')!.append(meterBox);
 /** 一个孔 / 针脚的短名字 */
-function spot(t: string | null): string {
+function spot(t: string | null, d: Diagram = diagram): string {
   if (!t) return '还没放：点一个孔';
-  const [pid, pin] = t.split(':'), bbm = /^([a-j])(\d+)$/.exec(pin), rail = /^([tb])([pn])\.(\d+)$/.exec(pin), p = diagram.parts.find((x) => x.id === pid), n = /^bb(\d+)$/.exec(pid)?.[1];
-  const where = bbm ? `${bbm[1]}${bbm[2]}（第 ${bbm[2]} 列）` : rail ? `${rail[1] === 't' ? '上' : '下'}面${rail[2] === 'p' ? '红色（＋）' : '蓝色（−）'}电源轨` : p && defs[p.type] ? `${T(defs[p.type].short ?? defs[p.type].name)} 的 ${pin}` : t;
+  const [pid, pin] = t.split(':'), bbm = /^([a-j])(\d+)$/.exec(pin), rail = /^([tb])([pn])\.(\d+)$/.exec(pin), p = d.parts.find((x) => x.id === pid), n = /^bb(\d+)$/.exec(pid)?.[1];
+  const where = bbm ? `${bbm[1]}${bbm[2]}（第 ${bbm[2]} 列）` : rail ? `${rail[1] === 't' ? '上' : '下'}面${rail[2] === 'p' ? '红色（＋）' : '蓝色（−）'}电源轨` : p && defs[p.type] ? `${T(defs[p.type].short ?? defs[p.type].name)} 的 ${/^GND[0-9]+$/.test(pin) ? 'GND（板上有好几只 GND，接哪只都行）' : pin}` : t;
   return (n ? `第 ${n} 块板 ` : '') + where;
 }
 function toggleMeter(on = !meter.on) {
@@ -374,18 +376,18 @@ function renderMeter(m: ReturnType<typeof momentAt>) {
 
 // ── 采购清单和接线表：把搭好的东西搬到实物上要用的两张单子 ──
 const CN_COLOR: Record<string, string> = { red: '红色', green: '绿色', yellow: '黄色', blue: '蓝色', white: '白色', '#ff453a': '红', '#1c1c1e': '黑', '#ffd60a': '黄', '#30d158': '绿', '#0a84ff': '蓝', '#ff9f0a': '橙', '#f2f2f7': '白', '#bf5af2': '紫' };
-function shoppingList() {
+function shoppingList(d: Diagram = diagram) {
   const rows = new Map<string, { name: string; spec: string; n: number; search: string; price: number | null; note: string }>();
-  for (const p of diagram.parts) {
+  for (const p of d.parts) {
     const def = defs[p.type]; if (!def) continue; const a = attrsOf(def, p);
     const spec = p.type === 'resistor' ? fmt(+a.ohms, 'Ω') : Object.keys(def.variants ?? {}).filter((k) => k !== 'default' && k !== 'labels').map((k) => def.variants[k]?.[a[k]]?.label ?? CN_COLOR[a[k]] ?? String(a[k] ?? '')).filter(Boolean).join(' ');
-    const key = p.type + '|' + spec, r = rows.get(key) ?? { name: T(def.name), spec, n: 0, search: !def.buy?.search ? '' : !spec ? T(def.buy.search) : /d+(.d+)?s*[uµnp]F/i.test(T(def.buy.search)) ? T(def.buy.search).replace(/d+(.d+)?s*[uµnp]F/i, spec.split('（')[0]) : `${T(def.buy.search)} ${spec}`, price: def.buy?.price_cny ?? null, note: def.ai ? 'AI 做的元件：市面上有没有、参数对不对，要自己核实' : def.mcu ? '带一根 USB 线' : '' };
+    const key = p.type + '|' + spec, r = rows.get(key) ?? { name: T(def.name), spec, n: 0, search: !def.buy?.search ? '' : !spec ? T(def.buy.search) : /\d+(\.\d+)?\s*[uµnp]F/i.test(T(def.buy.search)) ? T(def.buy.search).replace(/\d+(\.\d+)?\s*[uµnp]F/i, spec.split('（')[0]) : `${T(def.buy.search)} ${spec}`, price: def.buy?.price_cny ?? null, note: def.ai ? 'AI 做的元件：市面上有没有、参数对不对，要自己核实' : def.mcu ? '带一根 USB 线' : '' };
     r.n++; rows.set(key, r);
   }
-  if (diagram.wires.length) rows.set('wire', { name: '杜邦线（公对公）', spec: '约 20cm', n: diagram.wires.length, search: '杜邦线 公对公 20cm', price: 0.1, note: '一般成排卖，40 根一排' });
+  const loose = d.wires.filter((w) => !(w as any).solder).length; if (loose) rows.set('wire', { name: '杜邦线（公对公）', spec: '约 20cm', n: loose, search: '杜邦线 公对公 20cm', price: 0.1, note: '一般成排卖，40 根一排' });
   const list = [...rows.values()], total = list.reduce((s, r) => s + (r.price ?? 0) * r.n, 0), unpriced = list.filter((r) => r.price == null).length;
-  const wiring = diagram.wires.map((w) => `${CN_COLOR[w.color ?? ''] ? CN_COLOR[w.color!] + '线' : '导线'}：${spot(w.from)} → ${spot(w.to)}`);
-  const placing = diagram.parts.filter((p) => p.at && !defs[p.type]?.breadboard).map((p) => `${T(defs[p.type].name)}${p.type === 'resistor' ? ' ' + fmt(+attrsOf(defs[p.type], p).ohms, 'Ω') : ''}（${p.id}）：${Object.entries(p.at!).map(([pin, h]) => { const nm = defs[p.type].pins?.find((q: any) => q.id === pin)?.name; return `${nm ? String(T(nm)).split('：')[0] : pin + ' 脚'}插 ${spot(h).split('（')[0]}`; }).join('，')}`);
+  const wiring = d.wires.map((w) => (w as any).solder ? `焊锡：把 ${spot(w.from, d).split('（')[0]} 和 ${spot(w.to, d).split('（')[0]} 这两个相邻的焊盘焊在一起` : `${CN_COLOR[w.color ?? ''] ? CN_COLOR[w.color!] + '线' : '导线'}：${spot(w.from, d)} → ${spot(w.to, d)}`);
+  const placing = d.parts.filter((p) => p.at && !defs[p.type]?.breadboard).map((p) => `${T(defs[p.type].name)}${p.type === 'resistor' ? ' ' + fmt(+attrsOf(defs[p.type], p).ohms, 'Ω') : ''}（${p.id}）：${Object.entries(p.at!).map(([pin, h]) => { const nm = defs[p.type].pins?.find((q: any) => q.id === pin)?.name; return `${nm ? String(T(nm)).split('：')[0] : pin + ' 脚'}插 ${spot(h, d).split('（')[0]}`; }).join('，')}`);
   return { list, total, unpriced, wiring, placing };
 }
 /** 原理图：同一个电路，只画「谁和谁连着」。白纸黑线，和书上、手册上的画法一样 */
@@ -475,16 +477,19 @@ function openBom() {
   const csv = '﻿' + [['名称', '规格', '数量', '搜索词', '参考单价（元）', '备注'], ...b.list.map((r) => [r.name, r.spec, r.n, r.search, r.price ?? '', r.note])].map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const text = [`${name} · 采购清单`, ...b.list.map((r) => `- ${r.name}${r.spec ? ' ' + r.spec : ''} × ${r.n}${r.search ? `（搜「${r.search}」）` : ''}`), '', '怎么插', ...b.placing.map((s, i) => `${i + 1}. ${s}`), '', '怎么接线', ...b.wiring.map((s, i) => `${i + 1}. ${s}`)].join('\n');
   const dlg = (document.getElementById('bom') ?? el('dialog', { id: 'bom' })) as HTMLDialogElement; if (!dlg.isConnected) document.body.append(dlg);
-  put(dlg, el('div', { class: 'bwrap' }, el('header', {}, el('h3', {}, '采购清单和接线表'),
+  put(dlg, el('div', { class: 'bwrap' }, el('header', {}, el('h3', {}, BENCH ? '采购清单和接线表' : '实物接线清单'),
+    el('button', { class: 'small', id: 'bomPrint', title: '打印出来，接一根勾一根', onclick: () => window.print() }, '打印'),
     el('button', { class: 'small', onclick: () => { navigator.clipboard?.writeText(text).then(() => toast('已经复制成文字'), () => toast('复制不了，用「下载表格」')); } }, '复制成文字'),
     el('button', { class: 'small', onclick: () => { const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: `${name}-采购清单.csv` }); a.click(); } }, '下载表格'),
     el('button', { class: 'small primary', onclick: () => dlg.close() }, '关闭')),
     el('div', { class: 'bbody' },
+      el('h2', { class: 'printonly' }, `${name} · 实物接线清单`),
+      BENCH ? null : el('p', { class: run?.pass ? 'dim' : 'warn' }, run?.pass ? '下面是你现在板上、已经过关的接法。照着它在真的板子上接：先插元件，再一根一根接线；全部接完、对过一遍，最后才插 USB 线或者装电池。' : '这一课还没过关。下面列的是你现在板上的接法，不一定对——过关以后再照着接实物。'),
       el('table', {}, el('thead', {}, el('tr', {}, ...['名称', '规格', '数量', '搜这个词', '参考价'].map((h) => el('th', {}, h)))),
         el('tbody', {}, ...b.list.map((r) => el('tr', {}, el('td', {}, r.name, r.note ? el('div', { class: 'dim' }, r.note) : null), el('td', {}, r.spec), el('td', { class: 'n' }, `× ${r.n}`), el('td', {}, r.search), el('td', { class: 'n' }, r.price == null ? '—' : `¥${(r.price * r.n).toFixed(2)}`))))),
       el('p', { class: 'dim' }, `合计大约 ¥${b.total.toFixed(1)}${b.unpriced ? `（有 ${b.unpriced} 样没有参考价，没算进去）` : ''}。价格是元件说明里写的参考价，不是报价；搜索词只是帮你找到同类的东西，买之前对一下型号和引脚。电阻、LED、杜邦线这些通常成包卖。`),
-      b.placing.length ? el('h4', {}, '怎么插（孔的编号印在面包板上）') : null, b.placing.length ? el('ol', {}, ...b.placing.map((s) => el('li', {}, s))) : null,
-      b.wiring.length ? el('h4', {}, `怎么接线（${b.wiring.length} 根）`) : null, b.wiring.length ? el('ol', {}, ...b.wiring.map((s) => el('li', {}, s))) : null,
+      b.placing.length ? el('h4', {}, '怎么插（孔的编号印在面包板上）') : null, b.placing.length ? el('ol', { class: 'ticks' }, ...b.placing.map((s) => el('li', {}, el('label', {}, el('input', { type: 'checkbox' }), el('span', {}, s))))) : null,
+      b.wiring.length ? el('h4', {}, `怎么接线（${b.wiring.length} 根）`) : null, b.wiring.length ? el('ol', { class: 'ticks' }, ...b.wiring.map((s) => el('li', {}, el('label', {}, el('input', { type: 'checkbox' }), el('span', {}, s))))) : null,
       el('p', { class: 'dim' }, '搬到实物上之前，先读一遍每个元件面板里「和实物不同的地方」：有的模块针序各家不一样，要看板上的丝印。'))));
   if (!dlg.open) dlg.showModal();
 }
@@ -873,7 +878,7 @@ function renderCode() {
   const errBox = buildErr ? el('div', { class: 'warn' }, el('b', {}, '编译没通过'), ...(buildErr.errors.length ? buildErr.errors.slice(0, 6).map((e) => el('p', {}, `第 ${e.line} 行：${e.text}`)) : [el('p', {}, buildErr.text.slice(0, 300))])) : buildNote && !isEsp ? el('p', { class: 'dim' }, buildNote) : null;
   put(box, el('p', { class: 'sub' }, `${codeFile}：板子上跑的 ${isEsp ? 'MicroPython' : 'Arduino'} 程序。${editing ? `改完点「用这份代码」，再通电${isEsp ? '' : '（会先编译成固件）'}。` : '红色标出的是证据链或报错指到的行。'}`), errBox,
     !isEsp && BENCH ? el('p', { class: 'dim' }, '能 #include 的库：Wire.h（I2C：SDA 是 A4，SCL 是 A5）、SPI.h、EEPROM.h、SoftwareSerial.h，Servo.h（舵机，占用定时器 1，9 和 10 脚的 PWM 不能用），以及 Tabkit 自带的小驱动 Tabkit_OLED.h（OLED 屏）、Tabkit_AHT20.h（温湿度传感器）、Tabkit_DHT11.h（DHT11）。超声波测距不用库，pulseIn 就行。别的第三方库现在还用不了。') : null,
-    el('div', { class: 'codebar' }, ...(editing ? [el('button', { class: 'small primary', onclick: save }, '用这份代码'), el('button', { class: 'small', onclick: () => { box.dataset.editing = ''; renderCode(); } }, '不改了')] : [!isEsp ? el('button', { class: 'small', id: 'flashBtn', disabled: busy, title: '把这份程序写进真的 Arduino Uno', onclick: () => openFlash() }, '烧进真板子') : null, el('button', { class: 'small', disabled: busy, onclick: () => { box.dataset.editing = '1'; renderCode(); (box.querySelector('textarea') as HTMLTextAreaElement)?.focus(); } }, '改代码'), source !== startCode ? el('button', { class: 'small', disabled: busy, onclick: () => setCode(startCode) }, '恢复成一开始的') : null])),
+    el('div', { class: 'codebar' }, ...(editing ? [el('button', { class: 'small primary', onclick: save }, '用这份代码'), el('button', { class: 'small', onclick: () => { box.dataset.editing = ''; renderCode(); } }, '不改了')] : [!isEsp ? el('button', { class: 'small', id: 'flashBtn', disabled: busy, title: '把这份程序写进真的 Arduino Uno', onclick: () => openFlash() }, '烧进真板子') : null, el('button', { class: 'small', id: 'rserialBtn', title: '程序烧进真板子以后，在这里看它打印的字', onclick: () => openRealSerial({ baud: guessBaud(source, isEsp), esp: isEsp, sim: run ? run.events.filter((e: any) => e.kind === 'serial' && !e.error).map((e: any) => String(e.text).trimEnd()).join(String.fromCharCode(10)) : '' }) }, '真板的串口'), el('button', { class: 'small', disabled: busy, onclick: () => { box.dataset.editing = '1'; renderCode(); (box.querySelector('textarea') as HTMLTextAreaElement)?.focus(); } }, '改代码'), source !== startCode ? el('button', { class: 'small', disabled: busy, onclick: () => setCode(startCode) }, '恢复成一开始的') : null])),
     editing ? area : listing, serial);
 }
 function renderRight() { if (rightTab === 'why') renderWhy(); else if (rightTab === 'part') renderPart(); else if (rightTab === 'code') renderCode(); }

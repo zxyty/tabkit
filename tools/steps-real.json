@@ -1,0 +1,21 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-list",
+  "wait": 1200,
+  "js": "document.getElementById('bomBtn').click(); await new Promise(r => setTimeout(r, 400)); const d = document.getElementById('bom'); const r1 = { open: d.open, title: d.querySelector('h3').textContent, warn: d.querySelector('.bbody > .warn')?.textContent.slice(0, 30), rows: d.querySelectorAll('tbody tr').length, steps: [...d.querySelectorAll('ol.ticks li')].map(x => x.textContent), boxes: d.querySelectorAll('ol.ticks input[type=checkbox]').length, print: !!document.getElementById('bomPrint'), overflow: document.documentElement.scrollWidth - innerWidth, wide: d.scrollWidth - d.clientWidth }; d.querySelector('ol.ticks input').click(); return r1;"
+ },
+ {
+  "name": "3-list-pass",
+  "wait": 2200,
+  "js": "document.getElementById('bom').close(); for (let n = 1; n <= tk.lesson.hints.length; n++) tk.hint(n); await new Promise(r => setTimeout(r, 400)); let guard = 0; while (guard++ < 8) { const b = [...document.querySelectorAll('.hint button.primary')].find(x => !x.disabled); if (!b) break; b.click(); await new Promise(r => setTimeout(r, 500)); } await tk.start(); await new Promise(r => setTimeout(r, 400)); document.getElementById('bomBtn').click(); await new Promise(r => setTimeout(r, 400)); const d = document.getElementById('bom'); return { pass: tk.run?.pass, note: d.querySelector('.bbody > p')?.textContent.slice(0, 40), noteClass: d.querySelector('.bbody > p')?.className, r1: [...d.querySelectorAll('tbody tr')].map(x => x.textContent.slice(0, 40)), steps: d.querySelectorAll('ol.ticks li').length };"
+ },
+ {
+  "name": "4-serial",
+  "wait": 2500,
+  "js": "document.getElementById('bom').close(); tk.setRight('code'); await new Promise(r => setTimeout(r, 400)); const enc = new TextEncoder(), CRLF = String.fromCharCode(13, 10), fake = { written: [], open: async (o) => { fake.opts = o; }, close: async () => { fake.closed = true; } }; fake.readable = new ReadableStream({ start(c) { fake.ctl = c; } }); fake.writable = new WritableStream({ write(ch) { fake.written.push(new TextDecoder().decode(ch)); } }); Object.defineProperty(navigator, 'serial', { value: { requestPort: async () => fake }, configurable: true }); const btn = document.getElementById('rserialBtn'); if (!btn) return { err: '代码页里没有「真板的串口」按钮' }; btn.click(); await new Promise(r => setTimeout(r, 400)); const d = document.getElementById('rserial'), speed = d.querySelector('select').value, sim = d.querySelector('.rsout.sim')?.textContent.slice(0, 40); document.getElementById('rsConnect').click(); await new Promise(r => setTimeout(r, 400)); const zh = enc.encode('温度 25' + CRLF); for (const ch of [enc.encode('light 10'), enc.encode('3' + CRLF + 'light 104' + CRLF), zh.slice(0, 2), zh.slice(2), enc.encode('半行')]) { fake.ctl.enqueue(ch); await new Promise(r => setTimeout(r, 80)); } await new Promise(r => setTimeout(r, 400)); const out = d.querySelector('.rsout').textContent, st1 = d.querySelector('.rsstatus').textContent; const inp = d.querySelector('.rsbar input.field'); inp.value = 'hello'; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); await new Promise(r => setTimeout(r, 400)); document.getElementById('rsStop').click(); await new Promise(r => setTimeout(r, 400)); return { speed, sim, baud: fake.opts?.baudRate, out, st1, written: fake.written, closed: !!fake.closed, st2: d.querySelector('.rsstatus').textContent, warnHidden: d.querySelector('.bbody > .warn[hidden]') != null, overflow: document.documentElement.scrollWidth - innerWidth };"
+ }
+]

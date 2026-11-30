@@ -64,7 +64,7 @@ test('舵机：信号线接错脚不动；接对但没换算角度不对；用 m
 
 test('每一课里接线类的提示都只能用一次：再套一遍不会多出一根一样的线', () => {
   let checked = 0;
-  for (const dir of readdirSync(new URL('lessons/', ROOT)).filter((d) => d !== 'curriculum.json')) {
+  for (const dir of readdirSync(new URL('lessons/', ROOT)).filter((d) => !d.endsWith('.json'))) {
     const L = load(dir); let diagram = L.start;
     for (const h of L.lesson.hints ?? []) {
       if (!h.fix?.ops) continue;
