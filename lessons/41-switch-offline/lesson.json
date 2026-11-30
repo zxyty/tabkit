@@ -168,6 +168,29 @@
       "text": {
         "zh-CN": "上电以后不要等网：wlan.connect() 说一声「去连」就往下走，开关马上能用。网页服务先不开（记成 srv = None）；循环里每一圈看一眼 wlan.isconnected()，连上了再把网页服务开起来。没开网页服务的时候，这一圈就只管开关。"
       }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "照上一条说的改：上电只说一声「去连」，不等；把开网页服务的几行收进一个函数 start_server；循环里先看 srv 开了没有，没开就看网连上没有，连上了再开。这一处改动比较大，改完对照着读一遍。"
+      },
+      "added": true,
+      "fix": {
+        "code": [
+          {
+            "find": "wlan.connect('Tabkit-Lab')\nwhile not wlan.isconnected():\n    time.sleep_ms(100)\nprint('板子的地址', wlan.ifconfig()[0])",
+            "replace": "wlan.connect('Tabkit-Lab')            # 只管去连，不在这里等\nsrv = None                            # 网页服务：连上网以后才开"
+          },
+          {
+            "find": "srv = socket.socket()\nsrv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\nsrv.bind(('', 80))                    # 在 80 端口上等手机来连\nsrv.listen(1)\nsrv.settimeout(0.05)                 # 等连接最多等 0.05 秒，没人来就算了",
+            "replace": "def start_server():\n    s = socket.socket()\n    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)\n    s.bind(('', 80))\n    s.listen(1)\n    s.settimeout(0.05)\n    print('板子的地址', wlan.ifconfig()[0])\n    return s"
+          },
+          {
+            "find": "            relay.value(0 if relay.value() else 1)",
+            "replace": "            relay.value(0 if relay.value() else 1)\n    if srv is None:                   # 还没开网页服务：连上网了就开，没连上就先只管开关\n        if wlan.isconnected():\n            srv = start_server()\n        else:\n            time.sleep_ms(20)\n        continue"
+          }
+        ]
+      }
     }
   ],
   "explain_pass": {

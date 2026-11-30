@@ -34,10 +34,13 @@ async function run(L: any, code: string, diagram = L.start, scenario = L.lesson.
 const why = (r: any) => r.checks.map((c: any) => `${c.promise}:${c.pass ? '过' : '没过'} ${c.detail}`).join(' | ');
 const passed = (r: any, id: string) => r.checks.filter((c: any) => c.promise === id).every((c: any) => c.pass);
 
-test('小车四关：电路都一样；提示一关比一关少，最后一关没有；都不带「帮我改」', { skip }, () => {
+test('小车四关：电路都一样；每关三条提示，头一条只讲方向，最后一条带「帮我改」，照着改完正好是答案', { skip }, () => {
   const all = DIRS.map(load);
-  for (const L of all) { assert.deepEqual(L.start, all[0].start); assert.ok(L.lesson.hints.every((h: any) => !h.fix)); }
-  assert.deepEqual(all.map((L) => L.lesson.hints.length), [1, 1, 1, 0]);
+  for (const L of all) {
+    assert.deepEqual(L.start, all[0].start); assert.equal(L.lesson.hints.length, 3); assert.ok(!L.lesson.hints[0].fix);
+    let code = L.code; for (const h of L.lesson.hints) for (const c of h.fix?.code ?? []) { assert.equal(code.split(c.find).length, 2, '程序里应该正好有一处：' + c.find); code = code.replace(c.find, () => c.replace); }
+    assert.equal(code, L.solution);
+  }
 });
 
 test('第 1 关：右轮对着装，同样的信号车在原地打转；程序里取反就直走；对调右马达的两根线也行；两个都取反是倒着走', { skip }, async () => {

@@ -1,0 +1,88 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "ldr1",
+      "type": "ldr-gl5528",
+      "attrs": {
+        "light": 300
+      },
+      "at": {
+        "1": "bb:c8",
+        "2": "bb:c9"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:d9",
+        "2": "bb:d13"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:h16",
+        "2": "bb:h20"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "at": {
+        "A": "bb:i20",
+        "K": "bb:i21"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "v1",
+      "from": "uno:5V",
+      "to": "bb:a8",
+      "color": "#ff453a"
+    },
+    {
+      "id": "a1",
+      "from": "uno:A0",
+      "to": "bb:a9",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "g1",
+      "from": "bb:a13",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "k1",
+      "from": "uno:D9",
+      "to": "bb:j16",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "g2",
+      "from": "bb:j21",
+      "to": "uno:GND2",
+      "color": "#1c1c1e"
+    }
+  ]
+}

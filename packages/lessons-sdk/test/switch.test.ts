@@ -17,9 +17,9 @@ const run = (L: any, source: string, scenario = L.lesson.scenarios[0]) => runSce
 const why = (r: any) => r.checks.map((c: any) => `${c.promise}:${c.pass ? '过' : '没过'} ${c.detail}`).join(' | ');
 const passed = (r: any, id: string) => r.checks.filter((c: any) => c.promise === id).every((c: any) => c.pass);
 
-test('开关三关：电路都一样；都不带「帮我改」；下一关从上一关做完的程序开始', { skip }, () => {
+test('开关三关：电路都一样；头一条提示只讲方向，最后一条带「帮我改」，照着改完正好是答案；下一关从上一关做完的程序开始', { skip }, () => {
   const all = DIRS.map(load), body = (s: string) => s.split('\n').slice(1).join('\n');
-  for (const L of all) { assert.deepEqual(L.start, all[0].start); assert.ok(L.lesson.hints.every((h: any) => !h.fix)); }
+  for (const L of all) { assert.deepEqual(L.start, all[0].start); assert.ok(!L.lesson.hints[0].fix); let code = L.code; for (const h of L.lesson.hints) for (const c of h.fix?.code ?? []) { assert.equal(code.split(c.find).length, 2, '程序里应该正好有一处：' + c.find); code = code.replace(c.find, () => c.replace); } assert.equal(code, L.solution); }
   assert.equal(body(all[2].code), body(all[1].solution));
 });
 

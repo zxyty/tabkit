@@ -154,7 +154,26 @@
     {
       "level": 2,
       "text": {
-        "zh-CN": "这件事在浇花项目的最后一关做过一次：上报不能无限期地等。用 socket 自己发，给它设半秒的期限（settimeout），等不到就放弃，并且用 try / except 接住这个失败，让循环继续往下走。这一关不提供「帮我改」，自己动手改 report 这个函数。"
+        "zh-CN": "这件事在浇花项目的最后一关做过一次：上报不能无限期地等。用 socket 自己发，给它设半秒的期限（settimeout），等不到就放弃，并且用 try / except 接住这个失败，让循环继续往下走。要改的是 report 这个函数，先自己试。"
+      }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "照上一条说的改 report 函数：不用 requests，改用 socket 自己发；settimeout(0.5) 给它半秒期限；try / except 接住失败，finally 里把连接关掉。"
+      },
+      "added": true,
+      "fix": {
+        "code": [
+          {
+            "find": "import network, time, requests",
+            "replace": "import network, time, socket"
+          },
+          {
+            "find": "    r = requests.post('http://192.168.4.1/report', data='temp=%.1f&hum=%.1f' % (temp, hum))\n    r.close()",
+            "replace": "    s = socket.socket()\n    s.settimeout(0.5)                 # 最多等半秒，等不到就算了\n    try:\n        s.connect(('192.168.4.1', 80))\n        body = 'temp=%.1f&hum=%.1f' % (temp, hum)\n        s.send(('POST /report HTTP/1.0\\r\\nContent-Length: %d\\r\\n\\r\\n%s' % (len(body), body)).encode())\n        s.recv(40)\n    except OSError as e:\n        print('report failed', e)\n    finally:\n        s.close()"
+          }
+        ]
       }
     }
   ],
@@ -174,13 +193,14 @@
     },
     {
       "title": {
-        "zh-CN": "这一关没有「帮我改」"
+        "zh-CN": "提示先只讲方向"
       },
       "text": {
-        "zh-CN": "提示只讲方向。改完以后点「通电运行」自己验。"
+        "zh-CN": "头两条提示只讲方向，尽量自己改；卡住了，最后一条有「帮我改」。改完以后点「通电运行」验一遍。"
       },
       "view": "desk",
-      "tab": "code"
+      "tab": "code",
+      "was": "这一关没有「帮我改」"
     }
   ]
 }

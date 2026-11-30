@@ -1,0 +1,11 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-hand",
+  "wait": 2500,
+  "js": "tk.arm({ kind: 'part', type: 'resistor', attrs: { ohms: 10000 } }); tk.pick({ hole: 'bb:c22' }); tk.arm({ kind: 'newwire', color: '#ff453a' }); tk.pick({ hole: 'uno:5V' }); tk.pick({ hole: 'bb:a22' }); document.getElementById('armCancel')?.click(); await new Promise(r => setTimeout(r, 400)); await tk.start(); tk.setCursor(1.9); await new Promise(r => setTimeout(r, 400)); return { pass: tk.run?.pass, checks: tk.run.checks.map(c => c.promise + ':' + c.pass + ' ' + c.detail), parts: tk.diagram.parts.filter(p => p.at && !/^(bb|pb|uno|esp|bat)$/.test(p.id)).map(p => p.id + ':' + p.type + JSON.stringify(p.attrs ?? {}) + Object.values(p.at).join('/')), wires: tk.diagram.wires.map(w => w.id + ' ' + w.from + '>' + w.to + (w.solder ? ' 焊锡' : '')).join('；'), box: [...document.querySelectorAll('.boxitem')].map(b => b.textContent.slice(0, 16) + (b.disabled ? '(用完)' : '')).join('|'), overflow: document.documentElement.scrollWidth - innerWidth };"
+ }
+]

@@ -169,6 +169,25 @@
       "text": {
         "zh-CN": "给「等手机来连」设一个很短的期限：srv.settimeout(0.05)。到点没人来，accept 会报一个 OSError——用 try / except 接住它，然后回到循环开头去看开关。"
       }
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "照上一条说的改：开网页服务的地方加一句 srv.settimeout(0.05)；等手机的那一句用 try / except 包起来，没人来就 continue 回到循环开头。"
+      },
+      "added": true,
+      "fix": {
+        "code": [
+          {
+            "find": "srv.listen(1)",
+            "replace": "srv.listen(1)\nsrv.settimeout(0.05)                 # 等连接最多等 0.05 秒，没人来就算了"
+          },
+          {
+            "find": "    cl, addr = srv.accept()           # 等一部手机连进来",
+            "replace": "    try:\n        cl, addr = srv.accept()       # 看一眼有没有手机连进来\n    except OSError:\n        continue                      # 没有：回去接着看开关"
+          }
+        ]
+      }
     }
   ],
   "explain_pass": {

@@ -267,6 +267,19 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const dead = Object.entries(state).some(([k, v]) => (k === x.active || k.startsWith(x.active + '#')) && v !== 'ok');
       return { ...x, pass: on === want, on, detail: dead ? `${label}已经坏了` : `第 ${x.at} 秒时${x.name ? '' : ' '}${label}${on ? (chans.length ? '亮着' : '在工作') : (chans.length ? '没亮' : '没有动')}` };
     }
+    if (x.volts_at) {                                                     // 两点之间的电压，在指定的几个时刻各落在哪个范围里：at = [[秒, 最低, 最高], …]
+      const { a, b, at, what } = x.volts_at, na = sim.net.netOf(a), nb = sim.net.netOf(b), R = sim.events.filter((e) => e.kind === 'reading') as any[];
+      const rows = (at as number[][]).map(([t, lo, hi]) => { const e = R.filter((q) => q.t <= t + 1e-9).at(-1); return { t, lo, hi, v: e ? (e.v[na] ?? 0) - (e.v[nb] ?? 0) : NaN }; }), bad = rows.find((r) => !(r.v >= r.lo && r.v <= r.hi));
+      return { ...x, pass: !bad, rows, detail: bad ? `第 ${bad.t} 秒${what}是 ${bad.v.toFixed(2)}V，应该在 ${bad.lo}–${bad.hi}V 之间` : `${what}：` + rows.map((r) => `第 ${r.t} 秒 ${r.v.toFixed(2)}V`).join('，') };
+    }
+    if (x.rising) {                                                       // 灯在这几个时刻一次比一次亮（PWM 调光看的是平均亮度）
+      const { light, at, name } = x.rising, b = (at as number[]).map((t) => lights[light]?.filter(([q]) => q <= t + 1e-9).at(-1)?.[1] ?? 0), ok = b.every((v, i) => (i ? v >= b[i - 1] + 0.1 : true)) && b[0] < 0.5;
+      return { ...x, pass: ok, levels: b, detail: `${name ?? '灯'}的亮度：` + b.map((v, i) => `第 ${at[i]} 秒 ${Math.round(v * 100)}%`).join('，') + (ok ? '' : '——没有跟着旋钮一步步变亮') };
+    }
+    if (x.lasts) {                                                        // 按这个电流用下去，容量 mah 的电池能撑多少小时（只是「容量 ÷ 平均电流」的估算）
+      const { source, mah, hours } = x.lasts, R = (sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs(e.i?.[source] ?? 0)), amps = R.length ? R.reduce((a, b) => a + b, 0) / R.length : 0, h = amps > 1e-6 ? mah / (amps * 1000) : Infinity;
+      return { ...x, pass: h >= hours, amps, hoursNow: h, detail: `电池平均输出 ${(amps * 1000).toFixed(1)}mA，${mah}mAh 的电池大约能撑 ${isFinite(h) ? Math.round(h) : '很多'} 小时` + (h >= hours ? '' : `（要求 ${hours} 小时以上）`) };
+    }
     if (x.draw) {                                                         // 这个电源（电池）往外输出的电流，整个过程里最大不超过 max 安
       const amps = Math.max(0, ...(sim.events.filter((e) => e.kind === 'reading') as any[]).map((e) => Math.abs(e.i?.[x.draw] ?? 0))), say = (a: number) => (a >= 1 ? a.toFixed(1) + 'A' : Math.round(a * 1000) + 'mA');
       return { ...x, pass: amps <= x.max, amps, detail: amps <= x.max ? `电池最多输出 ${say(amps)}` : `电池输出了 ${say(amps)}，正常应该在 ${say(x.max)} 以内：有地方短路了` };

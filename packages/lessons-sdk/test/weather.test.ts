@@ -19,11 +19,11 @@ const passed = (r: any, id: string) => r.checks.filter((c: any) => c.promise ===
 const hinted = (L: any) => { let code = L.code; for (const h of L.lesson.hints) for (const c of h.fix?.code ?? []) { assert.ok(code.includes(c.find), '程序里找不到提示要改的那一段'); code = code.replace(c.find, c.replace); } return code; };
 const lit = (r: any) => (r.events.filter((e: any) => e.kind === 'screen') as any[]).at(-1)?.lit;
 
-test('气象站五关：电路都一样；提示改出来的就是做完的样子；最后一关不带「帮我改」', { skip }, () => {
+test('气象站五关：电路都一样；提示改出来的就是做完的样子；最后一关头两条只讲方向', { skip }, () => {
   const all = DIRS.map(load);
   for (const L of all) assert.deepEqual(L.start, all[0].start);
-  for (const L of all.slice(0, 4)) assert.equal(hinted(L), L.solution);
-  assert.ok(all[4].lesson.hints.every((h: any) => !h.fix), '第 5 关不该有帮我改'); assert.equal(all[4].code.split('\n').slice(1).join('\n'), all[3].solution.split('\n').slice(1).join('\n'), '第 5 关从第 4 关做完的程序开始');
+  for (const L of all) assert.equal(hinted(L), L.solution);
+  assert.ok(all[4].lesson.hints.slice(0, 2).every((h: any) => !h.fix), '第 5 关头两条不该有帮我改'); assert.equal(all[4].code.split('\n').slice(1).join('\n'), all[3].solution.split('\n').slice(1).join('\n'), '第 5 关从第 4 关做完的程序开始');
 });
 
 test('第 1 关：总线建了两次、第二次引脚写反，两个器件都用不了；只建一次就都找到了', { skip }, () => {

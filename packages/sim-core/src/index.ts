@@ -110,6 +110,10 @@ export class Sim {
       const apply = (pin: string, mode: 'out' | 'in', level: 0 | 1, pullup = false) => { const c = pinComp(`${b.id}:${pin}`); if (!c) return; const pull = mode === 'in' && pullup ? 'up' : null; this.unoUsed.add(pin); c.mode = mode; c.level = level; c.pull = pull; if (mode === 'in') { c.duty = undefined; if (this.devicePins.has(pin)) { if (!this.timed.some((e) => e.dht?.talking)) uno.setInput(pin, this.devicePins.get(pin)!); } else if (!this.unoIn.has(pin)) uno.setInput(pin, pullup); } this.circuit.touch(); this.floating = null; const quiet = this.hurry(pin); if ((c.duty == null || mode === 'in') && !quiet) this.events.push({ t: this.t, kind: 'pin', id: c.id, mode, level, pull }); };
       for (const p of Object.values(uno.pins)) if (p.mode === 'out') apply(p.pin, p.mode, p.level);
       uno.onPin = (p) => apply(p.pin, p.mode, p.level, p.pullup);
+      // 上电默认就是输入的脚（程序里写 pinMode(x, INPUT) 等于没改，不会触发 onPin）：程序第一次读这个端口时，把接了东西、还是输入的脚也纳入采样。D0、D1 是串口，不算
+      uno.onRead = (pins) => { for (const pin of pins) { if (pin === 'D0' || pin === 'D1' || this.unoUsed.has(pin) || this.devicePins.has(pin)) continue; const c = pinComp(`${b.id}:${pin}`), st = uno.pins[pin]; if (!c || !st || st.mode !== 'in' || (this.net.nets[c.node] ?? []).length < 2) continue; apply(pin, 'in', 0, st.pullup);
+        if (!c.pull && this.circuit.floatingNodes().has(c.node)) continue;                         // 悬空的：留给每毫秒的采样去随机跳
+        const v = this.circuit.solve().v[c.node] ?? 0, level: 0 | 1 = c.pull ? (v <= 1.5 ? 0 : 1) : v >= 3 ? 1 : 0; uno.setInput(pin, !!level); this.unoIn.set(pin, { level, floating: false, until: 0 }); this.events.push({ t: this.t, kind: 'input', id: c.id, level, floating: false, volts: +v.toFixed(3) }); } };      // 这第一次读就要读到线上真实的电平
       this.setupTimed(b.id, uno);
       // Uno 的 I2C 固定在 A4（SDA）和 A5（SCL）上
       const node = (pin: string) => pinComp(`${b.id}:${pin}`)?.node ?? null;

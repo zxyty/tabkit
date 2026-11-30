@@ -24,6 +24,9 @@ export class Uno {
   onPin: (p: PinChange) => void = () => {};
   /** 一只脚上的「线电平」变了（板子输出高 = 1，输出低 = 0，松开当输入 = 1，因为这类总线都靠上拉）。在变化的那个时钟周期立刻报，给靠精确时间工作的器件用 */
   onLine: (pin: string, level: 0 | 1) => void = () => {};
+  /** 程序第一次读某个端口的输入寄存器（digitalRead）：报出这个端口上的引脚名。上电默认就是输入的脚不会触发 onPin，靠这个知道程序在读它 */
+  onRead: (pins: string[]) => void = () => {};
+  private readSeen = new Set<number>();
   private line: Record<string, 0 | 1> = {};
   private ports: Array<[AVRIOPort, (bit: number) => string | null]>;
   private adc: AVRADC;
@@ -56,6 +59,7 @@ export class Uno {
     // 板上 1024 个字节的 EEPROM：全新的每一格都是 255；复位以后内容还在（这个对象不换）
     new AVREEPROM(this.cpu, new EEPROMMemoryBackend(1024), eepromConfig);
     this.ports = [[d, (i) => `D${i}`], [b, (i) => (i <= 5 ? `D${i + 8}` : null)], [c, (i) => (i <= 5 ? `A${i}` : null)]];
+    [0x29, 0x23, 0x26].forEach((addr, k) => { const name = this.ports[k][1]; this.cpu.readHooks[addr] = (a) => { if (!this.readSeen.has(a)) { this.readSeen.add(a); this.onRead([0, 1, 2, 3, 4, 5, 6, 7].map(name).filter((x): x is string => !!x)); } return this.cpu.data[a]; }; });      // PIND、PINB、PINC
     for (const [port, name] of this.ports) {
       const read = () => { for (let i = 0; i < 8; i++) { const pin = name(i); if (pin) this.update(pin, port.pinState(i)); } };
       port.addListener(read); read();
@@ -77,7 +81,7 @@ export class Uno {
   reset() {
     const cpu = this.cpu;
     for (let a = 0x20; a < 0x100; a++) { if (a === 0xc6) continue; try { cpu.writeData(a, 0); } catch { /* 有的寄存器不让这么写，不要紧 */ } }      // 0xC6 是串口的数据寄存器，写它会真的发一个字节
-    cpu.data.fill(0); cpu.reset(); this.rx.length = 0; this.i2cUsed = false; this.edges = {};
+    cpu.data.fill(0); cpu.reset(); this.rx.length = 0; this.i2cUsed = false; this.edges = {}; this.readSeen.clear();
   }
   /** 断电的那段时间板子没有在跑：重新上电时把芯片的钟直接拨到现在 */
   skipTo(seconds: number) { this.cpu.cycles = Math.max(this.cpu.cycles, Math.round(seconds * F_CPU)); }

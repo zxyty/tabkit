@@ -4,16 +4,21 @@
       "title": "一 · 电路入门（不用开发板）",
       "lessons": [
         "00-breadboard",
+        "58-ohm",
         "19-series-parallel",
         "51-multimeter",
         "57-short-circuit",
-        "20-capacitor"
+        "20-capacitor",
+        "59-parts-id"
       ]
     },
     {
       "title": "二 · 让程序指挥电路（Arduino）",
       "lessons": [
         "01-light-an-led",
+        "60-button-pullup",
+        "61-knob-divider",
+        "62-serial",
         "14-transistor",
         "21-doorbell",
         "22-servo",
@@ -33,6 +38,7 @@
       "lessons": [
         "02-esp32-button",
         "56-esp32-5v",
+        "63-divider-5v",
         "03-esp32-oled",
         "08-read-datasheet"
       ]
@@ -54,6 +60,7 @@
         "26-smoothing",
         "28-eeprom",
         "24-servo-power",
+        "64-battery-life",
         "29-motor-driver",
         "46-keypad",
         "27-troubleshoot"
@@ -118,6 +125,7 @@
         "47-schematic-build",
         "48-schematic-debug",
         "49-perfboard",
+        "65-soldering",
         "50-perf-layout"
       ]
     },
@@ -294,6 +302,30 @@
     ],
     "57-short-circuit": [
       "19-series-parallel"
+    ],
+    "58-ohm": [
+      "00-breadboard"
+    ],
+    "59-parts-id": [
+      "20-capacitor"
+    ],
+    "60-button-pullup": [
+      "01-light-an-led"
+    ],
+    "61-knob-divider": [
+      "60-button-pullup"
+    ],
+    "62-serial": [
+      "61-knob-divider"
+    ],
+    "63-divider-5v": [
+      "56-esp32-5v"
+    ],
+    "64-battery-life": [
+      "24-servo-power"
+    ],
+    "65-soldering": [
+      "49-perfboard"
     ]
   }
 }

@@ -692,6 +692,8 @@ function markChain() { const steps = chainNow(); if (!steps) return; let best = 
 function renderPart() {
   const box = $('part');
   if (selected?.wire) { const w = diagram.wires.find((x) => x.id === selected!.wire); if (!w) { put(box, ); return; }
+    if ((w as any).solder) { put(box, el('h3', {}, '焊锡'), el('p', { class: 'dim' }, `${w.from} 和 ${w.to} 这两个相邻焊盘之间的一道焊锡，把它们连成了一个点。实物上要去掉它，用烙铁把锡带走，或者用吸锡器吸掉。`), el('div', { class: 'kv', id: 'live' }),
+      el('button', { class: 'small danger', onclick: () => edit([{ op: 'remove_wire', id: w.id }]) }, '去掉这道焊锡')); return; }
     put(box, el('h3', {}, '杜邦线'), el('p', { class: 'dim' }, `从 ${w.from} 到 ${w.to}。导线两头是同一个电气节点。点线两头的黑色插头可以把它挪到别的孔。`), el('div', { class: 'kv', id: 'live' }),
       el('button', { class: 'small danger', onclick: () => edit([{ op: 'remove_wire', id: w.id }]) }, '拔掉这根线')); return; }
   if (selected?.hole) {
@@ -711,7 +713,7 @@ function renderPart() {
   if (!p) { put(box, el('p', { class: 'dim' }, '点工作台上的元件或导线，这里会显示它是什么、每只脚干什么、能承受多少，以及光标那一刻它身上的电压和电流。')); return; }
   const def = defs[p.type], gp = def.gpio;
   put(box, el('h3', {}, T(def.name)), def.docs && typeof def.docs === 'object' ? el('p', { class: 'dim' }, T(def.docs)) : null,
-    BENCH ? attrEditor(p, def) : null,
+    BENCH || (lesson as any).tune?.includes(p.id) ? attrEditor(p, def) : null,                // 课程里点了名的元件（lesson.tune）也可以改参数，比如换一只电阻
     def.controls ? controlsEditor(p, def) : null,
     def.model?.screen ? el('canvas', { id: 'screenView', class: 'screenview', width: 128, height: 64 }) : null,
     def.model?.device === 'aht20' ? envSliders(p, def) : null,

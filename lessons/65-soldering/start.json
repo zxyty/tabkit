@@ -1,0 +1,73 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "pb",
+      "type": "perfboard-5x7"
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "pb:c5",
+        "2": "pb:c9"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "pb:d9",
+        "K": "pb:d10"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "k1",
+      "from": "uno:D9",
+      "to": "pb:d5",
+      "color": "#30d158"
+    },
+    {
+      "id": "s1",
+      "from": "pb:c5",
+      "to": "pb:d5",
+      "solder": true
+    },
+    {
+      "id": "s2",
+      "from": "pb:c9",
+      "to": "pb:d9",
+      "solder": true,
+      "broken": true
+    },
+    {
+      "id": "sx",
+      "from": "pb:d9",
+      "to": "pb:d10",
+      "solder": true
+    },
+    {
+      "id": "g1",
+      "from": "pb:e10",
+      "to": "uno:GND",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "s3",
+      "from": "pb:d10",
+      "to": "pb:e10",
+      "solder": true
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "parts": [
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bat",
+      "type": "battery-3aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c6",
+        "2": "bb:c10"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "at": {
+        "A": "bb:d10",
+        "K": "bb:d11"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c14",
+        "2": "bb:c18"
+      }
+    },
+    {
+      "id": "led2",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "at": {
+        "A": "bb:d18",
+        "K": "bb:d19"
+      }
+    },
+    {
+      "id": "r3",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c22",
+        "2": "bb:c26"
+      }
+    },
+    {
+      "id": "led3",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "at": {
+        "A": "bb:d26",
+        "K": "bb:d27"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "p1",
+      "from": "bb:bp.5",
+      "to": "bb:a6",
+      "color": "#ff453a"
+    },
+    {
+      "id": "g1",
+      "from": "bb:a11",
+      "to": "bb:bn.10",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "p2",
+      "from": "bb:bp.13",
+      "to": "bb:a14",
+      "color": "#ff453a"
+    },
+    {
+      "id": "g2",
+      "from": "bb:a19",
+      "to": "bb:bn.18",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "p3",
+      "from": "bb:bp.21",
+      "to": "bb:a22",
+      "color": "#ff453a"
+    },
+    {
+      "id": "g3",
+      "from": "bb:a27",
+      "to": "bb:bn.26",
+      "color": "#1c1c1e"
+    }
+  ]
+}
