@@ -218,3 +218,16 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 #field { position: absolute; right: 12px; bottom: 12px; z-index: 5; width: min(300px, 46%); padding: 8px 10px 10px; border-radius: 14px; background: rgba(18,18,22,.92); backdrop-filter: blur(12px); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 10px 28px rgba(0,0,0,.45); color: #d8d8de; font-size: 12px; }
 #field .fhead { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; } #field .fhead b { color: #f2f2f7; } #field svg { display: block; width: 100%; height: auto; border-radius: 8px; background: #23262b; }
 @media (max-width: 760px) { #field { right: 8px; bottom: 8px; width: min(190px, 52%); padding: 6px 8px 8px; font-size: 11px; } }
+
+/* 名词表：课文里的名词，点一下出解释 */
+button.term { all: unset; cursor: help; border-bottom: 1px dashed currentColor; }
+button.term:hover, button.term:focus-visible { color: #fff; border-bottom-style: solid; }
+#termpop { position: fixed; z-index: 60; width: min(300px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 12px; background: #1d1d22; border: 1px solid rgba(255,255,255,.16); box-shadow: 0 12px 32px rgba(0,0,0,.5); color: #e6e6ea; font-size: 12.5px; line-height: 1.6; }
+#termpop b { display: block; margin-bottom: 2px; color: #fff; font-size: 13px; } #termpop p { margin: 0; color: #cfcfd6; } #termpop a { display: inline-block; margin-top: 6px; color: #8ab4ff; text-decoration: none; }
+/* 过关以后的小测 */
+.quiz { margin: 4px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--panel2); } .quiz h4 { margin: 0; font-size: 13px; } .quiz > small { color: var(--mute); font-size: 11px; }
+.quiz .q { margin-top: 10px; } .quiz .q > p { margin: 0 0 6px; } .quiz .opts { display: grid; gap: 4px; }
+.quiz .opt { text-align: left; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.12); background: transparent; color: inherit; font: inherit; cursor: pointer; line-height: 1.45; }
+.quiz .opt:hover:not(:disabled) { background: rgba(255,255,255,.06); } .quiz .opt:disabled { cursor: default; opacity: .6; }
+.quiz .opt.right { opacity: 1; border-color: var(--green); color: var(--green); } .quiz .opt.wrong { opacity: 1; border-color: #ff6961; color: #ff6961; }
+.quiz .qwhy { margin: 6px 0 0; color: var(--dim); font-size: 12px; }

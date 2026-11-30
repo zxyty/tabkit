@@ -13,6 +13,7 @@ import { Circuit, fmt } from '../../../packages/circuit/src/index.ts';
 import { applyOps, type Op, type Run, type Step, type Firmware } from '../../../packages/lessons-sdk/src/index.ts';
 
 import CURRICULUM from '../../../lessons/curriculum.json';
+import { gloss as glossRaw, quizBox } from './gloss.ts';
 const LESSONS = import.meta.glob('../../../lessons/*/lesson.json', { eager: true, import: 'default' }) as Record<string, any>;
 const STARTS = import.meta.glob('../../../lessons/*/start.json', { eager: true, import: 'default' }) as Record<string, any>;
 const RAW = import.meta.glob('../../../lessons/*/*.{ino,hex,py}', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -63,6 +64,8 @@ const esc = (s: any) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<'
 const T = (x: any) => (x && typeof x === 'object' ? x['zh-CN'] ?? Object.values(x)[0] : x) as string;
 const phone = matchMedia('(max-width: 760px)');
 /** 手机上右边那一栏排在画面下面：课文里指面板的「右边」改成「下面」（指桌上东西的「右边」不动） */
+/** 课文里的名词带上解释（见 gloss.ts）。正在教这个词的那一课不标它 */
+const gloss = (s: string) => glossRaw(s, (lesson as any)?.id, (id) => { const L = Object.entries(LESSONS).find(([k]) => k.includes(`/lessons/${id}/`))?.[1]; return L ? T(L.title) : undefined; });
 const where = (s: string) => (phone.matches ? String(s).replace(/右边(?=「|能看到|的「)/g, '下面').replace(/左边的元件盒/g, '元件盒') : s);
 const put = (box: Element, ...kids: any[]) => box.replaceChildren(...kids.filter((k) => k != null && k !== false));
 function toast(text: string, ms = 3200) { const t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout((toast as any).h); (toast as any).h = setTimeout(() => { t.hidden = true; }, ms); }
@@ -298,7 +301,7 @@ function renderNav() {
   const H = (lesson as any).hints;
   const fixDone = (h: any) => (h.fix.ops ? (() => { try { return JSON.stringify(applyOps(diagram, h.fix.ops)) === JSON.stringify(diagram); } catch { return true; } })() : (h.fix.code ?? []).every((c: any) => !source.includes(c.find) || source.includes(c.replace)));
   const applyFix = (h: any) => { if (h.fix.ops) edit(h.fix.ops, '已经帮你接上了，通电试试'); else { setCode((h.fix.code as any[]).reduce((s, c) => s.replace(c.find, c.replace), source)); setRight('code'); toast('已经帮你改了代码，通电试试'); } };
-  put($('hints'), ...H.slice(0, hintLevel).map((h: any) => el('div', { class: 'hint' }, el('small', {}, `提示 ${h.level}`), el('p', {}, where(T(h.text))),
+  put($('hints'), ...H.slice(0, hintLevel).map((h: any) => el('div', { class: 'hint' }, el('small', {}, `提示 ${h.level}`), el('p', {}, ...gloss(where(T(h.text)))),
     h.point || h.part ? el('button', { class: 'small', onclick: () => { if (h.point) scene.focus(h.point); else { onPick({ part: h.part }); scene.focusPart(h.part); } } }, '指给我看') : null,
     h.fix ? el('button', { class: 'small primary', disabled: busy || fixDone(h), onclick: () => applyFix(h) }, h.fix.ops ? '帮我接上' : '帮我改代码') : null)),
     ...(hintLevel < H.length ? [el('button', { class: 'more', onclick: () => { hintLevel++; renderNav(); } }, hintLevel ? '再给一点提示' : '给我一点提示')] : []));
@@ -682,7 +685,7 @@ function renderWhy() {
     return;
   }
   if (run?.pass) { put(box, el('div', { class: 'okbox' }, el('h3', {}, '过关了'), ...(lesson as any).promises.map((p: any) => el('div', { class: 'okline' }, el('b', {}, '✓'), el('span', {}, T(p.text)), el('small', {}, [...new Set(run!.checks.filter((c) => c.promise === p.id).map((c) => c.detail))].join('；')))),
-    el('p', { class: 'dim' }, T(lesson.explain_pass) ?? ''), lesson.project ? nextStage() : BENCH ? null : nextLesson())); return; }
+    el('p', { class: 'dim' }, ...gloss(T(lesson.explain_pass) ?? '')), BENCH ? null : quizBox((lesson as any).quiz, lesson.id), lesson.project ? nextStage() : BENCH ? null : nextLesson())); return; }
   // 还没通电：预检
   if (pre.length) put(box, el('p', { class: 'sub' }, '还没通电，但按现在的接法可以先算一遍：'), ...pre.map((p) => { const unit = p.over.startsWith('v') ? 'V' : 'A';
     return el('div', { class: 'warn' }, el('b', {}, partName(p.id)), el('p', {}, `通电后会到 ${fmt(p.value, unit)}，它的上限是 ${fmt(p.rated, unit)}。`)); }), el('p', { class: 'dim' }, '想亲眼看看会怎样，就点「通电运行」——虚拟的元件烧了可以重来。'));
@@ -1216,7 +1219,7 @@ function showGuide(i: number) {
   if (g.tab) setRight(g.tab);
   if (g.sheet) showSheet(g.sheet);
   if (g.part) { const p = diagram.parts.find((x) => x.id === g.part), at = p?.at && Object.values(p.at)[0]; if (p) { selected = { part: p.id }; setRight('part'); if (at) scene.focus(at); else scene.focusPart(p.id); } }
-  put(box, el('small', {}, `讲解 ${i + 1} / ${G.length}`), el('b', {}, T(g.title)), el('p', {}, where(T(g.text))),
+  put(box, el('small', {}, `讲解 ${i + 1} / ${G.length}`), el('b', {}, T(g.title)), el('p', {}, ...gloss(where(T(g.text)))),
     el('div', { class: 'guidebar' }, i > 0 ? el('button', { class: 'small', onclick: () => showGuide(i - 1) }, '上一步') : null, el('button', { class: 'small primary', onclick: () => showGuide(i + 1) }, i === G.length - 1 ? '开始动手' : '下一步'), i < G.length - 1 ? el('button', { class: 'small ghost', onclick: () => showGuide(-1) }, '跳过') : null));
   box.hidden = false; frameScene(g.view);
 }

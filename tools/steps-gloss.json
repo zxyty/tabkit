@@ -1,0 +1,16 @@
+[
+ {
+  "name": "1-start",
+  "wait": 3500
+ },
+ {
+  "name": "2-term",
+  "wait": 1200,
+  "js": "tk.hint(2); await new Promise(r => setTimeout(r, 400)); const ts = [...document.querySelectorAll('#hints .term')]; if (!ts.length) return { err: '提示里没有带解释的词' }; ts[0].scrollIntoView({ block: 'center' }); await new Promise(r => setTimeout(r, 500)); ts[0].click(); await new Promise(r => setTimeout(r, 400)); const p = document.getElementById('termpop'), r = p?.getBoundingClientRect(); return { terms: ts.map(x => x.textContent), pop: p?.textContent, inside: r ? r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 : false, link: p?.querySelector('a')?.getAttribute('href'), overflow: document.documentElement.scrollWidth - innerWidth };"
+ },
+ {
+  "name": "3-quiz",
+  "wait": 2200,
+  "js": "document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); await new Promise(r => setTimeout(r, 400)); const gone = !document.getElementById('termpop'); for (let n = 1; n <= tk.lesson.hints.length; n++) tk.hint(n); await new Promise(r => setTimeout(r, 400)); let guard = 0; while (guard++ < 8) { const b = [...document.querySelectorAll('.hint button.primary')].find(x => !x.disabled); if (!b) break; b.click(); await new Promise(r => setTimeout(r, 500)); } await tk.start(); tk.setCursor(1.2); tk.setRight('why'); await new Promise(r => setTimeout(r, 400)); const qz = document.querySelector('.quiz'); if (!qz) return { err: '过关了但没有小测', pass: tk.run?.pass, gone }; const qs = [...qz.querySelectorAll('.q')]; qs[0].querySelectorAll('.opt')[0].click(); qs[1].querySelectorAll('.opt')[1].click(); await new Promise(r => setTimeout(r, 400)); qz.scrollIntoView({ block: 'center' }); return { pass: tk.run?.pass, gone, n: qs.length, why: qs.map(q => q.querySelector('.qwhy').textContent), marks: qs.map(q => [...q.querySelectorAll('.opt')].map(o => o.className.replace('opt', '').trim() || '-').join(',')), passTerms: [...document.querySelectorAll('.okbox .term')].map(x => x.textContent).slice(0, 12), overflow: document.documentElement.scrollWidth - innerWidth };"
+ }
+]
