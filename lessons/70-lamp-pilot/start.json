@@ -1,0 +1,116 @@
+{
+  "parts": [
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bat",
+      "type": "battery-3aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 100
+      },
+      "at": {
+        "1": "bb:c8",
+        "2": "bb:c12"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "white"
+      },
+      "at": {
+        "A": "bb:d12",
+        "K": "bb:d13"
+      }
+    },
+    {
+      "id": "sw1",
+      "type": "switch-slide",
+      "at": {
+        "1": "bb:c3",
+        "2": "bb:c5",
+        "C": "bb:c4"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 100
+      },
+      "at": {
+        "1": "bb:c16",
+        "2": "bb:c20"
+      }
+    },
+    {
+      "id": "led2",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "white"
+      },
+      "at": {
+        "A": "bb:d20",
+        "K": "bb:d21"
+      }
+    },
+    {
+      "id": "pot1",
+      "type": "pot-10k",
+      "at": {
+        "A": "bb:c22",
+        "W": "bb:d23",
+        "B": "bb:c24"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": "bb:bp.6",
+      "to": "bb:a4",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w2",
+      "from": "bb:a13",
+      "to": "bb:bn.10",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w3",
+      "from": "bb:b5",
+      "to": "bb:a22",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "w4",
+      "from": "bb:d8",
+      "to": "bb:a16",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "w5",
+      "from": "bb:a21",
+      "to": "bb:bn.18",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w6",
+      "from": "bb:a23",
+      "to": "bb:b8",
+      "color": "#ffd60a"
+    }
+  ]
+}

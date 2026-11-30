@@ -1,0 +1,459 @@
+{
+  "id": "75-traffic-both",
+  "board": "arduino-uno",
+  "project": {
+    "name": "红绿灯",
+    "stage": 5,
+    "of": 5,
+    "carry": true,
+    "demo": "75-traffic-both"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "加码挑战：马路对面也要有按钮"
+  },
+  "learn": [
+    "两个按钮并联在同一只引脚上：按哪一个，引脚都会被接到地",
+    "不改程序、不多占引脚，只靠接线加功能",
+    "只给要求、不给步骤，自己把前面学的拼起来"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 4
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "blue"
+      },
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 2
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c4",
+          "2": "bb:c8"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:d8",
+          "K": "bb:d9"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c12",
+          "2": "bb:c16"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d16",
+          "K": "bb:d17"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c20",
+          "2": "bb:c24"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:d24",
+          "K": "bb:d25"
+        }
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e27",
+          "1b": "bb:f27",
+          "2a": "bb:e29",
+          "2b": "bb:f29"
+        }
+      },
+      {
+        "id": "r4",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h4",
+          "2": "bb:h8"
+        }
+      },
+      {
+        "id": "led4",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "blue"
+        },
+        "at": {
+          "A": "bb:i8",
+          "K": "bb:i9"
+        }
+      },
+      {
+        "id": "btn2",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e1",
+          "1b": "bb:f1",
+          "2a": "bb:e3",
+          "2b": "bb:f3"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D10",
+        "to": "bb:a4",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w3",
+        "from": "bb:a9",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w4",
+        "from": "uno:D9",
+        "to": "bb:a12",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:a17",
+        "to": "bb:bn.15",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w6",
+        "from": "uno:D8",
+        "to": "bb:a20",
+        "color": "#30d158"
+      },
+      {
+        "id": "w7",
+        "from": "bb:a25",
+        "to": "bb:bn.22",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w8",
+        "from": "uno:D2",
+        "to": "bb:a27",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w9",
+        "from": "bb:a29",
+        "to": "bb:bn.27",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w10",
+        "from": "uno:D7",
+        "to": "bb:j4",
+        "color": "#f2f2f7"
+      },
+      {
+        "id": "w11",
+        "from": "bb:j9",
+        "to": "bb:bn.11",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w12",
+        "from": "bb:a1",
+        "to": "bb:b27",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w13",
+        "from": "bb:a3",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "first",
+      "text": {
+        "zh-CN": "按第一个按钮，灯照常变（红灯、行人灯都亮）"
+      }
+    },
+    {
+      "id": "second",
+      "text": {
+        "zh-CN": "按第二个按钮，也一样管用"
+      }
+    },
+    {
+      "id": "wait",
+      "text": {
+        "zh-CN": "没人按的时候，一直是绿灯"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "both",
+      "name": {
+        "zh-CN": "通电 12.5 秒：第 1 秒按第一个按钮；等它回到绿灯，第 7 秒按第二个按钮"
+      },
+      "run": 12.5,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        },
+        "led4": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "blue"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 1,
+          "press": "btn1",
+          "for": 0.3
+        },
+        {
+          "at": 7,
+          "press": "btn2",
+          "for": 0.3
+        }
+      ],
+      "explain": {
+        "second": {
+          "look": "第二个按钮按下去没有反应。它的两侧各接到了哪里？程序只读 2 号脚这一只脚。",
+          "think": "想让两个按钮都能把 2 号脚拉到地：第二个按钮也是一侧连到 2 号脚、一侧接地，和第一个并排。2 号脚的针脚上已经插了一根线，那就接到第一个按钮连着 2 号脚的那一列上——同一列的孔是通的。",
+          "part": "btn2"
+        },
+        "first": {
+          "look": "第一个按钮原来是好的。加第二个的时候是不是动了它的线？",
+          "think": "第一个按钮的两根线不用动。",
+          "part": "btn1"
+        },
+        "wait": {
+          "look": "还没按，灯就自己变了。新加的线是不是把 2 号脚直接接到了地？",
+          "think": "第二个按钮的两侧要分清：一侧去 2 号脚那一列，另一侧去地线。两根线要是落在了按钮的同一侧，就等于直接短接。",
+          "part": "btn2"
+        }
+      },
+      "expect": [
+        {
+          "promise": "wait",
+          "active": "led3",
+          "at": 0.6,
+          "name": "绿灯"
+        },
+        {
+          "promise": "first",
+          "active": "led1",
+          "at": 4,
+          "name": "红灯"
+        },
+        {
+          "promise": "first",
+          "active": "led4",
+          "at": 4,
+          "name": "行人灯"
+        },
+        {
+          "promise": "wait",
+          "active": "led3",
+          "at": 6.6,
+          "name": "绿灯"
+        },
+        {
+          "promise": "second",
+          "active": "led2",
+          "at": 8.5,
+          "name": "黄灯"
+        },
+        {
+          "promise": "second",
+          "active": "led1",
+          "at": 10,
+          "name": "红灯"
+        },
+        {
+          "promise": "second",
+          "active": "led4",
+          "at": 10,
+          "name": "行人灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步不给步骤，只给要求：马路两边各有一个按钮，按哪一个都能让行人过街。程序不改，还是只读 2 号脚。元件盒里多了一个按钮。想一想：怎样接，才能让两个按钮都能把 2 号脚接到地？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "让两个按钮并排（并联）：第二个按钮一侧连到 2 号脚，另一侧接地。2 号脚的针脚上已经插着一根线了，不用再去挤那只针脚：第一个按钮连着 2 号脚的那一列，整列的孔都和 2 号脚相通，把线接到那一列的空孔上就行。"
+      },
+      "part": "btn1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "想看答案的话，可以换成标准接法：第二个按钮放在第 1 列（占第 1 列和第 3 列）；一根线从第 1 列接到第 27 列（第一个按钮连着 2 号脚的那一列），一根线从第 3 列接到蓝色电源轨。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "两个按钮并联在 2 号脚和地之间：不管按哪一个，2 号脚都会被接到地，程序读到的都是 LOW，它分不出、也不需要分出是哪一个按的。没有改一行程序，也没有多占一只引脚，就多了一个功能。楼梯上下各一个开关、门铃前后门各一个按钮，很多都是这样并起来的。"
+  },
+  "quiz": [
+    {
+      "q": "两个按钮如果不是并排接，而是一个接一个串起来（2 号脚 → 按钮一 → 按钮二 → 地），会怎样？",
+      "options": [
+        "按哪一个都管用",
+        "要两个同时按下才管用",
+        "按钮会烧"
+      ],
+      "answer": 1,
+      "why": "串起来以后，电要先后穿过两个按钮才能到地，任何一个没按，这条路都是断的。并排接才是「按哪个都行」。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "最后一步：加码挑战"
+      },
+      "text": {
+        "zh-CN": "红绿灯已经能用了。最后加一个功能：马路对面也装一个按钮，按哪一个都能让行人过街。程序和上一步一模一样，不许改，开发板上也不许多用引脚。元件盒里多了一个按钮。自己先想、先试；实在卡住，提示里还是有答案。"
+      },
+      "view": "desk"
+    }
+  ]
+}

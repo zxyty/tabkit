@@ -37,7 +37,7 @@ h3 { margin: 0 0 6px; font-size: 14px; } h4 { margin: 14px 0 6px; font-size: 11.
 .boxitem { height: auto; border-radius: 12px; padding: 8px 10px; display: grid; grid-template-columns: 22px 1fr; gap: 0 8px; text-align: left; align-items: center; white-space: normal; }
 .boxitem.on { border-color: #f4f4f5; } .boxitem span { font-size: 12.5px; line-height: 1.25; } .boxitem small { grid-column: 2; color: var(--mute); font-size: 11px; }
 .ico { grid-row: span 2; width: 22px; height: 22px; border-radius: 6px; background: var(--panel3); position: relative; }
-.ico.led-5mm::after { content: ""; position: absolute; inset: 5px 6px 5px; border-radius: 6px 6px 2px 2px; background: #ff3b30; box-shadow: 0 0 8px #ff3b30; }
+.ico.led-5mm::after { content: ""; position: absolute; inset: 5px 6px 5px; border-radius: 6px 6px 2px 2px; background: var(--led, #ff3b30); box-shadow: 0 0 8px var(--led, #ff3b30); }
 .ico.resistor::after { content: ""; position: absolute; left: 3px; right: 3px; top: 8px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #d9c39a 0 20%, #d11 20% 32%, #d9c39a 32% 42%, #d11 42% 54%, #d9c39a 54% 64%, #7a4a21 64% 76%, #d9c39a 76%); }
 .hints { display: flex; flex-direction: column; gap: 6px; }
 .hint { padding: 8px 10px; border-radius: 12px; background: var(--panel2); } .hint small { color: var(--mute); font-size: 11px; } .hint p { margin: 2px 0 6px; } .hint button { margin-right: 6px; }
@@ -248,3 +248,20 @@ button.term:hover, button.term:focus-visible { color: #fff; border-bottom-style:
 #rserial .rsbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; } #rserial .rsbar input.field { flex: 1; min-width: 0; } #rserial .rsspeed { display: flex; align-items: center; gap: 6px; color: #9a9aa4; } #rserial .rsspeed select { width: auto; }
 #rserial .rsstatus { color: #9a9aa4; font-size: 12px; margin: 0 0 6px; } #rserial .rsout { margin: 0; height: 220px; overflow: auto; padding: 10px 12px; border-radius: 10px; background: #0f0f12; border: 1px solid rgba(255,255,255,.08); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-all; }
 #rserial .rsout.sim { height: auto; max-height: 160px; margin-top: 6px; } #rserial details { margin-top: 8px; } #rserial summary { cursor: pointer; color: #9a9aa4; font-size: 12px; } #rserial .warn { margin: 0 0 8px; }
+
+/* 项目课：左栏最上面的步骤条、看成品的说明条、从空板做起时的撤销 */
+.projsec h2 { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.projsteps { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; }
+.projsteps a { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: center; padding: 5px 6px; border-radius: 8px; color: var(--mute); text-decoration: none; font-size: 12.5px; line-height: 1.3; }
+.projsteps a:hover { color: var(--text); } .projsteps a:focus-visible { outline: 2px solid #8fd8ff; outline-offset: 1px; }
+.projsteps i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; border: 1px solid var(--line2); }
+.projsteps li.ok i { background: rgba(58,209,127,.18); border-color: rgba(58,209,127,.6); color: #3ad17f; }
+.projsteps li.now a { background: rgba(255,255,255,.07); color: var(--text); font-weight: 600; } .projsteps li.now i { border-color: #f4f4f5; }
+.projsec p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; }
+a.btn { display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font-size: 12px; text-decoration: none; white-space: nowrap; }
+a.btn:hover { background: var(--panel3); } a.btn.primary { background: #f4f4f5; color: #0c0c0e; border: 0; font-weight: 650; } a.btn:focus-visible { outline: 2px solid #8fd8ff; outline-offset: 1px; }
+.buildrow { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.projdone .btnrow { gap: 8px; } .projdone .nextlesson { margin: 0; }
+#showbar { white-space: normal; } #showbar span { white-space: normal; overflow: visible; }
+#showbar { top: auto; bottom: 14px; border-radius: 16px; }
+@media (max-width: 760px) { .projsteps { display: flex; overflow-x: auto; gap: 6px; scrollbar-width: none; } .projsteps li { flex: none; } .projsteps a { white-space: nowrap; } .projsteps::-webkit-scrollbar { display: none; } #showbar { left: 8px; right: 8px; transform: none; max-width: none; font-size: 12px; } }

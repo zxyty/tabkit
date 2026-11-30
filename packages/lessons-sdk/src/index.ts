@@ -36,13 +36,63 @@ export function applyOps(diagram: Diagram, ops: Op[]): Diagram {
   return d;
 }
 
-export function runScenario({ lesson, scenario, diagram: given, defs, firmware }: { lesson: any; scenario: any; diagram: Diagram; defs: Record<string, PartDef>; firmware?: Firmware }): Run {
+/** 学生自己放的元件，名字是按放的先后起的（led1、led2…）。拿掉重放以后名字可能和课程里写的对不上：
+ *  同一种名字（led、sw、pot…）按编号从小到大一一对应过去。板上的个数不够就不动，让检查如实说「板上没有」。
+ *  情景里写了 roles 的（比如 led3 是红色的那颗）：先按「哪种元件、什么参数」找，再按编号对应 */
+function remapIds(scenario: any, diagram: Diagram, defs: Record<string, PartDef>): any {
+  const have = new Set(diagram.parts.map((p) => p.id)), split = (id: string) => /^([a-z]+)(\d+)$/.exec(id), num = (id: string) => +(split(id)?.[2] ?? 0);
+  const refs = new Set<string>(), note = (v: any) => { if (typeof v === 'string' && split(v)) refs.add(v); };
+  for (const st of scenario.steps ?? []) { note(st.press); note(st.set); note(st.toward); }
+  for (const x of scenario.expect ?? []) { note(x.active); note(x.light); note(x.dims?.light); note(x.rising?.light); note(x.each_press); note(x.quiet_except); }
+  const roles = (scenario.roles ?? {}) as Record<string, { type: string; attrs?: Record<string, any> }>, map = new Map<string, string>();
+  const fits = (p: Diagram['parts'][number], r: { type: string; attrs?: Record<string, any> }) => p.type === r.type && Object.entries(r.attrs ?? {}).every(([k, v]) => attrsOf(defs[p.type], p)[k] === v);
+  // 有角色的：同一种角色的名字，对应到板上同样的元件
+  for (const sig of new Set(Object.values(roles).map((r) => JSON.stringify(r)))) {
+    const want = Object.keys(roles).filter((id) => JSON.stringify(roles[id]) === sig).sort((a, b) => num(a) - num(b)), got = diagram.parts.filter((p) => fits(p, JSON.parse(sig))).map((p) => p.id).sort((a, b) => num(a) - num(b));
+    want.forEach((w, i) => map.set(w, got[i] ?? '?' + w));
+  }
+  const rest = [...refs].filter((r) => !roles[r]);
+  if (!rest.every((r) => have.has(r))) for (const prefix of new Set(rest.map((r) => split(r)![1]))) {
+    const want = rest.filter((r) => split(r)![1] === prefix).sort((a, b) => num(a) - num(b)), got = diagram.parts.map((p) => p.id).filter((id) => split(id)?.[1] === prefix).sort((a, b) => num(a) - num(b));
+    if (got.length >= want.length) want.forEach((w, i) => map.set(w, got[i]));
+  }
+  if (![...map].some(([a, b]) => a !== b)) return scenario;
+  const m = (v: any) => (typeof v === 'string' && map.has(v) ? map.get(v) : v);
+  return { ...scenario,
+    steps: (scenario.steps ?? []).map((st: any) => ({ ...st, ...(st.press ? { press: m(st.press) } : {}), ...(st.set ? { set: m(st.set) } : {}), ...(st.toward ? { toward: m(st.toward) } : {}) })),
+    expect: (scenario.expect ?? []).map((x: any) => ({ ...x, ...(x.active ? { active: m(x.active) } : {}), ...(x.light ? { light: m(x.light) } : {}), ...(x.each_press ? { each_press: m(x.each_press) } : {}), ...(x.quiet_except ? { quiet_except: m(x.quiet_except) } : {}), ...(x.dims ? { dims: { ...x.dims, light: m(x.dims.light) } } : {}), ...(x.rising ? { rising: { ...x.rising, light: m(x.rising.light) } } : {}) })) };
+}
+
+export function runScenario({ lesson, scenario: scenario0, diagram: given, defs, firmware }: { lesson: any; scenario: any; diagram: Diagram; defs: Record<string, PartDef>; firmware?: Firmware }): Run {
+  const scenario = remapIds(scenario0, given, defs);
   // 通电中途会改元件的属性（旋钮、光照……），改的是这一次通电自己的副本：传进来的接线图不动，下一次通电还从同样的起点开始
   const diagram: Diagram = JSON.parse(JSON.stringify(given));
   const sim = new Sim({ diagram, defs, firmware });
   // scenario.real = { bounce, noise, supply }：打开哪几样「实物才有的脾气」
   if (scenario.real) sim.real = { ...scenario.real };
   const preflight = sim.circuit.preflight();
+  // 情景里写的「拨到通的那边」「拧到电阻最小」：开关、电位器用的是哪两只脚由学生自己接，这里看了接线再定是哪个位置
+  const touched = (pid: string, pin: string) => { const n = sim.net.netOf(`${pid}:${pin}`); return (sim.net.comps as any[]).some((c) => c.id !== pid && !String(c.id).startsWith(pid + '#') && Object.entries(c).some(([k, v]) => k !== 'id' && k !== 'kind' && k !== 'label' && v === n)); };
+  /** 不穿过这个元件、也不经过地线，从一个节点能不能走到另一个节点 */
+  const reaches = (from: string, to: string, skip: string) => {
+    const nodes = (c: any) => Object.entries(c).filter(([k, v]) => k !== 'id' && k !== 'kind' && k !== 'label' && typeof v === 'string' && (v === '0' || /^n\d+$/.test(v as string))).map(([, v]) => v as string);
+    const seen = new Set([from]), todo = [from];
+    while (todo.length) { const n = todo.pop()!; if (n === to) return true; for (const c of sim.net.comps as any[]) { if (c.id === skip || String(c.id).startsWith(skip + '#')) continue; const ns = nodes(c); if (!ns.includes(n)) continue; for (const o of ns) if (o !== '0' && !seen.has(o)) { seen.add(o); todo.push(o); } } }
+    return false;
+  };
+  const symbolic = (id: string, attr: string, value: any, toward?: string) => {
+    if (typeof value !== 'string') return value;
+    const p = diagram.parts.find((q) => q.id === id), m = p && defs[p.type]?.model; if (!m) return value;
+    if (m.kind === 'spdt' && (value === 'on' || value === 'off')) {
+      const one = touched(id, m.t1), two = touched(id, m.t2); let on = one && !two ? 1 : 2;
+      // 两边都接了东西（一边是灯、一边是指示灯）：通往 toward 那颗灯的一边算「开」
+      const lamp = toward && diagram.parts.find((q) => q.id === toward), lm = lamp && defs[lamp.type]?.model;
+      if (one && two && lm?.a) { const goal = sim.net.netOf(`${toward}:${lm.a}`), r1 = reaches(sim.net.netOf(`${id}:${m.t1}`), goal, id), r2 = reaches(sim.net.netOf(`${id}:${m.t2}`), goal, id); if (r1 !== r2) on = r1 ? 1 : 2; }
+      return value === 'on' ? on : 3 - on;
+    }
+    if (m.kind === 'divider' && (value === 'low' || value === 'high')) { const a = touched(id, m.a), b = touched(id, m.b), lowAt = b && !a ? 0 : 1; return value === 'low' ? lowAt : 1 - lowAt; }      // pos = 1 时抽头贴着 A：用 A 和中间脚的话电阻最小
+    return value;
+  };
   if (scenario.garden) sim.setGarden(scenario.garden);
   if (scenario.car) sim.setCar(scenario.car);
   // { at, router: id, power: 'off' | 'on' } = 到这一刻路由器断电 / 来电
@@ -66,10 +116,10 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
   const plugs = (scenario.steps ?? []).filter((s: any) => s.board === 'off' || s.board === 'on').sort((a: any, b: any) => a.at - b.at);
   const steps = Math.round(scenario.run / sim.dt);
   for (let k = 0; k < steps; k++) {
-    while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; sim.press(a.id, a.pressed); }
+    while (todo.length && todo[0].t <= sim.t + 1e-9) { const a = todo.shift()!; if (diagram.parts.some((p) => p.id === a.id.split('#')[0])) sim.press(a.id, a.pressed); }      // 情景里要按的按键还没放到板上：不按，让检查如实说没做到
     while (resets.length && resets[0].at <= sim.t + 1e-9) { resets.shift(); sim.resetBoard(); }
     while (plugs.length && plugs[0].at <= sim.t + 1e-9) sim.powerBoard(plugs.shift()!.board === 'on');
-    while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, e.value); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
+    while (env.length && env[0].at <= sim.t + 1e-9) { const e = env.shift()!; if (e.attr != null) { if (diagram.parts.some((p) => p.id === e.set)) sim.setAttr(e.set, e.attr, symbolic(e.set, e.attr, e.value, e.toward)); } else if (sim.sensors.has(e.set)) sim.setEnv(e.set, { temp: e.temp, humidity: e.humidity }); }
     while (pokes.length && pokes[0].at <= sim.t + 1e-9) sim.pokeGarden(pokes.shift()!.garden);
     while (power.length && power[0].at <= sim.t + 1e-9) { const e = power.shift()!, a = sim.aps.find((q) => q.id === e.router); if (a) { if (e.phone) a.ap.browse(String(e.phone)); else if (e.page) a.ap.pages[e.page] = String(e.body ?? ''); else a.ap.off = e.power === 'off'; } }      // { at, router, phone: '/on' } = 到这一刻手机打开板子上的这个页面      // { at, router, page, body } = 到这一刻把网关上的一个页面改掉
     while (typing.length && typing[0].at <= sim.t + 1e-9) sim.sendSerial(String(typing.shift()!.type).slice(0, 200) + '\n');
@@ -260,7 +310,7 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
     }
     if (x.active != null) {                                               // 第 at 秒时这个元件在工作（灯亮着、蜂鸣器响着……），或者（is = false）没动
       const part = diagram.parts.find((p) => p.id === x.active), want = x.is !== false, label = x.name ?? (part ? nameOf(part.id) : x.active);
-      if (!part) return { ...x, pass: false, detail: `板上没有 ${x.active} 这个元件` };
+      if (!part) return { ...x, pass: false, detail: x.name ? `板上还没有${x.name}` : `板上没有 ${x.active} 这个元件` };
       if (x.at > scenario.run) return { ...x, pass: false, detail: `通电只有 ${scenario.run} 秒，到不了第 ${x.at} 秒` };
       const chans = Object.keys(lights).filter((k) => k === x.active || k.startsWith(x.active + '#'));
       const on = chans.length ? chans.some((k) => (lights[k].filter(([t]) => t <= x.at + 1e-9).at(-1)?.[1] ?? 0) > 0.05) : !!(sim.events.filter((e) => e.kind === 'state' && e.id === x.active && e.t <= x.at + 1e-9).at(-1) as any)?.on;
@@ -271,6 +321,12 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const { a, b, at, what } = x.volts_at, na = sim.net.netOf(a), nb = sim.net.netOf(b), R = sim.events.filter((e) => e.kind === 'reading') as any[];
       const rows = (at as number[][]).map(([t, lo, hi]) => { const e = R.filter((q) => q.t <= t + 1e-9).at(-1); return { t, lo, hi, v: e ? (e.v[na] ?? 0) - (e.v[nb] ?? 0) : NaN }; }), bad = rows.find((r) => !(r.v >= r.lo && r.v <= r.hi));
       return { ...x, pass: !bad, rows, detail: bad ? `第 ${bad.t} 秒${what}是 ${bad.v.toFixed(2)}V，应该在 ${bad.lo}–${bad.hi}V 之间` : `${what}：` + rows.map((r) => `第 ${r.t} 秒 ${r.v.toFixed(2)}V`).join('，') };
+    }
+    if (x.dims) {                                                         // 旋钮拧到两头，灯一头亮、一头暗：亮的那头电流在 bright 范围里，暗的那头不超过 dim
+      const { light, at, bright, dim, name } = x.dims, R = sim.events.filter((e) => e.kind === 'reading') as any[], who = name ?? '灯';
+      const amps = (at as number[]).map((t) => Math.max(0, R.filter((q) => q.t <= t + 1e-9).at(-1)?.i?.[light] ?? 0)), hi = Math.max(...amps), lo = Math.min(...amps);
+      const pass = hi >= bright[0] && hi <= bright[1] && lo <= dim;
+      return { ...x, pass, amps, detail: !diagram.parts.some((p) => p.id === light) ? `板上没有 ${light} 这个元件` : `旋钮拧到两头，${who}的电流分别是 ${fmt(amps[0], 'A')} 和 ${fmt(amps[1], 'A')}` + (pass ? '' : hi < bright[0] ? `：最亮的时候也不到 ${fmt(bright[0], 'A')}` : hi > bright[1] ? `：最亮的时候超过了 ${fmt(bright[1], 'A')}` : `：最暗的时候还有 ${fmt(lo, 'A')}，没有暗下去（要不超过 ${fmt(dim, 'A')}）`) };
     }
     if (x.rising) {                                                       // 灯在这几个时刻一次比一次亮（PWM 调光看的是平均亮度）
       const { light, at, name } = x.rising, b = (at as number[]).map((t) => lights[light]?.filter(([q]) => q <= t + 1e-9).at(-1)?.[1] ?? 0), ok = b.every((v, i) => (i ? v >= b[i - 1] + 0.1 : true)) && b[0] < 0.5;
@@ -321,8 +377,8 @@ export function runScenario({ lesson, scenario, diagram: given, defs, firmware }
       const t = Math.min(scenario.run - 0.02, c.at ?? c.reads?.at?.[0] ?? scenario.run - 0.02);
       chains.push({ promise: c.promise, steps: [
         { t, lane: 'circuit', kind: 'reading', broken: true, text: '这次量到的', data: checks.filter((q) => q.promise === c.promise && !q.pass).map((q) => q.detail).join('；') },
-        { t, lane: 'board', kind: 'path', text: tip.look, ...(tip.part ? { part: tip.part } : {}) },
-        { t, lane: 'result', kind: 'note', text: tip.think },
+        { t, lane: 'look', kind: 'path', text: tip.look, ...(tip.part ? { part: tip.part } : {}) },
+        { t, lane: 'think', kind: 'note', text: tip.think },
       ] as Step[] });
     }
   }

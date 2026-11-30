@@ -1,0 +1,471 @@
+{
+  "id": "70-lamp-pilot",
+  "project": {
+    "name": "调光小台灯",
+    "stage": 5,
+    "of": 5,
+    "carry": true,
+    "demo": "70-lamp-pilot"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json"
+  },
+  "title": {
+    "zh-CN": "加码挑战：关着的时候亮一颗指示灯"
+  },
+  "learn": [
+    "用上拨动开关一直空着的第三只脚：两路选一路",
+    "指示灯只要一点点亮：电阻选大一些，电流小、省电",
+    "只给要求、不给步骤，自己把前面学的拼起来"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 100
+      },
+      "count": 2
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "white"
+      },
+      "count": 2
+    },
+    {
+      "part": "switch-slide",
+      "count": 1
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "battery-3aa",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "bat",
+        "type": "battery-3aa",
+        "at": {
+          "POS": "bb:bp.1",
+          "NEG": "bb:bn.1"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 100
+        },
+        "at": {
+          "1": "bb:c8",
+          "2": "bb:c12"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "white"
+        },
+        "at": {
+          "A": "bb:d12",
+          "K": "bb:d13"
+        }
+      },
+      {
+        "id": "sw1",
+        "type": "switch-slide",
+        "at": {
+          "1": "bb:c3",
+          "2": "bb:c5",
+          "C": "bb:c4"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 100
+        },
+        "at": {
+          "1": "bb:c16",
+          "2": "bb:c20"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "white"
+        },
+        "at": {
+          "A": "bb:d20",
+          "K": "bb:d21"
+        }
+      },
+      {
+        "id": "pot1",
+        "type": "pot-10k",
+        "at": {
+          "A": "bb:c22",
+          "W": "bb:d23",
+          "B": "bb:c24"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 1000
+        },
+        "at": {
+          "1": "bb:c25",
+          "2": "bb:c29"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:d29",
+          "K": "bb:d30"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": "bb:bp.6",
+        "to": "bb:a4",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a13",
+        "to": "bb:bn.10",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "bb:b5",
+        "to": "bb:a22",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:d8",
+        "to": "bb:a16",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:a21",
+        "to": "bb:bn.18",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w6",
+        "from": "bb:a23",
+        "to": "bb:b8",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w7",
+        "from": "bb:b3",
+        "to": "bb:a25",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a30",
+        "to": "bb:bn.26",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "lamp",
+      "text": {
+        "zh-CN": "开关拨到「开」：两颗白灯亮，红色指示灯灭"
+      }
+    },
+    {
+      "id": "pilot",
+      "text": {
+        "zh-CN": "开关拨到「关」：白灯灭，红色指示灯亮"
+      }
+    },
+    {
+      "id": "small",
+      "text": {
+        "zh-CN": "指示灯的电流在 1–5mA 之间（看得见，又省电）"
+      }
+    },
+    {
+      "id": "dim",
+      "text": {
+        "zh-CN": "旋钮还能调白灯的亮度"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "pilot",
+      "name": {
+        "zh-CN": "通电 5 秒：开头开关在「关」，第 1 秒拨到「开」，第 2 秒把旋钮拧到暗的那头，第 3 秒拧回最亮，第 4 秒拨回「关」"
+      },
+      "run": 5,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "white"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "white"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "off",
+          "toward": "led1"
+        },
+        {
+          "at": 0,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "low"
+        },
+        {
+          "at": 1,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "on",
+          "toward": "led1"
+        },
+        {
+          "at": 2,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "high"
+        },
+        {
+          "at": 3,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "low"
+        },
+        {
+          "at": 4,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "off",
+          "toward": "led1"
+        }
+      ],
+      "explain": {
+        "pilot": {
+          "look": "开关拨到「关」的时候，中间脚是和另一只脚接通的——就是一直空着没用的那只。点开关看看，那只脚现在接了东西没有。",
+          "think": "从开关空着的那只脚拉出一条新的路：→ 电阻 → 红灯的长脚，红灯的短脚 → 负极。这样开关拨到「关」，电就走这条路去点指示灯。",
+          "part": "sw1"
+        },
+        "lamp": {
+          "look": "开关拨到「开」的时候，红灯还亮着，或者白灯没亮。红灯这一路的起点接在哪？",
+          "think": "红灯这一路的起点只能接在开关空着的那只脚上。接到别处（比如电源轨、或者白灯那一路），它就不归开关管了。",
+          "part": "led3"
+        },
+        "small": {
+          "look": "通电后把时间轴拖到最后，点红灯看它的电流。它前面串的是哪只电阻？",
+          "think": "指示灯不需要很亮。4.5V 减去红灯自己占的 2V 左右，剩下 2.5V 左右落在电阻上：用 1kΩ，电流就是 2mA 多一点。",
+          "part": "led3"
+        },
+        "dim": {
+          "look": "旋钮和白灯那一路还和上一步一样吗？加新东西的时候是不是碰掉了原来的线？",
+          "think": "指示灯是另外一条路，不要动开关到旋钮、旋钮到白灯的那几根线。",
+          "part": "pot1"
+        },
+        "safe": {
+          "look": "是哪个元件坏了？它前面有没有电阻？",
+          "think": "每一颗灯都要有自己的限流电阻，指示灯也一样。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "pilot",
+          "active": "led1",
+          "at": 0.6,
+          "is": false,
+          "name": "第一颗白灯"
+        },
+        {
+          "promise": "pilot",
+          "active": "led2",
+          "at": 0.6,
+          "is": false,
+          "name": "第二颗白灯"
+        },
+        {
+          "promise": "pilot",
+          "active": "led3",
+          "at": 0.6,
+          "name": "红色指示灯"
+        },
+        {
+          "promise": "pilot",
+          "active": "led3",
+          "at": 4.6,
+          "name": "红色指示灯"
+        },
+        {
+          "promise": "lamp",
+          "active": "led1",
+          "at": 1.6,
+          "name": "第一颗白灯"
+        },
+        {
+          "promise": "lamp",
+          "active": "led2",
+          "at": 1.6,
+          "name": "第二颗白灯"
+        },
+        {
+          "promise": "lamp",
+          "active": "led3",
+          "at": 1.6,
+          "is": false,
+          "name": "红色指示灯"
+        },
+        {
+          "promise": "small",
+          "light": "led3",
+          "glow": [
+            0.001,
+            0.005
+          ],
+          "name": "红色指示灯"
+        },
+        {
+          "promise": "dim",
+          "dims": {
+            "light": "led1",
+            "at": [
+              1.6,
+              2.6
+            ],
+            "bright": [
+              0.009,
+              0.02
+            ],
+            "dim": 0.001,
+            "name": "第一颗白灯"
+          }
+        },
+        {
+          "promise": "safe",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步不给步骤，只给要求：台灯关着的时候，亮一颗小小的红灯，天黑了也找得到它；台灯开着的时候，红灯灭。想一想：开关拨到「关」那一边的时候，电到了哪里？元件盒里新多了一颗红色 LED 和一只 1kΩ 电阻。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "拨动开关有三只脚，前面只用了两只。开关拨到「关」的时候，中间脚其实是和第三只脚接通的，电池的正极就到了这只脚上。从这只脚拉出一条新的路：→ 1kΩ 电阻 → 红灯长脚，红灯短脚 → 负极。电阻用 1kΩ 这么大，是因为指示灯只要一点点亮就够。"
+      },
+      "part": "sw1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "想看答案的话，可以换成标准接法：1kΩ 电阻插在第 25 列和第 29 列，红灯长脚第 29 列、短脚第 30 列；一根线从开关空着的那只脚（第 3 列）接到第 25 列，一根线从第 30 列接到蓝色电源轨。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "拨动开关其实是「两路选一路」：中间脚拨到哪边，就和哪边的脚接通。前面只用了一边，另一边空着就等于「断开」。现在另一边接上了指示灯：开关拨到「开」，电去白灯；拨到「关」，电去红灯。红灯串的是 1kΩ，电流只有两毫安多，一直亮着也费不了多少电。很多带灯的开关、插线板上的小红灯，都是这个思路。"
+  },
+  "quiz": [
+    {
+      "q": "指示灯为什么配 1kΩ，而不是和白灯一样配 100Ω？",
+      "options": [
+        "红灯比白灯怕烧",
+        "指示灯只要微微亮，电阻大一些电流小、省电",
+        "1kΩ 的电阻便宜"
+      ],
+      "answer": 1,
+      "why": "红灯配 100Ω 的话电流会到二十多毫安，又费电又接近它的上限。指示灯两三毫安就看得清。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "最后一步：加码挑战"
+      },
+      "text": {
+        "zh-CN": "灯已经能开关、能调光了。最后加一个小功能：台灯关着的时候，亮一颗小红灯当指示灯；台灯一开，红灯就灭。这一步不给步骤，只告诉你要求，元件盒里多了一颗红色 LED 和一只 1kΩ 电阻。自己先想、先试；实在卡住，提示里还是有答案。"
+      },
+      "view": "desk"
+    }
+  ]
+}

@@ -1,0 +1,316 @@
+{
+  "id": "68-lamp-two",
+  "project": {
+    "name": "调光小台灯",
+    "stage": 3,
+    "of": 5,
+    "carry": true,
+    "demo": "70-lamp-pilot"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json"
+  },
+  "title": {
+    "zh-CN": "再加一颗灯"
+  },
+  "learn": [
+    "两颗灯并排接（并联），各有各的电阻，每颗都和原来一样亮",
+    "两路的起点都接在开关后面，一个开关就能同时管两颗",
+    "共用一只电阻的话，电流要两颗分，都会变暗"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 100
+      },
+      "count": 2
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "white"
+      },
+      "count": 2
+    },
+    {
+      "part": "switch-slide",
+      "count": 1
+    },
+    {
+      "part": "battery-3aa",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "bat",
+        "type": "battery-3aa",
+        "at": {
+          "POS": "bb:bp.1",
+          "NEG": "bb:bn.1"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 100
+        },
+        "at": {
+          "1": "bb:c8",
+          "2": "bb:c12"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "white"
+        },
+        "at": {
+          "A": "bb:d12",
+          "K": "bb:d13"
+        }
+      },
+      {
+        "id": "sw1",
+        "type": "switch-slide",
+        "at": {
+          "1": "bb:c3",
+          "2": "bb:c5",
+          "C": "bb:c4"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 100
+        },
+        "at": {
+          "1": "bb:c16",
+          "2": "bb:c20"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "white"
+        },
+        "at": {
+          "A": "bb:d20",
+          "K": "bb:d21"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": "bb:bp.6",
+        "to": "bb:a4",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a13",
+        "to": "bb:bn.10",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "bb:b5",
+        "to": "bb:b8",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:d8",
+        "to": "bb:a16",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:a21",
+        "to": "bb:bn.18",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "both",
+      "text": {
+        "zh-CN": "开关接通时，两颗灯都亮"
+      }
+    },
+    {
+      "id": "bright",
+      "text": {
+        "zh-CN": "每颗灯的电流都在 9–20mA 之间（和只有一颗时一样亮）"
+      }
+    },
+    {
+      "id": "off",
+      "text": {
+        "zh-CN": "开关断开时，两颗都灭"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "two",
+      "name": {
+        "zh-CN": "通电 3 秒：开头开关在断开那一边，第 1.5 秒拨到接通"
+      },
+      "run": 3,
+      "steps": [
+        {
+          "at": 0,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "off"
+        },
+        {
+          "at": 1.5,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "on"
+        }
+      ],
+      "explain": {
+        "both": {
+          "look": "第二颗灯这一路也要绕成一圈：开关后面 → 电阻 → 灯的长脚，灯的短脚 → 负极。它缺的是哪一段？",
+          "think": "第二路的起点接在第一只电阻进线的那一列（那里就是「开关后面」），终点接回蓝色电源轨。",
+          "part": "led2"
+        },
+        "bright": {
+          "look": "通电后分别点两颗灯，看各自的电流。两颗灯是不是挤在同一只电阻后面？",
+          "think": "两颗灯共用一只电阻，这只电阻放过来的电流就得两颗分，每颗只有一半。给第二颗灯配它自己的电阻，两路并排接。",
+          "part": "led2"
+        },
+        "off": {
+          "look": "哪一颗在开关断开的时候还亮着？它那一路的电是从哪里来的？",
+          "think": "直接从红色电源轨取电的那一路不经过开关，开关管不住它。把它的起点改接到开关后面。",
+          "part": "led2"
+        }
+      },
+      "expect": [
+        {
+          "promise": "off",
+          "active": "led1",
+          "at": 1,
+          "is": false,
+          "name": "第一颗灯"
+        },
+        {
+          "promise": "off",
+          "active": "led2",
+          "at": 1,
+          "is": false,
+          "name": "第二颗灯"
+        },
+        {
+          "promise": "both",
+          "active": "led1",
+          "at": 2.5,
+          "name": "第一颗灯"
+        },
+        {
+          "promise": "both",
+          "active": "led2",
+          "at": 2.5,
+          "name": "第二颗灯"
+        },
+        {
+          "promise": "bright",
+          "light": "led1",
+          "glow": [
+            0.009,
+            0.02
+          ],
+          "name": "第一颗灯"
+        },
+        {
+          "promise": "bright",
+          "light": "led2",
+          "glow": [
+            0.009,
+            0.02
+          ],
+          "name": "第二颗灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "第二颗灯和第一颗并排接：各有各的电阻，两路的起点都接在开关后面，终点都回负极。这种接法叫并联。元件盒里现在多了一只电阻和一颗灯。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：第二只电阻插在第 16 列和第 20 列（c 行）；第二颗灯长脚插第 20 列、短脚插第 21 列（d 行）。接两根线：从第 8 列（第一只电阻进线的那一列）接到第 16 列；从第 21 列接到蓝色电源轨。"
+      },
+      "point": "bb:c16"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看两路是怎么并排接的。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "两颗灯并联：两路两头的电压一样，各走各的路、各有各的电阻，所以每颗都和原来一样亮，电池要出的电流是原来的两倍。两路的起点都在开关后面，所以一个开关同时管两颗。"
+  },
+  "quiz": [
+    {
+      "q": "要是省一只电阻，让两颗灯共用第一只 100Ω，会怎样？",
+      "options": [
+        "两颗都和原来一样亮",
+        "两颗都变暗",
+        "第二颗不亮"
+      ],
+      "answer": 1,
+      "why": "这只电阻放过来的电流就那么多，两颗灯要分着用。想每颗都够亮，就各配一只电阻。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：再加一颗灯"
+      },
+      "text": {
+        "zh-CN": "一颗灯不够亮，这一步加第二颗。要求是两颗都和原来那颗一样亮，并且还是那一个开关同时管它们。元件盒里多了一只电阻和一颗灯。"
+      },
+      "view": "desk"
+    }
+  ]
+}

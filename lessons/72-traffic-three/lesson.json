@@ -1,0 +1,381 @@
+{
+  "id": "72-traffic-three",
+  "board": "arduino-uno",
+  "project": {
+    "name": "红绿灯",
+    "stage": 2,
+    "of": 5,
+    "carry": true,
+    "demo": "75-traffic-both"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "三盏灯轮流亮"
+  },
+  "learn": [
+    "一只引脚管一盏灯：三盏灯用三只脚，各配各的电阻",
+    "程序里脚号和颜色的对应，接线时要一一对上",
+    "共用一排地线，接线会整齐很多"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c4",
+          "2": "bb:c8"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:d8",
+          "K": "bb:d9"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c12",
+          "2": "bb:c16"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d16",
+          "K": "bb:d17"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c20",
+          "2": "bb:c24"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:d24",
+          "K": "bb:d25"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D10",
+        "to": "bb:a4",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w3",
+        "from": "bb:a9",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w4",
+        "from": "uno:D9",
+        "to": "bb:a12",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:a17",
+        "to": "bb:bn.15",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w6",
+        "from": "uno:D8",
+        "to": "bb:a20",
+        "color": "#30d158"
+      },
+      {
+        "id": "w7",
+        "from": "bb:a25",
+        "to": "bb:bn.22",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "green",
+      "text": {
+        "zh-CN": "先亮绿灯（只有绿灯亮）"
+      }
+    },
+    {
+      "id": "yellow",
+      "text": {
+        "zh-CN": "然后亮黄灯（只有黄灯亮）"
+      }
+    },
+    {
+      "id": "red",
+      "text": {
+        "zh-CN": "再亮红灯（只有红灯亮）"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "cycle",
+      "name": {
+        "zh-CN": "通电 6 秒：绿灯 2 秒 → 黄灯 1 秒 → 红灯 2 秒 → 又回到绿灯"
+      },
+      "run": 6,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        }
+      },
+      "steps": [],
+      "explain": {
+        "green": {
+          "look": "点右边「代码」：绿灯是 8 号脚。板上 8 号脚的线接到哪了？是不是经过电阻到了绿灯的长脚？",
+          "think": "该亮的时候没亮：那一路没接成一圈，或者接错了脚。不该亮的时候亮了：两盏灯的线接反了，颜色和脚号对不上。",
+          "part": "led3"
+        },
+        "yellow": {
+          "look": "黄灯是 9 号脚。看看 9 号脚的线到没到黄灯那一路。",
+          "think": "三盏灯各走各的路：引脚 → 电阻 → 灯 → 地线。黄灯这一路是不是和别的灯接串了？",
+          "part": "led2"
+        },
+        "red": {
+          "look": "红灯是上一步接好的，在 10 号脚。加新东西的时候是不是碰掉了它的线？",
+          "think": "对着原理图检查红灯这一路还在不在。",
+          "part": "led1"
+        },
+        "safe": {
+          "look": "是哪盏灯坏了？它前面有没有自己的电阻？",
+          "think": "每盏灯都要有自己的 220Ω 电阻。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "green",
+          "active": "led3",
+          "at": 1,
+          "name": "绿灯"
+        },
+        {
+          "promise": "green",
+          "active": "led2",
+          "at": 1,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "green",
+          "active": "led1",
+          "at": 1,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "yellow",
+          "active": "led2",
+          "at": 2.5,
+          "name": "黄灯"
+        },
+        {
+          "promise": "yellow",
+          "active": "led3",
+          "at": 2.5,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "yellow",
+          "active": "led1",
+          "at": 2.5,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "red",
+          "active": "led1",
+          "at": 4,
+          "name": "红灯"
+        },
+        {
+          "promise": "red",
+          "active": "led3",
+          "at": 4,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "red",
+          "active": "led2",
+          "at": 4,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "green",
+          "active": "led3",
+          "at": 5.5,
+          "name": "绿灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序会轮流点亮三只脚：8 号（绿）、9 号（黄）、10 号（红）。红灯上一步已经接好了。照着红灯的样子，再搭两路：9 号脚 → 电阻 → 黄灯 → 地线；8 号脚 → 电阻 → 绿灯 → 地线。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做。黄灯：电阻插第 12 列和第 16 列（c 行），黄灯长脚第 16 列、短脚第 17 列（d 行）；9 号脚 → 第 12 列，第 17 列 → 蓝色电源轨。绿灯：电阻插第 20 列和第 24 列，绿灯长脚第 24 列、短脚第 25 列；8 号脚 → 第 20 列，第 25 列 → 蓝色电源轨。"
+      },
+      "point": "bb:c16"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看三路是怎么排开的。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "三盏灯各占一只引脚，各有各的电阻，短脚都回到同一排地线上。程序在三只脚之间轮流输出高电平，看上去就是红绿灯在换。哪只脚对应哪种颜色，只在程序最上面那几行写着：接线和它对不上，灯的顺序就乱了。"
+  },
+  "quiz": [
+    {
+      "q": "通电以后先亮的是红灯，然后黄灯，最后才是绿灯。最可能是哪里错了？",
+      "options": [
+        "电阻用错了",
+        "红灯和绿灯的线接到了对方的脚上",
+        "黄灯坏了"
+      ],
+      "answer": 1,
+      "why": "程序先点亮的是 8 号脚。8 号脚上接的是哪盏灯，哪盏就先亮。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：加上黄灯和绿灯"
+      },
+      "text": {
+        "zh-CN": "桌上是你上一步做好的板子，红灯已经能亮了。这一步再加两盏灯，让它们轮流亮：绿灯 2 秒，黄灯 1 秒，红灯 2 秒。程序已经换成新的了（右边「代码」里能看到）：黄灯在 9 号脚，绿灯在 8 号脚。"
+      },
+      "view": "desk"
+    }
+  ]
+}

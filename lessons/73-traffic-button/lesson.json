@@ -1,0 +1,393 @@
+{
+  "id": "73-traffic-button",
+  "board": "arduino-uno",
+  "project": {
+    "name": "红绿灯",
+    "stage": 3,
+    "of": 5,
+    "carry": true,
+    "demo": "75-traffic-both"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "行人按钮"
+  },
+  "learn": [
+    "按钮一头接引脚、一头接地：按下时引脚被接到地，读到 LOW",
+    "程序用了开发板自带的上拉电阻，所以不用再另外接一只",
+    "输入和输出可以一起用：读按钮，再决定灯怎么亮"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c4",
+          "2": "bb:c8"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:d8",
+          "K": "bb:d9"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c12",
+          "2": "bb:c16"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d16",
+          "K": "bb:d17"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c20",
+          "2": "bb:c24"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:d24",
+          "K": "bb:d25"
+        }
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e27",
+          "1b": "bb:f27",
+          "2a": "bb:e29",
+          "2b": "bb:f29"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D10",
+        "to": "bb:a4",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w3",
+        "from": "bb:a9",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w4",
+        "from": "uno:D9",
+        "to": "bb:a12",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:a17",
+        "to": "bb:bn.15",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w6",
+        "from": "uno:D8",
+        "to": "bb:a20",
+        "color": "#30d158"
+      },
+      {
+        "id": "w7",
+        "from": "bb:a25",
+        "to": "bb:bn.22",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w8",
+        "from": "uno:D2",
+        "to": "bb:a27",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w9",
+        "from": "bb:a29",
+        "to": "bb:bn.27",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "wait",
+      "text": {
+        "zh-CN": "没人按的时候，一直是绿灯"
+      }
+    },
+    {
+      "id": "cross",
+      "text": {
+        "zh-CN": "按一下按钮：过 1 秒变黄灯，再变红灯"
+      }
+    },
+    {
+      "id": "back",
+      "text": {
+        "zh-CN": "红灯 3 秒以后回到绿灯"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "press",
+      "name": {
+        "zh-CN": "通电 8.5 秒：第 2 秒按一下按钮"
+      },
+      "run": 8.5,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 2,
+          "press": "btn1",
+          "for": 0.3
+        }
+      ],
+      "explain": {
+        "cross": {
+          "look": "按钮按下去以后灯没有变。点右边「代码」：按钮在 2 号脚，另一头要接地。再点板上的按钮，看它的两侧各接到了哪里。",
+          "think": "按钮按下时把两侧接通。一侧接 2 号脚，另一侧接地，按下去 2 号脚就被拉到 0V，程序读到 LOW，才开始换灯。按钮跨在中间的槽上：左边一列是一侧，右边隔一列是另一侧。",
+          "part": "btn1"
+        },
+        "wait": {
+          "look": "还没按，灯就自己变了。2 号脚是不是直接接到了地上？",
+          "think": "2 号脚只能通过按钮接地。要是一根线直接把它接到了地，程序会以为按钮一直被按着。",
+          "part": "btn1"
+        },
+        "back": {
+          "look": "把时间轴拖到最后，看三盏灯的亮灭。",
+          "think": "红灯亮够 3 秒以后程序会回到绿灯。没回来的话，多半是前面变灯变晚了，对着时间轴看是从第几秒开始变的。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "wait",
+          "active": "led3",
+          "at": 1,
+          "name": "绿灯"
+        },
+        {
+          "promise": "wait",
+          "active": "led3",
+          "at": 2.6,
+          "name": "绿灯"
+        },
+        {
+          "promise": "cross",
+          "active": "led2",
+          "at": 3.5,
+          "name": "黄灯"
+        },
+        {
+          "promise": "cross",
+          "active": "led3",
+          "at": 3.5,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "cross",
+          "active": "led1",
+          "at": 5,
+          "name": "红灯"
+        },
+        {
+          "promise": "cross",
+          "active": "led2",
+          "at": 5,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "back",
+          "active": "led3",
+          "at": 8,
+          "name": "绿灯"
+        },
+        {
+          "promise": "back",
+          "active": "led1",
+          "at": 8,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序平时让绿灯一直亮，一边不停地读 2 号脚。按钮要这样接：一侧接 2 号脚，另一侧接地。没按的时候，开发板自带的上拉电阻让 2 号脚读到 HIGH；按下去，2 号脚被接到地，读到 LOW，程序就开始换灯。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：从元件盒里拿按钮，放在第 27 列（它会跨在中间的槽上，占第 27 列和第 29 列）。两根线：开发板 2 号脚 → 第 27 列；第 29 列 → 蓝色电源轨。"
+      },
+      "point": "bb:e27"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看按钮的两侧各接到了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "按钮没按时，2 号脚靠开发板里面的上拉电阻保持在 5V，程序读到 HIGH，什么都不做，绿灯一直亮。按下去，2 号脚被按钮接到地，读到 LOW，程序就走一遍「等 1 秒 → 黄灯 → 红灯 → 回到绿灯」。真的路口也是这样：平时车道一直绿灯，有人按了才给行人放行。"
+  },
+  "quiz": [
+    {
+      "q": "按钮的另一侧如果接到 5V 而不是地，会怎样？",
+      "options": [
+        "一样能用",
+        "按不按 2 号脚都是高电平，程序永远不知道有人按了",
+        "按钮会烧"
+      ],
+      "answer": 1,
+      "why": "2 号脚平时已经被上拉到 5V 了。按下去再接到 5V，电平没有变化，程序读不出区别。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：加一个行人按钮"
+      },
+      "text": {
+        "zh-CN": "现在灯是自己一直轮的。这一步改成：平时一直绿灯，行人按一下按钮，才变黄灯、再变红灯让人过街，然后回到绿灯。程序已经换好了，按钮在 2 号脚。按钮跨在面包板中间那道槽上，左右两侧各有两只脚，按下去两侧接通。"
+      },
+      "view": "desk"
+    }
+  ]
+}
