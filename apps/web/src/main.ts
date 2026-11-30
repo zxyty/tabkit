@@ -15,9 +15,13 @@ import { applyOps, type Op, type Run, type Step, type Firmware } from '../../../
 import CURRICULUM from '../../../lessons/curriculum.json';
 import { gloss as glossRaw, quizBox } from './gloss.ts';
 import { openRealSerial, guessBaud } from './rserial.ts';
-const LESSONS = import.meta.glob('../../../lessons/*/lesson.json', { eager: true, import: 'default' }) as Record<string, any>;
-const STARTS = import.meta.glob('../../../lessons/*/start.json', { eager: true, import: 'default' }) as Record<string, any>;
-const RAW = import.meta.glob('../../../lessons/*/*.{ino,hex,py}', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
+// 一百多课的课文、起始电路、程序加起来有一兆多：首屏只带每一课的名字和项目信息（选课、步骤条要用），其余只取现在这一课的
+// @ts-ignore 这个模块是 vite.config.ts 里现生成的
+import LESSON_INDEX from 'virtual:lesson-index';
+const LESSONS = LESSON_INDEX as Record<string, any>;
+const LESSON_FILES = import.meta.glob('../../../lessons/*/lesson.json', { import: 'default' }) as Record<string, () => Promise<any>>;
+const START_FILES = import.meta.glob('../../../lessons/*/start.json', { import: 'default' }) as Record<string, () => Promise<any>>;
+const RAW_FILES = import.meta.glob('../../../lessons/*/*.{ino,hex,py}', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
 const defs = { ...Object.fromEntries(Object.entries(import.meta.glob('../../../parts/*/part.json', { eager: true, import: 'default' })).map(([, d]: any) => [d.id, d])), ...customDefs() } as Record<string, PartDef>;
 const params = new URLSearchParams(location.search);
 /** 自由搭建：?bench=工程号。不跟课程走，工程存在浏览器里 */
@@ -31,7 +35,14 @@ const ORDER = CURRICULUM.stages.flatMap((s) => s.lessons), COURSE = CURRICULUM.s
 const lessonLabel = (k: string) => (LESSONS[k].project ? `第 ${LESSONS[k].project.stage} 关` : `第 ${COURSE.indexOf(dirOf(k))} 课`);
 const wanted = params.get('lesson') ?? '00';
 const lessonKey = Object.keys(LESSONS).sort().find((k) => numOf(dirOf(k)) === wanted) ?? Object.keys(LESSONS).sort().find((k) => dirOf(k).startsWith(wanted)) ?? Object.keys(LESSONS).sort()[0];
-const lessonDir = lessonKey.slice(0, lessonKey.lastIndexOf('/') + 1), lesson = BENCH ? benchLesson(project!, Object.keys(customDefs())) : LESSONS[lessonKey], refStart = BENCH ? project!.diagram : STARTS[lessonDir + 'start.json'];
+const lessonDir = lessonKey.slice(0, lessonKey.lastIndexOf('/') + 1);
+// 现在这一课的全部内容；自由搭建时板上有屏幕、温湿度模块的话要带它们的驱动，这两个文件也先取来
+const LIBS = ['03-esp32-oled/ssd1306.py', '07-esp32-sensor/aht20.py'];
+const [fullLesson, fullStart, rawList] = await Promise.all([BENCH ? null : LESSON_FILES[lessonKey](), BENCH ? null : START_FILES[lessonDir + 'start.json'](),
+  Promise.all(Object.keys(RAW_FILES).filter((k) => (!BENCH && k.startsWith(lessonDir)) || LIBS.some((f) => k.endsWith(f))).map(async (k) => [k, await RAW_FILES[k]()] as [string, string]))]);
+if (fullLesson) LESSONS[lessonKey] = fullLesson;
+const STARTS: Record<string, any> = { [lessonDir + 'start.json']: fullStart }, RAW: Record<string, string> = Object.fromEntries(rawList);
+const lesson = BENCH ? benchLesson(project!, Object.keys(customDefs())) : LESSONS[lessonKey], refStart = BENCH ? project!.diagram : STARTS[lessonDir + 'start.json'];
 /** 项目课「看成品」（?demo）：桌上放的是这一步做完的样子，不记进度 */
 const DEMO = !BENCH && params.has('demo') && !!lesson.target && !!lesson.project;
 /** 项目里「板子带着走」的课：每改一步都把板子记在这台设备上，下一步接着它做 */

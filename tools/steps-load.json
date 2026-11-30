@@ -1,0 +1,6 @@
+[
+ { "name": "bench-esp", "goto": "?bench=new-esp32", "wait": 4000, "js": "return { bench: tk.bench, parts: tk.diagram.parts.length, code: (tk.code || '').slice(0, 30), label: document.getElementById('lessonNo')?.textContent };" },
+ { "name": "bench-uno", "goto": "?bench=new-uno", "wait": 4000, "js": "await tk.start(); return { bench: tk.bench, ran: !!tk.run, err: document.querySelector('#code .warn')?.textContent };" },
+ { "name": "lesson-110", "goto": "?lesson=110&noguide=1", "wait": 4000, "js": "return { id: tk.lesson.id, proj: document.getElementById('projSec').textContent.slice(0, 80), pick: document.getElementById('lessonPick').options.length, code: tk.code.slice(0, 20) };" },
+ { "name": "lesson-34", "goto": "?lesson=34&noguide=1", "wait": 4000, "js": "await tk.start(); return { id: tk.lesson.id, ran: !!tk.run, checks: tk.run.checks.length };" }
+]

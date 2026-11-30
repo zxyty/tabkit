@@ -82,6 +82,23 @@
   </aside>
 </main>
 <div id="toast" class="toast" role="status" hidden></div>
+<div id="boot-error" hidden style="position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;padding:12px 14px;border-radius:12px;background:#3a1418;color:#ffd7d7;font:13px/1.6 system-ui,sans-serif;white-space:pre-wrap;word-break:break-all"></div>
+<script>
+// 旧一点的浏览器缺的几个函数，先补上
+if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', { value: function (n) { n = Math.trunc(n) || 0; if (n < 0) n += this.length; return this[n]; }, writable: true, configurable: true });
+if (!String.prototype.at) Object.defineProperty(String.prototype, 'at', { value: function (n) { n = Math.trunc(n) || 0; if (n < 0) n += this.length; return n < 0 || n >= this.length ? undefined : this[n]; }, writable: true, configurable: true });
+if (!Array.prototype.findLast) Object.defineProperty(Array.prototype, 'findLast', { value: function (f, t) { for (var i = this.length - 1; i >= 0; i--) if (f.call(t, this[i], i, this)) return this[i]; }, writable: true, configurable: true });
+if (!Object.hasOwn) Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+if (typeof structuredClone !== 'function') window.structuredClone = function (x) { return JSON.parse(JSON.stringify(x)); };
+// 页面没起来时把原因说出来
+(function () {
+  var box = document.getElementById('boot-error'), seen = [];
+  function say(t) { if (window.tk || seen.indexOf(t) >= 0 || seen.length >= 4) return; seen.push(t); box.hidden = false; box.textContent = '页面没有正常打开。\n' + seen.join('\n') + '\n浏览器：' + navigator.userAgent; }
+  window.addEventListener('error', function (e) { say('出错：' + (e.message || (e.target && (e.target.src || e.target.href)) || '脚本加载失败') + (e.filename ? '（' + e.filename.split('/').pop() + ':' + e.lineno + '）' : '')); }, true);
+  window.addEventListener('unhandledrejection', function (e) { say('出错：' + String(e.reason && (e.reason.message || e.reason))); });
+  setTimeout(function () { if (!window.tk) say('等了 20 秒，页面脚本还没有跑起来：可能是网速慢，也可能是这个浏览器太旧。换 Chrome、Edge 或者 Safari 试试。'); }, 20000);
+})();
+</script>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>
