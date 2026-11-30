@@ -1,0 +1,490 @@
+{
+  "id": "89-radar-knob",
+  "board": "arduino-uno",
+  "project": {
+    "name": "倒车雷达",
+    "stage": 4,
+    "of": 5,
+    "carry": true,
+    "demo": "90-radar-mute"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "加一个旋钮：调多近算「太近」"
+  },
+  "learn": [
+    "旋钮两头一头接 5V、一头接地，中间脚的电压随着拧动在 0 到 5V 之间变",
+    "中间脚接到 A0，程序读到 0 到 1023 的数，换算成 10 到 50 厘米",
+    "同样的距离，旋钮在不同位置，结果不一样"
+  ],
+  "box": [
+    {
+      "part": "hcsr04",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "buzzer-active",
+      "count": 1
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "sonar1",
+        "type": "hcsr04",
+        "attrs": {
+          "distance": 80
+        },
+        "at": {
+          "VCC": "bb:c1",
+          "TRIG": "bb:c2",
+          "ECHO": "bb:c3",
+          "GND": "bb:c4"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c6",
+          "2": "bb:c10"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:d10",
+          "K": "bb:d11"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c13",
+          "2": "bb:c17"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d17",
+          "K": "bb:d18"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c20",
+          "2": "bb:c24"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:d24",
+          "K": "bb:d25"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:h3",
+          "B": "bb:h4",
+          "C": "bb:h5"
+        }
+      },
+      {
+        "id": "r4",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 1000
+        },
+        "at": {
+          "1": "bb:i4",
+          "2": "bb:i8"
+        }
+      },
+      {
+        "id": "bz1",
+        "type": "buzzer-active",
+        "at": {
+          "POS": "bb:h10",
+          "NEG": "bb:h13"
+        }
+      },
+      {
+        "id": "pot1",
+        "type": "pot-10k",
+        "at": {
+          "A": "bb:h16",
+          "W": "bb:i17",
+          "B": "bb:h18"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:bp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:bp.2",
+        "to": "bb:a1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D7",
+        "to": "bb:a2",
+        "color": "#30d158"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D6",
+        "to": "bb:a3",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:a4",
+        "to": "bb:bn.4",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w5",
+        "from": "uno:D10",
+        "to": "bb:a6",
+        "color": "#30d158"
+      },
+      {
+        "id": "w6",
+        "from": "bb:a11",
+        "to": "bb:bn.10",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w7",
+        "from": "uno:D9",
+        "to": "bb:a13",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a18",
+        "to": "bb:bn.17",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w9",
+        "from": "uno:D8",
+        "to": "bb:a20",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w10",
+        "from": "bb:a25",
+        "to": "bb:bn.24",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w11",
+        "from": "bb:bp.9",
+        "to": "bb:j10",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w12",
+        "from": "bb:j13",
+        "to": "bb:j5",
+        "color": "#bf5af2"
+      },
+      {
+        "id": "w13",
+        "from": "bb:j3",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w14",
+        "from": "uno:D5",
+        "to": "bb:j8",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w15",
+        "from": "bb:bp.15",
+        "to": "bb:j16",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w16",
+        "from": "uno:A0",
+        "to": "bb:j17",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w17",
+        "from": "bb:j18",
+        "to": "bb:bn.18",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "low",
+      "text": {
+        "zh-CN": "障碍物在 30 厘米：旋钮拧到最小那头，只是黄灯"
+      }
+    },
+    {
+      "id": "high",
+      "text": {
+        "zh-CN": "同样 30 厘米：旋钮拧到最大那头，已经是红灯"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "knob",
+      "name": {
+        "zh-CN": "通电 5 秒：障碍物一直在 30 厘米。开头旋钮在最小那头，第 2.5 秒拧到最大那头"
+      },
+      "run": 5,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 30
+        },
+        {
+          "at": 0,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "down"
+        },
+        {
+          "at": 2.5,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "up"
+        }
+      ],
+      "explain": {
+        "high": {
+          "look": "旋钮拧过去灯没有变。点旋钮看它的三只脚：两头是不是一头接 5V、一头接地？中间脚通到 A0 了吗？点右边「串口」，看 near 后面的数有没有跟着变。",
+          "think": "旋钮三只脚都要用：一头接红色电源轨（5V），另一头接蓝色电源轨（地），中间脚接开发板的 A0。拧它，中间脚的电压在 0 到 5V 之间变，程序读到的数跟着变。只接了两只脚，或者中间脚没到 A0，程序读到的就是一个不变的数。",
+          "part": "pot1"
+        },
+        "low": {
+          "look": "旋钮在最小那头，30 厘米就已经是红灯了。两头的线是不是都接到了 5V 上？",
+          "think": "旋钮拧到接地那一头时，中间脚应该是 0V，程序算出「太近」是 10 厘米，30 厘米就只是黄灯。",
+          "part": "pot1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "low",
+          "active": "led2",
+          "at": 1.5,
+          "name": "黄灯"
+        },
+        {
+          "promise": "low",
+          "active": "led3",
+          "at": 1.5,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "high",
+          "active": "led3",
+          "at": 4,
+          "name": "红灯"
+        },
+        {
+          "promise": "high",
+          "active": "led2",
+          "at": 4,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序多读了一只脚：A0。它把读到的数换算成 10 到 50 厘米，当作「太近」的界线。旋钮要接成这样：两头一头接 5V、一头接地，中间脚接 A0。哪一头接 5V 都可以，只是拧的方向反过来。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做，在下半边：旋钮放在第 16 列（它占第 16、17、18 列，中间脚在第 17 列）。三根线：红色电源轨 → 第 16 列；开发板 A0 → 第 17 列；第 18 列 → 蓝色电源轨。"
+      },
+      "point": "bb:h16"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看旋钮的三只脚各接到了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "旋钮里面是一条 10kΩ 的电阻，两头接着 5V 和地，中间脚是一个能滑动的触点：拧到哪，它就取到哪一点的电压。A0 把这个电压读成 0 到 1023 的数，程序再把它换算成 10 到 50 厘米。大车离墙 50 厘米就该报警，小车可以到 10 厘米才报警：同一个程序、同一块板子，拧一下旋钮就能适应。"
+  },
+  "quiz": [
+    {
+      "q": "把旋钮两头的线对调（原来接 5V 的接地，接地的接 5V），会怎样？",
+      "options": [
+        "坏掉",
+        "还能用，只是拧的方向反过来",
+        "读数永远是 0"
+      ],
+      "answer": 1,
+      "why": "中间脚还是在 0 到 5V 之间变，只是同一个位置对应的电压反过来了。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：调灵敏度"
+      },
+      "text": {
+        "zh-CN": "现在「太近」固定是 20 厘米。这一步加一个旋钮，让它可以在 10 到 50 厘米之间调。情景里障碍物会一直停在 30 厘米，只动旋钮，看灯在两头是不是一个黄、一个红。程序已经换好了，旋钮的中间脚接 A0。"
+      },
+      "view": "desk"
+    }
+  ]
+}

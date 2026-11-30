@@ -1,0 +1,364 @@
+{
+  "id": "104-fan-knob",
+  "board": "arduino-uno",
+  "project": {
+    "name": "温控小风扇",
+    "stage": 4,
+    "of": 5,
+    "carry": true,
+    "demo": "105-fan-light"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "加一个旋钮：定多少度开始吹"
+  },
+  "learn": [
+    "旋钮两头一头接 5V、一头接地，中间脚接 A1",
+    "程序把旋钮的位置换算成 20 到 40 度",
+    "同样的温度，旋钮在不同位置，风扇有时转、有时不转"
+  ],
+  "box": [
+    {
+      "part": "ntc-10k",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "count": 1
+    },
+    {
+      "part": "motor-130",
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "diode-1n4007",
+      "count": 1
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "battery-2aa",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "bat",
+        "type": "battery-2aa",
+        "at": {
+          "POS": "bb:bp.1",
+          "NEG": "bb:bn.1"
+        }
+      },
+      {
+        "id": "ntc1",
+        "type": "ntc-10k",
+        "at": {
+          "1": "bb:c3",
+          "2": "bb:c4"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 10000
+        },
+        "at": {
+          "1": "bb:d4",
+          "2": "bb:d8"
+        }
+      },
+      {
+        "id": "m1",
+        "type": "motor-130",
+        "at": {
+          "POS": "bb:c20",
+          "NEG": "bb:c21"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:c12",
+          "B": "bb:c13",
+          "C": "bb:c14"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 1000
+        },
+        "at": {
+          "1": "bb:d13",
+          "2": "bb:d17"
+        }
+      },
+      {
+        "id": "d1",
+        "type": "diode-1n4007",
+        "at": {
+          "A": "bb:e21",
+          "K": "bb:e25"
+        }
+      },
+      {
+        "id": "pot1",
+        "type": "pot-10k",
+        "at": {
+          "A": "bb:h3",
+          "W": "bb:i4",
+          "B": "bb:h5"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:tp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:tp.3",
+        "to": "bb:a3",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "uno:A0",
+        "to": "bb:a4",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w3",
+        "from": "bb:a8",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w4",
+        "from": "bb:bp.20",
+        "to": "bb:a20",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:a21",
+        "to": "bb:a14",
+        "color": "#bf5af2"
+      },
+      {
+        "id": "w6",
+        "from": "bb:a12",
+        "to": "bb:bn.12",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w7",
+        "from": "uno:D9",
+        "to": "bb:a17",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a25",
+        "to": "bb:bp.24",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w9",
+        "from": "bb:tp.5",
+        "to": "bb:j3",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w10",
+        "from": "uno:A1",
+        "to": "bb:j4",
+        "color": "#30d158"
+      },
+      {
+        "id": "w11",
+        "from": "bb:j5",
+        "to": "bb:bn.5",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "high",
+      "text": {
+        "zh-CN": "现在 30 度：旋钮拧到 40 度那头，风扇不转"
+      }
+    },
+    {
+      "id": "low",
+      "text": {
+        "zh-CN": "同样 30 度：旋钮拧到 20 度那头，风扇转"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "knob",
+      "name": {
+        "zh-CN": "通电 5 秒：温度一直是 30 度。开头旋钮在 40 度那头，第 2.5 秒拧到 20 度那头"
+      },
+      "run": 5,
+      "steps": [
+        {
+          "at": 0,
+          "set": "ntc1",
+          "attr": "temp",
+          "value": 30
+        },
+        {
+          "at": 0,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "up"
+        },
+        {
+          "at": 2.5,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "down"
+        }
+      ],
+      "explain": {
+        "low": {
+          "look": "旋钮拧过去风扇没有反应。点旋钮看三只脚：两头是不是一头接 5V、一头接地？中间脚通到 A1 了吗？点右边「串口」，看 set 后面的数有没有跟着变。",
+          "think": "旋钮三只脚都要用：一头接上边红色电源轨（5V），另一头接蓝色电源轨（地），中间脚接开发板的 A1。注意别接到下边红色那排上：那是电池的 3V，旋钮就拧不到 40 度了。",
+          "part": "pot1"
+        },
+        "high": {
+          "look": "旋钮在 40 度那头，30 度风扇就转了。中间脚是不是没接上，或者接到了地？",
+          "think": "旋钮拧到接 5V 那一头，中间脚应该是 5V，程序算出设定温度是 40 度，30 度不该转。",
+          "part": "pot1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "high",
+          "active": "m1",
+          "at": 2,
+          "is": false,
+          "name": "风扇"
+        },
+        {
+          "promise": "low",
+          "active": "m1",
+          "at": 4.2,
+          "name": "风扇"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序多读了一只脚：A1。它把读到的数换算成 20 到 40 度，当作开始吹的温度。旋钮要接成这样：两头一头接 5V（上边红色电源轨）、一头接地，中间脚接 A1。哪一头接 5V 都可以，只是拧的方向反过来。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做，在下半边：旋钮放在第 3 列（它占第 3、4、5 列，中间脚在第 4 列）。三根线：上边红色电源轨 → 下半边第 3 列（j 行）；开发板 A1 → 下半边第 4 列；下半边第 5 列 → 蓝色电源轨。"
+      },
+      "point": "bb:h3"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看旋钮的三只脚各接到了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "现在板子上有两个「分压」：热敏电阻那一组告诉程序现在多少度，旋钮这一组告诉程序你想要多少度。程序把两个数一比，决定风扇转不转。空调面板上的「设定温度」和「室内温度」，就是这两个数。"
+  },
+  "quiz": [
+    {
+      "q": "旋钮定在 26 度，现在是 25 度，风扇不转。温度慢慢升到 26 度，风扇开了；又降回 25 度，风扇会怎样？",
+      "options": [
+        "马上停",
+        "还在转：要降到 24 度以下才停",
+        "转得更快"
+      ],
+      "answer": 1,
+      "why": "程序留了 2 度的余地：到设定温度开，比设定温度低 2 度才关。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：设定温度"
+      },
+      "text": {
+        "zh-CN": "现在风扇固定在 30 度开始吹。这一步加一个旋钮，让这个温度可以在 20 到 40 度之间调。情景里温度会一直停在 30 度，只动旋钮，看风扇在两头是不是一个转、一个不转。程序已经换好了，旋钮的中间脚接 A1。"
+      },
+      "view": "desk"
+    }
+  ]
+}

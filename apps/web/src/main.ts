@@ -26,11 +26,11 @@ let project: Project | null = null;
 // ?bench=new-uno 这样的链接：直接照某个起点新建一个工程
 if (BENCH) { const fresh = /^new-([a-z0-9]+)$/.exec(params.get('bench') ?? '')?.[1]; project = (fresh && TEMPLATES.some((t) => t.id === fresh) ? newProject(fresh, defs) : null) ?? loadProject(params.get('bench')!) ?? listProjects()[0] ?? newProject('esp32', defs); if (project.id !== params.get('bench')) history.replaceState(null, '', `?bench=${project.id}`); }
 /** 课程表 lessons/curriculum.json 决定分哪几个阶段、先学什么，课号按它算。目录名只是固定的编号：链接和学习记录靠它，挪顺序不改 */
-const dirOf = (k: string) => k.split('/').at(-2)!, keyOf = (dir: string) => `../../../lessons/${dir}/lesson.json`;
+const numOf = (dir: string) => dir.slice(0, dir.indexOf('-')), dirOf = (k: string) => k.split('/').at(-2)!, keyOf = (dir: string) => `../../../lessons/${dir}/lesson.json`;
 const ORDER = CURRICULUM.stages.flatMap((s) => s.lessons), COURSE = CURRICULUM.stages.filter((s) => !s.project).flatMap((s) => s.lessons);
 const lessonLabel = (k: string) => (LESSONS[k].project ? `第 ${LESSONS[k].project.stage} 关` : `第 ${COURSE.indexOf(dirOf(k))} 课`);
 const wanted = params.get('lesson') ?? '00';
-const lessonKey = Object.keys(LESSONS).sort().find((k) => k.split('/').at(-2)!.startsWith(wanted)) ?? Object.keys(LESSONS).sort()[0];
+const lessonKey = Object.keys(LESSONS).sort().find((k) => numOf(dirOf(k)) === wanted) ?? Object.keys(LESSONS).sort().find((k) => dirOf(k).startsWith(wanted)) ?? Object.keys(LESSONS).sort()[0];
 const lessonDir = lessonKey.slice(0, lessonKey.lastIndexOf('/') + 1), lesson = BENCH ? benchLesson(project!, Object.keys(customDefs())) : LESSONS[lessonKey], refStart = BENCH ? project!.diagram : STARTS[lessonDir + 'start.json'];
 /** 项目课「看成品」（?demo）：桌上放的是这一步做完的样子，不记进度 */
 const DEMO = !BENCH && params.has('demo') && !!lesson.target && !!lesson.project;
@@ -101,7 +101,7 @@ $('lessonTitle').textContent = T((lesson as any).title);
 $('lessonNo').textContent = BENCH ? '工程' : DEMO ? `${lesson.project.name} · 成品` : lesson.project ? `${lesson.project.name} ${lesson.project.stage}/${lesson.project.of}` : lessonLabel(lessonKey);
 document.body.classList.toggle('bench', BENCH);
 { const group = (label: string, ...kids: any[]) => { const g = el('optgroup', { label }); g.append(...kids); return g; };
-  const num2 = (k: string) => k.split('/').at(-2)!.slice(0, 2), done = doneLessons(), opt = (k: string, label: string) => el('option', { value: 'L' + num2(k), selected: !BENCH && k === lessonKey }, (done.has(LESSONS[k].id) ? '✓ ' : '') + label);
+  const num2 = (k: string) => numOf(dirOf(k)), done = doneLessons(), opt = (k: string, label: string) => el('option', { value: 'L' + num2(k), selected: !BENCH && k === lessonKey }, (done.has(LESSONS[k].id) ? '✓ ' : '') + label);
   ($('lessonPick') as HTMLSelectElement).replaceChildren(
     ...CURRICULUM.stages.map((s) => group(s.title, ...s.lessons.map((d) => opt(keyOf(d), `${lessonLabel(keyOf(d))} · ${T(LESSONS[keyOf(d)].title)}`)))),
     group('自由搭建：我的工程', ...listProjects().map((p) => el('option', { value: 'P' + p.id, selected: BENCH && p.id === project!.id }, p.name)), ...TEMPLATES.map((t) => el('option', { value: 'N' + t.id }, `＋ 新建：${t.name}`))));
@@ -287,20 +287,20 @@ function markDone(id: string) { try { const d = doneLessons(); d.add(id); localS
 function nextLesson() {
   const next = ORDER[ORDER.indexOf(dirOf(lessonKey)) + 1]; if (!next) return null;
   const L = LESSONS[keyOf(next)], lead = L.project ? `下一步做项目「${L.project.name}」` : '下一课';
-  return el('button', { class: 'primary nextlesson', onclick: () => { location.search = `?lesson=${next.slice(0, 2)}`; } }, `${lead}：${T(L.title)}`);
+  return el('button', { class: 'primary nextlesson', onclick: () => { location.search = `?lesson=${numOf(next)}`; } }, `${lead}：${T(L.title)}`);
 }
 /** 项目课过关以后：几关过了几关，下一关在哪 */
 function nextStage() {
   const P = lesson.project, mine = Object.keys(LESSONS).sort().filter((k) => LESSONS[k].project?.name === P.name), done = doneLessons(), next = mine.find((k) => LESSONS[k].project.stage === P.stage + 1);
   return el('div', { class: 'stages' }, el('div', { class: 'stagedots' }, ...mine.map((k) => el('i', { class: (done.has(LESSONS[k].id) ? 'ok' : '') + (k === lessonKey ? ' now' : ''), title: T(LESSONS[k].title) }, String(LESSONS[k].project.stage)))),
-    next ? el('button', { class: 'primary', onclick: () => { location.search = `?lesson=${next.split('/').at(-2)!.slice(0, 2)}`; } }, `${P.carry ? '下一步' : '下一关'}：${T(LESSONS[next].title)}`) : P.carry ? el('div', { class: 'projdone' }, el('p', {}, `「${P.name}」做完了：从一块空板到成品，都是你自己一步一步接出来的。想做一个真的，点下面的清单，照着买、照着接。`), el('div', { class: 'btnrow' }, el('button', { class: 'small primary', onclick: () => openBom() }, '实物接线清单'), nextLesson())) : el('p', {}, `「${P.name}」做完了。把同样的接线和程序搬到实物上之前，先读一遍每个元件面板里「和实物不同的地方」。`));
+    next ? el('button', { class: 'primary', onclick: () => { location.search = `?lesson=${numOf(dirOf(next))}`; } }, `${P.carry ? '下一步' : '下一关'}：${T(LESSONS[next].title)}`) : P.carry ? el('div', { class: 'projdone' }, el('p', {}, `「${P.name}」做完了：从一块空板到成品，都是你自己一步一步接出来的。想做一个真的，点下面的清单，照着买、照着接。`), el('div', { class: 'btnrow' }, el('button', { class: 'small primary', onclick: () => openBom() }, '实物接线清单'), nextLesson())) : el('p', {}, `「${P.name}」做完了。把同样的接线和程序搬到实物上之前，先读一遍每个元件面板里「和实物不同的地方」。`));
 }
 const checkOf = (id: string) => { const all = run?.checks.filter((x) => x.promise === id) ?? []; return all.find((c) => !c.pass) ?? all.at(-1); };
 /** 项目课：左栏最上面列出这个项目的每一步，做到哪了一眼能看到 */
 const projSec = el('section', { class: 'navsec projsec', id: 'projSec', hidden: true }); document.querySelector('.nav')!.prepend(projSec);
 function renderProject() {
   const P = BENCH ? null : (lesson as any).project; projSec.hidden = !P; if (!P) return;
-  const mine = Object.keys(LESSONS).filter((k) => LESSONS[k].project?.name === P.name).sort((a, b) => LESSONS[a].project.stage - LESSONS[b].project.stage), done = doneLessons(), n2 = (k: string) => dirOf(k).slice(0, 2);
+  const mine = Object.keys(LESSONS).filter((k) => LESSONS[k].project?.name === P.name).sort((a, b) => LESSONS[a].project.stage - LESSONS[b].project.stage), done = doneLessons(), n2 = (k: string) => numOf(dirOf(k));
   const demoKey = P.demo ? keyOf(P.demo) : null;
   put(projSec, el('h2', {}, `项目：${P.name}`, el('span', { class: 'dim' }, `${mine.filter((k) => done.has(LESSONS[k].id)).length} / ${mine.length} 步`)),
     el('ol', { class: 'projsteps' }, ...mine.map((k) => el('li', { class: (done.has(LESSONS[k].id) ? 'ok' : '') + (k === lessonKey && !DEMO ? ' now' : '') }, el('a', { href: `?lesson=${n2(k)}`, 'aria-current': k === lessonKey && !DEMO ? 'step' : null }, el('i', {}, done.has(LESSONS[k].id) ? '✓' : String(LESSONS[k].project.stage)), el('span', {}, T(LESSONS[k].title)))))),
@@ -1279,7 +1279,7 @@ function frameScene(view?: string) {
 relink(); render(); requestAnimationFrame(tick);
 // 看成品：顶上一条说明，一打开就自己通电演示一遍
 if (DEMO) { const P = (lesson as any).project, first = Object.keys(LESSONS).filter((k) => LESSONS[k].project?.name === P.name).sort((a, b) => LESSONS[a].project.stage - LESSONS[b].project.stage), todo = first.find((k) => !doneLessons().has(LESSONS[k].id)) ?? first[0];
-  const bar = el('div', { class: 'armbar demobar', id: 'showbar' }, el('span', {}, `这是「${P.name}」做完的样子。下面的时间轴会把它演示一遍，可以拖着看。`), el('a', { class: 'small primary btn', href: `?lesson=${dirOf(todo).slice(0, 2)}` }, first.every((k) => doneLessons().has(LESSONS[k].id)) ? '回到项目' : `去做第 ${LESSONS[todo].project.stage} 步`));
+  const bar = el('div', { class: 'armbar demobar', id: 'showbar' }, el('span', {}, `这是「${P.name}」做完的样子。下面的时间轴会把它演示一遍，可以拖着看。`), el('a', { class: 'small primary btn', href: `?lesson=${numOf(dirOf(todo))}` }, first.every((k) => doneLessons().has(LESSONS[k].id)) ? '回到项目' : `去做第 ${LESSONS[todo].project.stage} 步`));
   document.querySelector('.stage')!.insertBefore(bar, $('armbar')); document.body.classList.add('showing'); setTimeout(() => { start(); }, 600); }
 if (lesson.guide && !new URLSearchParams(location.search).has('noguide')) showGuide(0); else frameScene();
 phone.addEventListener('change', () => (guideAt >= 0 ? showGuide(guideAt) : frameScene()));

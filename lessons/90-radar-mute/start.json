@@ -1,0 +1,244 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "sonar1",
+      "type": "hcsr04",
+      "attrs": {
+        "distance": 80
+      },
+      "at": {
+        "VCC": "bb:c1",
+        "TRIG": "bb:c2",
+        "ECHO": "bb:c3",
+        "GND": "bb:c4"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c6",
+        "2": "bb:c10"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "bb:d10",
+        "K": "bb:d11"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c13",
+        "2": "bb:c17"
+      }
+    },
+    {
+      "id": "led2",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "at": {
+        "A": "bb:d17",
+        "K": "bb:d18"
+      }
+    },
+    {
+      "id": "r3",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c20",
+        "2": "bb:c24"
+      }
+    },
+    {
+      "id": "led3",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "at": {
+        "A": "bb:d24",
+        "K": "bb:d25"
+      }
+    },
+    {
+      "id": "q1",
+      "type": "npn-s8050",
+      "at": {
+        "E": "bb:h3",
+        "B": "bb:h4",
+        "C": "bb:h5"
+      }
+    },
+    {
+      "id": "r4",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "at": {
+        "1": "bb:i4",
+        "2": "bb:i8"
+      }
+    },
+    {
+      "id": "bz1",
+      "type": "buzzer-active",
+      "at": {
+        "POS": "bb:h10",
+        "NEG": "bb:h13"
+      }
+    },
+    {
+      "id": "pot1",
+      "type": "pot-10k",
+      "at": {
+        "A": "bb:h16",
+        "W": "bb:i17",
+        "B": "bb:h18"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wp",
+      "from": "uno:5V",
+      "to": "bb:bp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "wg",
+      "from": "uno:GND",
+      "to": "bb:bn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w1",
+      "from": "bb:bp.2",
+      "to": "bb:a1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w2",
+      "from": "uno:D7",
+      "to": "bb:a2",
+      "color": "#30d158"
+    },
+    {
+      "id": "w3",
+      "from": "uno:D6",
+      "to": "bb:a3",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "w4",
+      "from": "bb:a4",
+      "to": "bb:bn.4",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w5",
+      "from": "uno:D10",
+      "to": "bb:a6",
+      "color": "#30d158"
+    },
+    {
+      "id": "w6",
+      "from": "bb:a11",
+      "to": "bb:bn.10",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w7",
+      "from": "uno:D9",
+      "to": "bb:a13",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "w8",
+      "from": "bb:a18",
+      "to": "bb:bn.17",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w9",
+      "from": "uno:D8",
+      "to": "bb:a20",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w10",
+      "from": "bb:a25",
+      "to": "bb:bn.24",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w11",
+      "from": "bb:bp.9",
+      "to": "bb:j10",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w12",
+      "from": "bb:j13",
+      "to": "bb:j5",
+      "color": "#bf5af2"
+    },
+    {
+      "id": "w13",
+      "from": "bb:j3",
+      "to": "bb:bn.3",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w14",
+      "from": "uno:D5",
+      "to": "bb:j8",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "w15",
+      "from": "bb:bp.15",
+      "to": "bb:j16",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w16",
+      "from": "uno:A0",
+      "to": "bb:j17",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "w17",
+      "from": "bb:j18",
+      "to": "bb:bn.18",
+      "color": "#1c1c1e"
+    }
+  ]
+}

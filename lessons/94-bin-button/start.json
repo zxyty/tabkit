@@ -1,0 +1,124 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "servo1",
+      "type": "servo-sg90",
+      "at": {
+        "GND": "bb:c1",
+        "VCC": "bb:c2",
+        "SIG": "bb:c3"
+      }
+    },
+    {
+      "id": "sonar1",
+      "type": "hcsr04",
+      "attrs": {
+        "distance": 80
+      },
+      "at": {
+        "VCC": "bb:c6",
+        "TRIG": "bb:c7",
+        "ECHO": "bb:c8",
+        "GND": "bb:c9"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:c12",
+        "2": "bb:c16"
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "at": {
+        "A": "bb:d16",
+        "K": "bb:d17"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wp",
+      "from": "uno:5V",
+      "to": "bb:bp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "wg",
+      "from": "uno:GND",
+      "to": "bb:bn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w1",
+      "from": "bb:bn.2",
+      "to": "bb:a1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w2",
+      "from": "bb:bp.3",
+      "to": "bb:a2",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w3",
+      "from": "uno:D9",
+      "to": "bb:a3",
+      "color": "#ff9f0a"
+    },
+    {
+      "id": "w4",
+      "from": "bb:bp.6",
+      "to": "bb:a6",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w5",
+      "from": "uno:D7",
+      "to": "bb:a7",
+      "color": "#30d158"
+    },
+    {
+      "id": "w6",
+      "from": "uno:D6",
+      "to": "bb:a8",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "w7",
+      "from": "bb:a9",
+      "to": "bb:bn.9",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w8",
+      "from": "uno:D4",
+      "to": "bb:a12",
+      "color": "#30d158"
+    },
+    {
+      "id": "w9",
+      "from": "bb:a17",
+      "to": "bb:bn.16",
+      "color": "#1c1c1e"
+    }
+  ]
+}

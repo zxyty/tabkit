@@ -1,0 +1,303 @@
+{
+  "id": "107-notify-sense",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "有人经过发通知",
+    "stage": 2,
+    "of": 5,
+    "carry": true,
+    "demo": "110-notify-two"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "接上人体感应模块"
+  },
+  "learn": [
+    "人体感应模块三只脚：电源、输出、地。有人经过，输出脚变高",
+    "它用 3.3V 供电，输出接 GPIO4",
+    "程序只在「刚从没人变成有人」的那一下发一条通知"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "pir-am312",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "esp",
+        "type": "esp32-c3-devkitm-1",
+        "at": {
+          "J1.1": "bb:i17",
+          "J1.2": "bb:i16",
+          "J1.3": "bb:i15",
+          "J1.4": "bb:i14",
+          "J1.5": "bb:i13",
+          "J1.6": "bb:i12",
+          "J1.7": "bb:i11",
+          "J1.8": "bb:i10",
+          "J1.9": "bb:i9",
+          "J1.10": "bb:i8",
+          "J1.11": "bb:i7",
+          "J1.12": "bb:i6",
+          "J1.13": "bb:i5",
+          "J1.14": "bb:i4",
+          "J1.15": "bb:i3",
+          "J3.1": "bb:b17",
+          "J3.2": "bb:b16",
+          "J3.3": "bb:b15",
+          "J3.4": "bb:b14",
+          "J3.5": "bb:b13",
+          "J3.6": "bb:b12",
+          "J3.7": "bb:b11",
+          "J3.8": "bb:b10",
+          "J3.9": "bb:b9",
+          "J3.10": "bb:b8",
+          "J3.11": "bb:b7",
+          "J3.12": "bb:b6",
+          "J3.13": "bb:b5",
+          "J3.14": "bb:b4",
+          "J3.15": "bb:b3"
+        }
+      },
+      {
+        "id": "router",
+        "type": "wifi-router"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:d18",
+          "2": "bb:d22"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:c22",
+          "K": "bb:c23"
+        }
+      },
+      {
+        "id": "pir1",
+        "type": "pir-am312",
+        "at": {
+          "VCC": "bb:h18",
+          "OUT": "bb:h19",
+          "GND": "bb:h20"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "g1",
+        "from": "bb:a6",
+        "to": "bb:tn.6",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:a8",
+        "to": "bb:a18",
+        "color": "#30d158"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a23",
+        "to": "bb:tn.23",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "v1",
+        "from": "bb:j16",
+        "to": "bb:bp.16",
+        "color": "#ff453a"
+      },
+      {
+        "id": "g2",
+        "from": "bb:j17",
+        "to": "bb:bn.17",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "bb:bp.18",
+        "to": "bb:j18",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:j19",
+        "to": "bb:a7",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w5",
+        "from": "bb:j20",
+        "to": "bb:bn.20",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "sent",
+      "text": {
+        "zh-CN": "来了两个人，网关收到两条通知"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "pass",
+      "name": {
+        "zh-CN": "通电 11 秒：第 4 秒有人经过（停了 1 秒），第 7 秒又有人经过（停了 1.5 秒）"
+      },
+      "run": 11,
+      "steps": [
+        {
+          "at": 4,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 1
+        },
+        {
+          "at": 5,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 0
+        },
+        {
+          "at": 7,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 1
+        },
+        {
+          "at": 8.5,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 0
+        }
+      ],
+      "explain": {
+        "sent": {
+          "look": "点路由器看它收到了几条。一条都没有，或者一下子收到几十条，都先点人体感应模块看三只脚：电源接到 3.3V 了吗？地接了吗？输出脚是不是通到 GPIO4？",
+          "think": "三只脚都要接。电源：开发板的 3.3V（下面那排脚里第 16 列）。地：开发板的 GND。输出：GPIO4（上面那排脚里第 7 列）。模块没电，输出永远是低，一条都不会发。输出没接到 GPIO4 的话，这只脚什么都没接，读到的是乱跳的杂讯，一会儿高一会儿低，程序就以为不停地有人来，通知发个没完。",
+          "part": "pir1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "sent",
+          "reports": {
+            "router": "router",
+            "path": "/report",
+            "count": [
+              2,
+              2
+            ],
+            "what": "通知"
+          }
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "人体感应模块三只脚，从左到右：电源、输出、地。电源接开发板的 3.3V，地接 GND，输出接 GPIO4。开发板下面那排脚里，第 16 列是 3.3V，第 17 列是 GND；上面那排脚里，第 7 列是 GPIO4。建议把 3.3V 引到面包板下边红色电源轨、GND 引到下边蓝色电源轨，后面还要用。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：人体感应模块插在下半边第 18、19、20 列（h 行）。五根线：第 16 列（j 行，3.3V）→ 下边红色电源轨；第 17 列（j 行，GND）→ 下边蓝色电源轨；下边红色电源轨 → 第 18 列（j 行）；第 19 列（j 行）→ 上半边第 7 列（a 行，GPIO4）；第 20 列（j 行）→ 下边蓝色电源轨。"
+      },
+      "point": "bb:h18"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是收不到的话，可以先换成标准接法，看三只脚各接到了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "人体感应模块里有一块对体温敏感的元件：有热的东西（人、猫）在它面前移动，输出脚就变成高电平，人走了过一会儿变回低。程序每 0.05 秒看一次 GPIO4，并且记着上一次看到的样子：只有「上次没人、这次有人」的那一下，才通过 Wi-Fi 给网关发一条通知。所以一个人在门口站再久，也只发一条。点路由器可以看到每一条是第几秒收到的。"
+  },
+  "quiz": [
+    {
+      "q": "一个人在门口站了 10 秒才走。网关会收到几条通知？",
+      "options": [
+        "10 条",
+        "1 条",
+        "200 条"
+      ],
+      "answer": 1,
+      "why": "程序认的是「刚从没人变成有人」的那一下，不是「有人」这个状态。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：接上人体感应模块"
+      },
+      "text": {
+        "zh-CN": "板子已经能上网了。这一步接上人体感应模块：有人经过，板子就给网关发一条通知。程序已经换成新的了（右边「代码」里能看到）：模块的输出接 GPIO4。通电以后情景会模拟先后有两个人经过；过关以后可以点路由器，看它收到的通知。"
+      },
+      "view": "desk"
+    }
+  ]
+}

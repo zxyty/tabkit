@@ -1,0 +1,381 @@
+{
+  "id": "94-bin-button",
+  "board": "arduino-uno",
+  "project": {
+    "name": "感应垃圾桶",
+    "stage": 4,
+    "of": 5,
+    "carry": true,
+    "demo": "95-bin-lamp"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "加一个手动按钮"
+  },
+  "learn": [
+    "按钮一头接引脚、一头接地：按下时引脚被接到地，读到 LOW",
+    "程序用了开发板自带的上拉电阻，所以不用再另外接一只",
+    "感应和按钮是两个入口，改的是同一个「关盖时刻」"
+  ],
+  "box": [
+    {
+      "part": "servo-sg90",
+      "count": 1
+    },
+    {
+      "part": "hcsr04",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "servo1",
+        "type": "servo-sg90",
+        "at": {
+          "GND": "bb:c1",
+          "VCC": "bb:c2",
+          "SIG": "bb:c3"
+        }
+      },
+      {
+        "id": "sonar1",
+        "type": "hcsr04",
+        "attrs": {
+          "distance": 80
+        },
+        "at": {
+          "VCC": "bb:c6",
+          "TRIG": "bb:c7",
+          "ECHO": "bb:c8",
+          "GND": "bb:c9"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c12",
+          "2": "bb:c16"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:d16",
+          "K": "bb:d17"
+        }
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e20",
+          "1b": "bb:f20",
+          "2a": "bb:e22",
+          "2b": "bb:f22"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:bp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:bn.2",
+        "to": "bb:a1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w2",
+        "from": "bb:bp.3",
+        "to": "bb:a2",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D9",
+        "to": "bb:a3",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:bp.6",
+        "to": "bb:a6",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w5",
+        "from": "uno:D7",
+        "to": "bb:a7",
+        "color": "#30d158"
+      },
+      {
+        "id": "w6",
+        "from": "uno:D6",
+        "to": "bb:a8",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w7",
+        "from": "bb:a9",
+        "to": "bb:bn.9",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w8",
+        "from": "uno:D4",
+        "to": "bb:a12",
+        "color": "#30d158"
+      },
+      {
+        "id": "w9",
+        "from": "bb:a17",
+        "to": "bb:bn.16",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w10",
+        "from": "uno:D2",
+        "to": "bb:a20",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w11",
+        "from": "bb:a22",
+        "to": "bb:bn.21",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "press",
+      "text": {
+        "zh-CN": "按一下按钮，盖子打开并保持约 3 秒"
+      }
+    },
+    {
+      "id": "back",
+      "text": {
+        "zh-CN": "时间到了盖子关上"
+      }
+    },
+    {
+      "id": "sense",
+      "text": {
+        "zh-CN": "感应照常：手伸过来还是会开"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "button",
+      "name": {
+        "zh-CN": "通电 7.5 秒：第 1 秒按一下按钮；第 6 秒手伸到 8 厘米"
+      },
+      "run": 7.5,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 80
+        },
+        {
+          "at": 1,
+          "press": "btn1",
+          "for": 0.2
+        },
+        {
+          "at": 6,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 8
+        }
+      ],
+      "explain": {
+        "press": {
+          "look": "按了按钮盖子没开。点按钮看两侧各接到了哪：一侧到 2 号脚，另一侧到地了吗？",
+          "think": "按钮按下时把两侧接通。一侧接 2 号脚，另一侧接地，按下去 2 号脚就被拉到 0V，程序读到 LOW。按钮跨在中间的槽上：左边一列是一侧，右边隔一列是另一侧。",
+          "part": "btn1"
+        },
+        "back": {
+          "look": "盖子一直不关。2 号脚是不是直接接到了地上？",
+          "think": "2 号脚只能通过按钮接地。要是一根线直接把它接到了地，程序会以为按钮一直被按着，关盖时刻一直往后推。",
+          "part": "btn1"
+        },
+        "sense": {
+          "look": "加按钮的时候，是不是碰掉了超声波模块的线？",
+          "think": "对着原理图把原来的线检查一遍。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "press",
+          "servo_at": {
+            "id": "servo1",
+            "at": [
+              [
+                2,
+                90
+              ],
+              [
+                3.5,
+                90
+              ]
+            ],
+            "tolerance": 10
+          }
+        },
+        {
+          "promise": "back",
+          "servo_at": {
+            "id": "servo1",
+            "at": [
+              [
+                5.2,
+                0
+              ]
+            ],
+            "tolerance": 10
+          }
+        },
+        {
+          "promise": "sense",
+          "servo_at": {
+            "id": "servo1",
+            "at": [
+              [
+                7.2,
+                90
+              ]
+            ],
+            "tolerance": 10
+          }
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序多读了一只脚：2 号脚。按钮一侧接 2 号脚，另一侧接地。没按的时候，开发板自带的上拉电阻让 2 号脚读到 HIGH；按下去，2 号脚被接到地，读到 LOW，程序就让盖子开 3 秒。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：按钮放在第 20 列（它会跨在中间的槽上，占第 20 列和第 22 列）。两根线：开发板 2 号脚 → 第 20 列；第 22 列 → 蓝色电源轨。"
+      },
+      "point": "bb:e20"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看按钮的两侧各接到了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "现在有两样东西能让盖子打开：手靠近，或者按按钮。它们在程序里做的是同一件事：把「关盖时刻」往后推，只是推的长短不一样（2 秒和 3 秒）。后面管开关盖的那几行一个字都不用动。想再加别的入口，比如脚踏开关、手机，也是往同一个地方接。"
+  },
+  "quiz": [
+    {
+      "q": "按住按钮不放 10 秒，盖子会怎样？",
+      "options": [
+        "3 秒后关上",
+        "一直开着，松手后再过 3 秒才关",
+        "来回开关"
+      ],
+      "answer": 1,
+      "why": "按着的时候，程序每 0.1 秒都把关盖时刻推到 3 秒以后。松手以后才开始真正倒数。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：加一个手动按钮"
+      },
+      "text": {
+        "zh-CN": "手里提着大袋垃圾的时候，想让盖子多开一会儿。这一步加一个按钮：按一下，盖子开 3 秒。程序已经换好了，按钮在 2 号脚。按钮跨在面包板中间那道槽上，左右两侧各有两只脚，按下去两侧接通。"
+      },
+      "view": "desk"
+    }
+  ]
+}

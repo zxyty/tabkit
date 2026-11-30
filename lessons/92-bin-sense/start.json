@@ -1,0 +1,53 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "servo1",
+      "type": "servo-sg90",
+      "at": {
+        "GND": "bb:c1",
+        "VCC": "bb:c2",
+        "SIG": "bb:c3"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wp",
+      "from": "uno:5V",
+      "to": "bb:bp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "wg",
+      "from": "uno:GND",
+      "to": "bb:bn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w1",
+      "from": "bb:bn.2",
+      "to": "bb:a1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w2",
+      "from": "bb:bp.3",
+      "to": "bb:a2",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w3",
+      "from": "uno:D9",
+      "to": "bb:a3",
+      "color": "#ff9f0a"
+    }
+  ]
+}

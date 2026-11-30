@@ -33,7 +33,7 @@ function showTerm(t: Term, anchor: HTMLElement, lessonId?: string, titleOf?: (id
   hide();
   const title = t.lesson && t.lesson !== lessonId ? titleOf?.(t.lesson) : undefined;
   pop = el('div', { id: 'termpop', role: 'dialog', 'aria-label': t.word }, el('b', {}, t.word), el('p', {}, t.text),
-    title ? el('a', { href: `?lesson=${t.lesson!.slice(0, 2)}` }, `专门讲它的课：${title} ›`) : null);
+    title ? el('a', { href: `?lesson=${t.lesson!.split('-')[0]}` }, `专门讲它的课：${title} ›`) : null);
   document.body.append(pop);
   // 放在词的下面；下面放不下就放上面；左右不出屏幕
   const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight, vw = document.documentElement.clientWidth, vh = innerHeight;

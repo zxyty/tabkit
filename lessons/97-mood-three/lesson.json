@@ -1,0 +1,349 @@
+{
+  "id": "97-mood-three",
+  "board": "arduino-uno",
+  "project": {
+    "name": "调色氛围灯",
+    "stage": 2,
+    "of": 5,
+    "carry": true,
+    "demo": "100-mood-night"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "接上绿色和蓝色"
+  },
+  "learn": [
+    "三种颜色各用一只引脚、各配一只电阻",
+    "红、绿、蓝一起亮，混出来就是白色",
+    "哪只脚是哪种颜色，写在程序最上面，接线要对上"
+  ],
+  "box": [
+    {
+      "part": "led-rgb",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "rgb1",
+        "type": "led-rgb",
+        "at": {
+          "R": "bb:c10",
+          "K": "bb:c11",
+          "B": "bb:c12",
+          "G": "bb:c13"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h2",
+          "2": "bb:h6"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h9",
+          "2": "bb:h13"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h16",
+          "2": "bb:h20"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:a11",
+        "to": "bb:bn.11",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D9",
+        "to": "bb:j2",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w3",
+        "from": "bb:j6",
+        "to": "bb:a10",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w4",
+        "from": "uno:D11",
+        "to": "bb:j9",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w5",
+        "from": "bb:j13",
+        "to": "bb:a12",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w6",
+        "from": "uno:D10",
+        "to": "bb:j16",
+        "color": "#30d158"
+      },
+      {
+        "id": "w7",
+        "from": "bb:j20",
+        "to": "bb:a13",
+        "color": "#30d158"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "r",
+      "text": {
+        "zh-CN": "第 1 秒：只有红色亮"
+      }
+    },
+    {
+      "id": "g",
+      "text": {
+        "zh-CN": "第 2 秒：只有绿色亮"
+      }
+    },
+    {
+      "id": "b",
+      "text": {
+        "zh-CN": "第 3 秒：只有蓝色亮"
+      }
+    },
+    {
+      "id": "w",
+      "text": {
+        "zh-CN": "第 4 秒：三种一起亮（看上去是白色）"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "three",
+      "name": {
+        "zh-CN": "通电 4 秒：红 → 绿 → 蓝 → 三种一起"
+      },
+      "run": 4,
+      "steps": [],
+      "explain": {
+        "g": {
+          "look": "点右边「代码」：绿色是 10 号脚。RGB 灯最右边那只脚是绿色，它那一列是不是经过电阻通到 10 号脚？",
+          "think": "该亮的时候没亮：那一路没接通。亮的颜色不对：绿和蓝的线接到了对方的脚上。",
+          "part": "rgb1"
+        },
+        "b": {
+          "look": "蓝色是 11 号脚。RGB 灯从左数第三只脚是蓝色。",
+          "think": "注意脚的顺序是红、公共负极、蓝、绿：蓝在绿的左边。",
+          "part": "rgb1"
+        },
+        "r": {
+          "look": "红色是上一步接好的。加新线的时候是不是碰掉了它？",
+          "think": "对着原理图检查红色这一路。",
+          "part": "rgb1"
+        },
+        "w": {
+          "look": "三种颜色应该同时亮。哪一种没亮，就查哪一路。",
+          "think": "三路各走各的电阻。"
+        },
+        "safe": {
+          "look": "是哪个元件坏了？每种颜色前面都有自己的电阻吗？",
+          "think": "三种颜色要三只电阻，不能共用一只，也不能省掉。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "r",
+          "active": "rgb1#r",
+          "at": 0.5,
+          "name": "红色"
+        },
+        {
+          "promise": "r",
+          "active": "rgb1#g",
+          "at": 0.5,
+          "is": false,
+          "name": "绿色"
+        },
+        {
+          "promise": "r",
+          "active": "rgb1#b",
+          "at": 0.5,
+          "is": false,
+          "name": "蓝色"
+        },
+        {
+          "promise": "g",
+          "active": "rgb1#r",
+          "at": 1.5,
+          "is": false,
+          "name": "红色"
+        },
+        {
+          "promise": "g",
+          "active": "rgb1#g",
+          "at": 1.5,
+          "name": "绿色"
+        },
+        {
+          "promise": "g",
+          "active": "rgb1#b",
+          "at": 1.5,
+          "is": false,
+          "name": "蓝色"
+        },
+        {
+          "promise": "b",
+          "active": "rgb1#r",
+          "at": 2.5,
+          "is": false,
+          "name": "红色"
+        },
+        {
+          "promise": "b",
+          "active": "rgb1#g",
+          "at": 2.5,
+          "is": false,
+          "name": "绿色"
+        },
+        {
+          "promise": "b",
+          "active": "rgb1#b",
+          "at": 2.5,
+          "name": "蓝色"
+        },
+        {
+          "promise": "w",
+          "active": "rgb1#r",
+          "at": 3.5,
+          "name": "红色"
+        },
+        {
+          "promise": "w",
+          "active": "rgb1#g",
+          "at": 3.5,
+          "name": "绿色"
+        },
+        {
+          "promise": "w",
+          "active": "rgb1#b",
+          "at": 3.5,
+          "name": "蓝色"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序会轮流点亮三只脚：9 号（红）、10 号（绿）、11 号（蓝），最后三只一起亮。红色已经接好了。照着它的样子再搭两路：11 号脚 → 220Ω 电阻 → 蓝色正极（从左数第三只脚）；10 号脚 → 220Ω 电阻 → 绿色正极（最右边那只脚）。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做，电阻都放在下半边。蓝色：电阻插第 9 列和第 13 列（h 行）；开发板 11 号脚 → 下半边第 9 列，下半边第 13 列 → 上半边第 12 列。绿色：电阻插第 16 列和第 20 列（h 行）；开发板 10 号脚 → 下半边第 16 列，下半边第 20 列 → 上半边第 13 列。"
+      },
+      "point": "bb:c12"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看三路是怎么排开的。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "红、绿、蓝是光的三原色。三颗小芯片离得很近，同时亮的时候眼睛分不开它们，看到的就是混在一起的颜色：三种都亮是白色，红加绿是黄色，红加蓝是紫色。手机和电视屏幕上的每一个点，也是这样三颗小灯拼出来的。现在每种颜色只有「亮」和「不亮」两档；下一步让它们能半亮，颜色就多了。"
+  },
+  "quiz": [
+    {
+      "q": "通电后本该亮绿色的那一秒，亮的是蓝色。最可能是哪里错了？",
+      "options": [
+        "RGB 灯坏了",
+        "绿色和蓝色的线接到了对方的脚上",
+        "电阻太大"
+      ],
+      "answer": 1,
+      "why": "RGB 灯的脚从左到右是红、公共负极、蓝、绿，蓝和绿很容易记反。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：接上另外两种颜色"
+      },
+      "text": {
+        "zh-CN": "红色已经会亮了。这一步把绿色和蓝色也接上，让它们轮流亮，最后三种一起亮。程序已经换成新的了（右边「代码」里能看到）：绿色在 10 号脚，蓝色在 11 号脚。"
+      },
+      "view": "desk"
+    }
+  ]
+}

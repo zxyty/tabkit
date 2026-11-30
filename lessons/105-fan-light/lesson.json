@@ -1,0 +1,461 @@
+{
+  "id": "105-fan-light",
+  "board": "arduino-uno",
+  "project": {
+    "name": "温控小风扇",
+    "stage": 5,
+    "of": 5,
+    "carry": true,
+    "demo": "105-fan-light"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "加码挑战：风扇转的时候亮一盏灯"
+  },
+  "learn": [
+    "和马达并排接的东西，马达有电它就有电",
+    "不改程序、不多占引脚，9 号脚的负担也不许加重",
+    "只给要求、不给步骤，自己把前面学的拼起来"
+  ],
+  "box": [
+    {
+      "part": "ntc-10k",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "count": 1
+    },
+    {
+      "part": "motor-130",
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "diode-1n4007",
+      "count": 1
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 100
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "battery-2aa",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "bat",
+        "type": "battery-2aa",
+        "at": {
+          "POS": "bb:bp.1",
+          "NEG": "bb:bn.1"
+        }
+      },
+      {
+        "id": "ntc1",
+        "type": "ntc-10k",
+        "at": {
+          "1": "bb:c3",
+          "2": "bb:c4"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 10000
+        },
+        "at": {
+          "1": "bb:d4",
+          "2": "bb:d8"
+        }
+      },
+      {
+        "id": "m1",
+        "type": "motor-130",
+        "at": {
+          "POS": "bb:c20",
+          "NEG": "bb:c21"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:c12",
+          "B": "bb:c13",
+          "C": "bb:c14"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 1000
+        },
+        "at": {
+          "1": "bb:d13",
+          "2": "bb:d17"
+        }
+      },
+      {
+        "id": "d1",
+        "type": "diode-1n4007",
+        "at": {
+          "A": "bb:e21",
+          "K": "bb:e25"
+        }
+      },
+      {
+        "id": "pot1",
+        "type": "pot-10k",
+        "at": {
+          "A": "bb:h3",
+          "W": "bb:i4",
+          "B": "bb:h5"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 100
+        },
+        "at": {
+          "1": "bb:h20",
+          "2": "bb:h24"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:i24",
+          "K": "bb:i25"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:tp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:tp.3",
+        "to": "bb:a3",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "uno:A0",
+        "to": "bb:a4",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w3",
+        "from": "bb:a8",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w4",
+        "from": "bb:bp.20",
+        "to": "bb:a20",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:a21",
+        "to": "bb:a14",
+        "color": "#bf5af2"
+      },
+      {
+        "id": "w6",
+        "from": "bb:a12",
+        "to": "bb:bn.12",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w7",
+        "from": "uno:D9",
+        "to": "bb:a17",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a25",
+        "to": "bb:bp.24",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w9",
+        "from": "bb:tp.5",
+        "to": "bb:j3",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w10",
+        "from": "uno:A1",
+        "to": "bb:j4",
+        "color": "#30d158"
+      },
+      {
+        "id": "w11",
+        "from": "bb:j5",
+        "to": "bb:bn.5",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w12",
+        "from": "bb:b20",
+        "to": "bb:j20",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w13",
+        "from": "bb:j25",
+        "to": "bb:b21",
+        "color": "#30d158"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "lamp",
+      "text": {
+        "zh-CN": "风扇转的时候，绿灯亮"
+      }
+    },
+    {
+      "id": "dark",
+      "text": {
+        "zh-CN": "风扇停了，绿灯灭"
+      }
+    },
+    {
+      "id": "pin",
+      "text": {
+        "zh-CN": "9 号脚只管三极管：电流不超过 6mA"
+      }
+    },
+    {
+      "id": "still",
+      "text": {
+        "zh-CN": "风扇照常"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "light",
+      "name": {
+        "zh-CN": "通电 5 秒：温度一直是 30 度。开头旋钮在 20 度那头（风扇转），第 2.5 秒拧到 40 度那头（风扇停）"
+      },
+      "run": 5,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "set": "ntc1",
+          "attr": "temp",
+          "value": 30
+        },
+        {
+          "at": 0,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "down"
+        },
+        {
+          "at": 2.5,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "up"
+        }
+      ],
+      "explain": {
+        "lamp": {
+          "look": "风扇转了绿灯没亮。绿灯这一路的两头各接到了哪？风扇转的时候，哪两点之间有电压？",
+          "think": "风扇转的时候，马达红线那一列是电池正极，马达黑线那一列被三极管拉到了负极：这两点之间有电压。让绿灯和它的电阻跨在这两点之间：马达红线那一列 → 100Ω 电阻 → 绿灯长脚，绿灯短脚 → 马达黑线那一列。",
+          "part": "led1"
+        },
+        "dark": {
+          "look": "风扇停了绿灯还亮。绿灯的短脚是不是直接接到了蓝色电源轨上？",
+          "think": "短脚直接接地的话，它就一直亮了。短脚要接到马达黑线（集电极）那一列：三极管一关，这一列不再通到负极，绿灯和马达一起没电。",
+          "part": "led1"
+        },
+        "pin": {
+          "look": "9 号脚的电流变大了。绿灯是不是接在了 9 号脚上？",
+          "think": "这一步要求不加重 9 号脚的负担。绿灯的电要从电池来，和马达一样走三极管。",
+          "part": "led1"
+        },
+        "still": {
+          "look": "加绿灯的时候，是不是碰掉了马达或者二极管的线？",
+          "think": "对着原理图把原来的线检查一遍。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "lamp",
+          "active": "led1",
+          "at": 1.8,
+          "name": "绿灯"
+        },
+        {
+          "promise": "dark",
+          "active": "led1",
+          "at": 4.2,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "pin",
+          "current_max": {
+            "id": "uno:D9",
+            "amps": 0.006
+          }
+        },
+        {
+          "promise": "still",
+          "active": "m1",
+          "at": 1.8,
+          "name": "风扇"
+        },
+        {
+          "promise": "still",
+          "active": "m1",
+          "at": 4.2,
+          "is": false,
+          "name": "风扇"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步不给步骤，只给要求：加一盏绿灯，风扇转的时候它亮，风扇停了它灭。程序不许改，不许多用引脚，9 号脚的电流也不许比原来大。元件盒里多了一盏绿灯和一只 100Ω 电阻。想一想：风扇转和不转的时候，板上哪两点之间的电压不一样？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "马达的两只脚之间：转的时候有电池的电压，停的时候没有。让绿灯这一路和马达并排，跨在同样的两点之间：马达红线那一列 → 100Ω 电阻 → 绿灯长脚，绿灯短脚 → 马达黑线那一列。电池只有 3V，绿灯自己要占 2V 多，所以电阻用小的（100Ω）。"
+      },
+      "part": "m1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "想看答案的话，可以换成标准接法：电阻插在下半边第 20 列和第 24 列，绿灯长脚第 24 列、短脚第 25 列；一根线从上半边第 20 列（马达红线）接到下半边第 20 列，一根线从下半边第 25 列接到上半边第 21 列（马达黑线）。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "绿灯这一路和马达并排，接在同样的两点之间：三极管打开，两路一起有电；三极管关上，两路一起没电。9 号脚还是只管三极管的基极，它完全不知道多了一盏灯。很多电器上「工作中」的指示灯，就是这样并在负载两端的：负载有电它就亮，不需要程序专门去点。"
+  },
+  "quiz": [
+    {
+      "q": "为什么这盏灯的电阻用 100Ω，而不是前面常用的 220Ω？",
+      "options": [
+        "随便用哪个都一样",
+        "电池只有 3V，绿灯自己占掉 2V 多，剩下不到 1V：电阻太大电流就太小，灯很暗",
+        "100Ω 的更便宜"
+      ],
+      "answer": 1,
+      "why": "电阻两端剩多少电压，决定了电流有多大。电源电压低的时候，限流电阻也要跟着变小。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "最后一步：加码挑战"
+      },
+      "text": {
+        "zh-CN": "风扇做好了。最后加一盏「运行指示灯」：风扇转的时候它亮，风扇停了它灭。程序和上一步一模一样，不许改，开发板上不许多用引脚，9 号脚的负担也不许加重。自己先想、先试；实在卡住，提示里还是有答案。"
+      },
+      "view": "desk"
+    }
+  ]
+}

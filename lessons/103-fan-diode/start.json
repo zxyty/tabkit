@@ -1,0 +1,123 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bat",
+      "type": "battery-2aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "ntc1",
+      "type": "ntc-10k",
+      "at": {
+        "1": "bb:c3",
+        "2": "bb:c4"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "at": {
+        "1": "bb:d4",
+        "2": "bb:d8"
+      }
+    },
+    {
+      "id": "m1",
+      "type": "motor-130",
+      "at": {
+        "POS": "bb:c20",
+        "NEG": "bb:c21"
+      }
+    },
+    {
+      "id": "q1",
+      "type": "npn-s8050",
+      "at": {
+        "E": "bb:c12",
+        "B": "bb:c13",
+        "C": "bb:c14"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "at": {
+        "1": "bb:d13",
+        "2": "bb:d17"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wp",
+      "from": "uno:5V",
+      "to": "bb:tp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "wg",
+      "from": "uno:GND",
+      "to": "bb:bn.3",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w1",
+      "from": "bb:tp.3",
+      "to": "bb:a3",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w2",
+      "from": "uno:A0",
+      "to": "bb:a4",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "w3",
+      "from": "bb:a8",
+      "to": "bb:bn.8",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w4",
+      "from": "bb:bp.20",
+      "to": "bb:a20",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w5",
+      "from": "bb:a21",
+      "to": "bb:a14",
+      "color": "#bf5af2"
+    },
+    {
+      "id": "w6",
+      "from": "bb:a12",
+      "to": "bb:bn.12",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w7",
+      "from": "uno:D9",
+      "to": "bb:a17",
+      "color": "#ff9f0a"
+    }
+  ]
+}

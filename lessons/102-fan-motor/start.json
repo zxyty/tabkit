@@ -1,0 +1,71 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "bat",
+      "type": "battery-2aa",
+      "at": {
+        "POS": "bb:bp.1",
+        "NEG": "bb:bn.1"
+      }
+    },
+    {
+      "id": "ntc1",
+      "type": "ntc-10k",
+      "at": {
+        "1": "bb:c3",
+        "2": "bb:c4"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "at": {
+        "1": "bb:d4",
+        "2": "bb:d8"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wp",
+      "from": "uno:5V",
+      "to": "bb:tp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "wg",
+      "from": "uno:GND",
+      "to": "bb:bn.3",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w1",
+      "from": "bb:tp.3",
+      "to": "bb:a3",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w2",
+      "from": "uno:A0",
+      "to": "bb:a4",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "w3",
+      "from": "bb:a8",
+      "to": "bb:bn.8",
+      "color": "#1c1c1e"
+    }
+  ]
+}

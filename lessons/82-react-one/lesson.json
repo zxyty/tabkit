@@ -1,0 +1,351 @@
+{
+  "id": "82-react-one",
+  "board": "arduino-uno",
+  "project": {
+    "name": "反应力比赛",
+    "stage": 2,
+    "of": 5,
+    "carry": true,
+    "demo": "85-react-ready"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "一号选手：按钮和红灯"
+  },
+  "learn": [
+    "按钮一头接引脚、一头接地：按下时引脚被接到地，读到 LOW",
+    "程序用了开发板自带的上拉电阻，所以不用再另外接一只",
+    "面包板的下半边和上半边不相通，红灯这一路可以放到下半边"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 2
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c4",
+          "2": "bb:c8"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d8",
+          "K": "bb:d9"
+        }
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e11",
+          "1b": "bb:f11",
+          "2a": "bb:e13",
+          "2b": "bb:f13"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h15",
+          "2": "bb:h19"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:i19",
+          "K": "bb:i20"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w0",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "uno:D8",
+        "to": "bb:a4",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a9",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D2",
+        "to": "bb:a11",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w4",
+        "from": "bb:a13",
+        "to": "bb:bn.12",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w5",
+        "from": "uno:D10",
+        "to": "bb:j15",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w6",
+        "from": "bb:j20",
+        "to": "bb:bn.19",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "wait",
+      "text": {
+        "zh-CN": "信号灯亮之前，红灯不亮"
+      }
+    },
+    {
+      "id": "win",
+      "text": {
+        "zh-CN": "信号灯亮了以后按下按钮，红灯亮"
+      }
+    },
+    {
+      "id": "again",
+      "text": {
+        "zh-CN": "过 1.5 秒，两盏灯都灭，开始下一轮"
+      }
+    },
+    {
+      "id": "foul",
+      "text": {
+        "zh-CN": "抢跑不算：信号灯还没亮就按，这一轮重来（信号灯推迟）"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "one",
+      "name": {
+        "zh-CN": "通电 7.6 秒：信号灯第 2 秒亮，第 2.5 秒按按钮；第二轮本该第 7 秒亮，第 5 秒抢跑按了一下"
+      },
+      "run": 7.6,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 2.5,
+          "press": "btn1",
+          "for": 0.3
+        },
+        {
+          "at": 5,
+          "press": "btn1",
+          "for": 0.2
+        }
+      ],
+      "explain": {
+        "win": {
+          "look": "按了按钮红灯没亮。先点按钮看两侧各接到了哪：一侧到 2 号脚，另一侧到地了吗？再看红灯那一路：10 号脚 → 电阻 → 红灯长脚，短脚 → 地。",
+          "think": "这一步有两条新的路。按钮：2 号脚 → 按钮 → 地（按下去 2 号脚被拉到 0V，程序读到 LOW）。红灯：10 号脚 → 220Ω → 红灯 → 地。哪一条没通，都看不到红灯亮。按钮跨在中间的槽上：左边一列是一侧，右边隔一列是另一侧。",
+          "part": "btn1"
+        },
+        "wait": {
+          "look": "信号灯还没亮红灯就亮了。红灯是不是接到了 8 号脚那一路上？",
+          "think": "红灯只能接在 10 号脚上。",
+          "part": "led2"
+        },
+        "foul": {
+          "look": "第 5 秒按了一下，信号灯第 7 秒还是照常亮了：程序没发现有人抢跑。按钮接对了吗？",
+          "think": "程序在等待的时候一直在读 2 号脚。读到 LOW 就判抢跑。它读不到，说明按钮没把 2 号脚接到地。",
+          "part": "btn1"
+        },
+        "again": {
+          "look": "把时间轴拖到第 4.5 秒，看两盏灯。",
+          "think": "红灯亮 1.5 秒后程序会把两盏灯都关掉。没关的话，多半是哪盏灯接到了 5V 而不是引脚上。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "wait",
+          "active": "led2",
+          "at": 1,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "win",
+          "active": "led1",
+          "at": 2.2,
+          "name": "信号灯"
+        },
+        {
+          "promise": "win",
+          "active": "led2",
+          "at": 3,
+          "name": "红灯"
+        },
+        {
+          "promise": "again",
+          "active": "led1",
+          "at": 4.5,
+          "is": false,
+          "name": "信号灯"
+        },
+        {
+          "promise": "again",
+          "active": "led2",
+          "at": 4.5,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "foul",
+          "active": "led1",
+          "at": 7.3,
+          "is": false,
+          "name": "信号灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序多管了两只脚：2 号脚读按钮，10 号脚点红灯。按钮：一侧接 2 号脚，另一侧接地。红灯：10 号脚 → 220Ω 电阻 → 红灯长脚，短脚接地。上半边留给后面用，红灯这一路建议放到面包板的下半边（f–j 行）。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做。按钮放在第 11 列（它跨在中间的槽上，占第 11 列和第 13 列）；两根线：开发板 2 号脚 → 第 11 列；第 13 列 → 蓝色电源轨。红灯：电阻插在下半边第 15 列和第 19 列（h 行），红灯长脚第 19 列、短脚第 20 列（i 行）；两根线：开发板 10 号脚 → 下半边第 15 列（j 行）；下半边第 20 列（j 行）→ 蓝色电源轨。"
+      },
+      "point": "bb:e11"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看按钮和红灯各是怎么接的。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "按钮没按时，2 号脚靠开发板里面的上拉电阻保持在 5V，程序读到 HIGH。按下去，2 号脚被接到地，读到 LOW。程序在两个阶段都在读它：信号灯亮之前读到，判抢跑，红灯快闪三下、这一轮重来；信号灯亮之后读到，红灯亮。同一个按钮、同一根线，什么时候按，意思就不一样，这是程序决定的。"
+  },
+  "quiz": [
+    {
+      "q": "按钮的另一侧如果接到 5V 而不是地，会怎样？",
+      "options": [
+        "一样能用",
+        "按不按 2 号脚都是高电平，程序永远不知道有人按了",
+        "按钮会烧"
+      ],
+      "answer": 1,
+      "why": "2 号脚平时已经被上拉到 5V 了。按下去再接到 5V，电平没有变化，程序读不出区别。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：给一号选手装按钮和灯"
+      },
+      "text": {
+        "zh-CN": "信号灯已经会亮了。这一步加一个按钮和一盏红灯，先让一个人能玩：信号灯亮了以后按下按钮，红灯亮；信号灯还没亮就按，算抢跑，红灯快闪三下，这一轮重来。程序已经换成新的了（右边「代码」里能看到）：按钮在 2 号脚，红灯在 10 号脚。"
+      },
+      "view": "desk"
+    }
+  ]
+}

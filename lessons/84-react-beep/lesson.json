@@ -1,0 +1,516 @@
+{
+  "id": "84-react-beep",
+  "board": "arduino-uno",
+  "project": {
+    "name": "反应力比赛",
+    "stage": 4,
+    "of": 5,
+    "carry": true,
+    "demo": "85-react-ready"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "赢了响一声"
+  },
+  "learn": [
+    "蜂鸣器要的电流比引脚能给的多：让引脚去指挥三极管，三极管去带蜂鸣器",
+    "基极前面串一只 1kΩ 电阻",
+    "蜂鸣器的电从 5V 脚来，不从 6 号脚来"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "blue"
+      },
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 2
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "buzzer-active",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c4",
+          "2": "bb:c8"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d8",
+          "K": "bb:d9"
+        }
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e11",
+          "1b": "bb:f11",
+          "2a": "bb:e13",
+          "2b": "bb:f13"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h15",
+          "2": "bb:h19"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:i19",
+          "K": "bb:i20"
+        }
+      },
+      {
+        "id": "btn2",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e22",
+          "1b": "bb:f22",
+          "2a": "bb:e24",
+          "2b": "bb:f24"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h25",
+          "2": "bb:h29"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "blue"
+        },
+        "at": {
+          "A": "bb:i29",
+          "K": "bb:i30"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:c15",
+          "B": "bb:c16",
+          "C": "bb:c17"
+        }
+      },
+      {
+        "id": "bz1",
+        "type": "buzzer-active",
+        "at": {
+          "POS": "bb:c26",
+          "NEG": "bb:c29"
+        }
+      },
+      {
+        "id": "r4",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 1000
+        },
+        "at": {
+          "1": "bb:d16",
+          "2": "bb:d20"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w0",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "uno:D8",
+        "to": "bb:a4",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a9",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D2",
+        "to": "bb:a11",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w4",
+        "from": "bb:a13",
+        "to": "bb:bn.12",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w5",
+        "from": "uno:D10",
+        "to": "bb:j15",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w6",
+        "from": "bb:j20",
+        "to": "bb:bn.19",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w7",
+        "from": "uno:D3",
+        "to": "bb:a22",
+        "color": "#30d158"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a24",
+        "to": "bb:bn.23",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w9",
+        "from": "uno:D11",
+        "to": "bb:j25",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w10",
+        "from": "bb:j30",
+        "to": "bb:bn.29",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w11",
+        "from": "uno:5V",
+        "to": "bb:a26",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w12",
+        "from": "bb:a29",
+        "to": "bb:a17",
+        "color": "#bf5af2"
+      },
+      {
+        "id": "w13",
+        "from": "bb:a15",
+        "to": "bb:bn.15",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w14",
+        "from": "uno:D6",
+        "to": "bb:a20",
+        "color": "#ff9f0a"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "beep",
+      "text": {
+        "zh-CN": "有人赢了，蜂鸣器响一声"
+      }
+    },
+    {
+      "id": "quiet",
+      "text": {
+        "zh-CN": "等待和抢跑的时候不响"
+      }
+    },
+    {
+      "id": "pin",
+      "text": {
+        "zh-CN": "6 号脚的电流不超过 20mA（蜂鸣器的电流走三极管）"
+      }
+    },
+    {
+      "id": "still",
+      "text": {
+        "zh-CN": "原来的灯和按钮照常工作"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "beep",
+      "name": {
+        "zh-CN": "通电 11 秒：第一轮信号灯第 2 秒亮，一号在第 2.4 秒按；第二轮第 6.9 秒亮，二号第 7.3 秒按、一号第 7.6 秒按；第三轮二号在信号灯亮之前（第 9.3 秒）抢跑"
+      },
+      "run": 11,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "blue"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 2.4,
+          "press": "btn1",
+          "for": 0.3
+        },
+        {
+          "at": 7.3,
+          "press": "btn2",
+          "for": 0.3
+        },
+        {
+          "at": 7.6,
+          "press": "btn1",
+          "for": 0.3
+        },
+        {
+          "at": 9.3,
+          "press": "btn2",
+          "for": 0.2
+        }
+      ],
+      "explain": {
+        "beep": {
+          "look": "有人赢了蜂鸣器没响。点三极管看三只脚：平的一面朝你，从左到右是发射极、基极、集电极。发射极接地了吗？基极是不是经过 1kΩ 电阻通到 6 号脚？蜂鸣器的正极接 5V、负极接集电极了吗？",
+          "think": "两条路。小的一条：6 号脚 → 1kΩ → 基极 → 发射极 → 地。大的一条：5V 脚 → 蜂鸣器正极，蜂鸣器负极 → 集电极 → 发射极 → 地。6 号脚输出高电平时，小的那条有电流，三极管打开，大的那条才通，蜂鸣器才响。",
+          "part": "q1"
+        },
+        "quiet": {
+          "look": "不该响的时候响了。蜂鸣器的负极是不是直接接到了地上，没有经过三极管？",
+          "think": "蜂鸣器正极一直接着 5V。负极要是直接接地，它就一直响。负极要接到三极管的集电极，让三极管决定通不通。",
+          "part": "bz1"
+        },
+        "pin": {
+          "look": "6 号脚的电流太大了。蜂鸣器是不是直接接在了 6 号脚上？",
+          "think": "蜂鸣器一响要大约 30mA，一只引脚最多只该给 20mA。蜂鸣器的电流要从 5V 脚来，经过三极管回地；6 号脚只负责给基极那几毫安。",
+          "part": "bz1"
+        },
+        "still": {
+          "look": "加新东西的时候，是不是碰掉了原来哪盏灯或者按钮的线？",
+          "think": "对着原理图把原来的几路检查一遍。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "beep",
+          "beeps": {
+            "id": "bz1",
+            "from": 2.3,
+            "to": 3.6,
+            "count": [
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "promise": "beep",
+          "beeps": {
+            "id": "bz1",
+            "from": 7.2,
+            "to": 8.6,
+            "count": [
+              1,
+              1
+            ]
+          }
+        },
+        {
+          "promise": "quiet",
+          "quiet": {
+            "id": "bz1",
+            "from": 0,
+            "to": 2.3
+          }
+        },
+        {
+          "promise": "quiet",
+          "quiet": {
+            "id": "bz1",
+            "from": 8.9,
+            "to": 11
+          }
+        },
+        {
+          "promise": "pin",
+          "current_max": {
+            "id": "uno:D6",
+            "amps": 0.02
+          }
+        },
+        {
+          "promise": "still",
+          "active": "led2",
+          "at": 3,
+          "name": "红灯"
+        },
+        {
+          "promise": "still",
+          "active": "led3",
+          "at": 8,
+          "name": "蓝灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序在有人赢的时候让 6 号脚输出 0.2 秒高电平。蜂鸣器不能直接接在 6 号脚上：它要的电流超过了引脚能给的。用一只三极管：6 号脚 → 1kΩ 电阻 → 基极；发射极接地；蜂鸣器正极接开发板的 5V 脚，负极接集电极。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做。三极管插在上半边第 15、16、17 列（c 行）：发射极第 15 列，基极第 16 列，集电极第 17 列。1kΩ 电阻插在第 16 列和第 20 列（d 行）。蜂鸣器正极插第 26 列、负极第 29 列（c 行）。四根线：开发板 5V → 第 26 列；第 29 列 → 第 17 列；第 15 列 → 蓝色电源轨；开发板 6 号脚 → 第 20 列。"
+      },
+      "point": "bb:c16"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看三极管的三只脚各接到了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "6 号脚只给出几毫安，经过 1kΩ 电阻流进三极管的基极；三极管打开，蜂鸣器那三十来毫安从 5V 脚出来，经过蜂鸣器、三极管回到地。引脚出主意，三极管出力气。抢跑的时候程序只闪灯、不碰 6 号脚，所以听不到响声：响一声，一定是有人正经赢了。"
+  },
+  "quiz": [
+    {
+      "q": "为什么不把蜂鸣器直接接在 6 号脚和地之间？它也会响。",
+      "options": [
+        "那样声音太小",
+        "它要大约 30mA，超过一只引脚该给的 20mA，时间长了伤开发板",
+        "那样程序要改"
+      ],
+      "answer": 1,
+      "why": "能响不等于没问题。引脚长期超载会损坏，所以大一点的负载都交给三极管。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：加蜂鸣器"
+      },
+      "text": {
+        "zh-CN": "光看灯不够热闹。这一步加一只蜂鸣器：有人赢了响一声，抢跑不响。蜂鸣器要的电流比一只引脚能给的多，所以要请三极管帮忙。程序已经换好了，蜂鸣器在 6 号脚。元件盒里多了蜂鸣器、三极管和一只 1kΩ 电阻。"
+      },
+      "view": "desk"
+    }
+  ]
+}

@@ -1,0 +1,346 @@
+{
+  "id": "103-fan-diode",
+  "board": "arduino-uno",
+  "project": {
+    "name": "温控小风扇",
+    "stage": 3,
+    "of": 5,
+    "carry": true,
+    "demo": "105-fan-light"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "给马达加一只保护二极管"
+  },
+  "learn": [
+    "马达里面是线圈：电流突然被切断时，它会冲出一个很高的电压",
+    "在马达两端反着并一只二极管，这股冲劲就有地方去了",
+    "二极管有方向：有色环的那头朝电池正极"
+  ],
+  "box": [
+    {
+      "part": "ntc-10k",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "count": 1
+    },
+    {
+      "part": "motor-130",
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "diode-1n4007",
+      "count": 1
+    },
+    {
+      "part": "battery-2aa",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "bat",
+        "type": "battery-2aa",
+        "at": {
+          "POS": "bb:bp.1",
+          "NEG": "bb:bn.1"
+        }
+      },
+      {
+        "id": "ntc1",
+        "type": "ntc-10k",
+        "at": {
+          "1": "bb:c3",
+          "2": "bb:c4"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 10000
+        },
+        "at": {
+          "1": "bb:d4",
+          "2": "bb:d8"
+        }
+      },
+      {
+        "id": "m1",
+        "type": "motor-130",
+        "at": {
+          "POS": "bb:c20",
+          "NEG": "bb:c21"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:c12",
+          "B": "bb:c13",
+          "C": "bb:c14"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 1000
+        },
+        "at": {
+          "1": "bb:d13",
+          "2": "bb:d17"
+        }
+      },
+      {
+        "id": "d1",
+        "type": "diode-1n4007",
+        "at": {
+          "A": "bb:e21",
+          "K": "bb:e25"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:tp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:tp.3",
+        "to": "bb:a3",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "uno:A0",
+        "to": "bb:a4",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w3",
+        "from": "bb:a8",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w4",
+        "from": "bb:bp.20",
+        "to": "bb:a20",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:a21",
+        "to": "bb:a14",
+        "color": "#bf5af2"
+      },
+      {
+        "id": "w6",
+        "from": "bb:a12",
+        "to": "bb:bn.12",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w7",
+        "from": "uno:D9",
+        "to": "bb:a17",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a25",
+        "to": "bb:bp.24",
+        "color": "#ff453a"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "spike",
+      "text": {
+        "zh-CN": "风扇停下的那一刻，三极管两端的电压不超过 25V"
+      }
+    },
+    {
+      "id": "still",
+      "text": {
+        "zh-CN": "风扇照常：热了转，凉了停"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "diode",
+      "name": {
+        "zh-CN": "通电 6 秒：开头 25 度，第 2 秒升到 35 度，第 4 秒降回 25 度"
+      },
+      "run": 6,
+      "steps": [
+        {
+          "at": 0,
+          "set": "ntc1",
+          "attr": "temp",
+          "value": 25
+        },
+        {
+          "at": 2,
+          "set": "ntc1",
+          "attr": "temp",
+          "value": 35
+        },
+        {
+          "at": 4,
+          "set": "ntc1",
+          "attr": "temp",
+          "value": 25
+        }
+      ],
+      "explain": {
+        "spike": {
+          "look": "把时间轴拖到第 4 秒多、风扇刚停的那一刻，点三极管看它两端的电压。再看二极管：它是不是跨在马达的两只脚之间？有色环的那头朝哪边？",
+          "think": "二极管要和马达并排：没有色环的那头接马达黑线（集电极）那一列，有色环的那头接电池正极。平时它是反着的，不通；马达断电的一瞬间，线圈冲出来的电流正好顺着它绕回去，电压就冲不高了。",
+          "part": "d1"
+        },
+        "still": {
+          "look": "风扇不听指挥了。二极管是不是接反了？",
+          "think": "接反的话，三极管一打开，电流就直接从二极管走了，等于把电池短路。有色环的那头要朝电池正极。",
+          "part": "d1"
+        },
+        "safe": {
+          "look": "是哪个元件坏了？二极管的方向对吗？",
+          "think": "二极管接反会让电池的电流不经过马达直接流过三极管，电流非常大。",
+          "part": "d1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "spike",
+          "spike_max": {
+            "id": "q1",
+            "volts": 25,
+            "what": "三极管集电极到发射极的电压"
+          }
+        },
+        {
+          "promise": "still",
+          "active": "m1",
+          "at": 3.5,
+          "name": "风扇"
+        },
+        {
+          "promise": "still",
+          "active": "m1",
+          "at": 5.5,
+          "is": false,
+          "name": "风扇"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "马达转着的时候突然断电，它里面的线圈会冲出一个很高的电压，全压在三极管上，次数多了三极管会坏。办法是在马达两端并一只二极管：没有色环的那头接马达黑线那一列，有色环的那头接电池正极（下边红色电源轨）。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：二极管没有色环的那头插第 21 列（e 行，和马达黑线同一列），有色环的那头落在第 25 列。再接一根线：第 25 列 → 下边红色电源轨。"
+      },
+      "point": "bb:e21"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看二极管的方向。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "线圈有个脾气：流过它的电流不肯突然变。三极管一关，电流没路可走，线圈就自己把电压顶上去，硬要冲出一条路，没有二极管时能冲到几十伏。并上二极管以后，这股电流顺着二极管绕回马达自己，转几圈就耗掉了，三极管两端只比电池电压高一点点。凡是用三极管开关马达、继电器、电磁铁这类带线圈的东西，都要配这样一只二极管。"
+  },
+  "quiz": [
+    {
+      "q": "风扇正常转着的时候，这只二极管里有电流吗？",
+      "options": [
+        "有，和马达一样大",
+        "没有：它是反着接的，平时不通",
+        "有一半"
+      ],
+      "answer": 1,
+      "why": "它只在断电那一瞬间起作用，给线圈冲出来的电流让路。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：保护三极管"
+      },
+      "text": {
+        "zh-CN": "风扇能自己开关了，但有个隐患：马达每次停下的一瞬间，都会冲出一个高电压打在三极管上。这一步只加一只二极管，把这个隐患去掉。程序不用变。通电以后可以点三极管，看风扇刚停那一刻它两端的电压。"
+      },
+      "view": "desk"
+    }
+  ]
+}

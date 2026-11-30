@@ -1,0 +1,239 @@
+{
+  "id": "86-radar-measure",
+  "board": "arduino-uno",
+  "project": {
+    "name": "倒车雷达",
+    "stage": 1,
+    "of": 5,
+    "carry": true,
+    "demo": "90-radar-mute"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "先让它会量距离"
+  },
+  "learn": [
+    "超声波模块有四只脚：电源、Trig（发令）、Echo（回波）、地",
+    "开发板从 Trig 发一个短信号，模块发出超声波；声音碰到东西弹回来，Echo 脚就高一段时间，时间越长越远",
+    "程序里 Trig、Echo 各写了一只脚，接线要对上"
+  ],
+  "box": [
+    {
+      "part": "hcsr04",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "sonar1",
+        "type": "hcsr04",
+        "attrs": {
+          "distance": 80
+        },
+        "at": {
+          "VCC": "bb:c1",
+          "TRIG": "bb:c2",
+          "ECHO": "bb:c3",
+          "GND": "bb:c4"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:bp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:bp.2",
+        "to": "bb:a1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D7",
+        "to": "bb:a2",
+        "color": "#30d158"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D6",
+        "to": "bb:a3",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:a4",
+        "to": "bb:bn.4",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "dist",
+      "text": {
+        "zh-CN": "串口里打印的距离和实际的差不到 2 厘米"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "measure",
+      "name": {
+        "zh-CN": "通电 6 秒：障碍物开头在 100 厘米，第 2 秒到 40 厘米，第 4 秒到 10 厘米"
+      },
+      "run": 6,
+      "steps": [
+        {
+          "at": 0,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 100
+        },
+        {
+          "at": 2,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 40
+        },
+        {
+          "at": 4,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 10
+        }
+      ],
+      "explain": {
+        "dist": {
+          "look": "点右边「串口」看打印的数。一直是 0 的话，点超声波模块看「最近一次测量」：它被触发过吗？再对一下程序最上面两行：Trig 是 7 号脚，Echo 是 6 号脚。",
+          "think": "四只脚都要接：VCC 接 5V，GND 接地，Trig 接 7 号脚，Echo 接 6 号脚。Trig 和 Echo 接反了，模块收不到发令信号，程序也等不到回波，读数就一直是 0。没接电源也一样。",
+          "part": "sonar1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "dist",
+          "reads": {
+            "prefix": "dist",
+            "part": "sonar1",
+            "attr": "distance",
+            "at": [
+              1.8,
+              3.8,
+              5.8
+            ],
+            "tolerance": 2,
+            "unit": " 厘米",
+            "name": "超声波模块"
+          }
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "超声波模块正面有两个圆筒，下面一排四只脚，从左到右：VCC、Trig、Echo、GND。VCC 接开发板的 5V，GND 接开发板的 GND，Trig 接 7 号脚，Echo 接 6 号脚。后面还有别的东西要用 5V 和地，建议先把 5V 引到面包板下边红色那排电源轨、GND 引到蓝色那排。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：超声波模块插在第 1 到第 4 列（c 行）。六根线：开发板 5V → 红色电源轨；开发板 GND → 蓝色电源轨；红色电源轨 → 第 1 列（VCC）；开发板 7 号脚 → 第 2 列（Trig）；开发板 6 号脚 → 第 3 列（Echo）；第 4 列（GND）→ 蓝色电源轨。接线：点元件盒里的「导线」，再先后点两个地方。"
+      },
+      "point": "bb:c1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "读数还是不对的话，可以先换成标准接法，对着看自己差在哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "开发板每 0.1 秒从 7 号脚发一个 10 微秒的短信号。模块收到后发出一串人听不见的超声波，同时把 Echo 脚拉高；声音碰到障碍物弹回来，模块收到回声，就把 Echo 脚放低。Echo 高了多少微秒，就是声音来回一趟用的时间。声音每走 1 厘米大约要 29 微秒，来回就是 58 微秒，所以程序用这个时间除以 58，得到厘米数。"
+  },
+  "quiz": [
+    {
+      "q": "障碍物离得越远，Echo 脚高的时间会怎样？",
+      "options": [
+        "越短",
+        "越长",
+        "不变"
+      ],
+      "answer": 1,
+      "why": "声音要飞过去再飞回来，路越长，用的时间越长。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "项目：倒车雷达"
+      },
+      "text": {
+        "zh-CN": "汽车倒车时「嘀、嘀、嘀」越来越急的那个东西，就是这个项目要做的。分 5 步：先让它会量距离，再用三盏灯表示远近，再加上蜂鸣器，然后加一个旋钮调灵敏度，最后是一个加码挑战。每一步的程序都已经写好了，不用你写；你要做的，是把电路接成程序要的样子。板子会一直带着走，下一步接着你自己搭的往上加。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "桌上是空的"
+      },
+      "text": {
+        "zh-CN": "现在只有一块 Arduino Uno 开发板和一块空面包板。元件在左边的元件盒里：点一下拿起来，再点面包板上的孔放下。接线：点元件盒里的「导线」，再先后点两个地方，开发板上的针脚也能点。右边「代码」里是这一步的程序；「串口」里能看到程序打印出来的距离。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "照着图做"
+      },
+      "text": {
+        "zh-CN": "点桌面上方的「原理图」，那就是这一步要接成的样子。接好了点「通电运行」：情景会把障碍物从远处一点点挪近。卡住了，左边「卡住了？」里有提示，最后一条可以直接换成标准接法。"
+      },
+      "view": "desk"
+    }
+  ]
+}

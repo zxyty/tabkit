@@ -1,0 +1,364 @@
+{
+  "id": "93-bin-light",
+  "board": "arduino-uno",
+  "project": {
+    "name": "感应垃圾桶",
+    "stage": 3,
+    "of": 5,
+    "carry": true,
+    "demo": "95-bin-lamp"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "盖子开着时亮一盏灯"
+  },
+  "learn": [
+    "再用一只引脚点一盏灯：引脚 → 220Ω 电阻 → 灯 → 地",
+    "程序在开盖的同时把 4 号脚拉高",
+    "灯和舵机听的是同一个判断，所以同开同关"
+  ],
+  "box": [
+    {
+      "part": "servo-sg90",
+      "count": 1
+    },
+    {
+      "part": "hcsr04",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "servo1",
+        "type": "servo-sg90",
+        "at": {
+          "GND": "bb:c1",
+          "VCC": "bb:c2",
+          "SIG": "bb:c3"
+        }
+      },
+      {
+        "id": "sonar1",
+        "type": "hcsr04",
+        "attrs": {
+          "distance": 80
+        },
+        "at": {
+          "VCC": "bb:c6",
+          "TRIG": "bb:c7",
+          "ECHO": "bb:c8",
+          "GND": "bb:c9"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c12",
+          "2": "bb:c16"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:d16",
+          "K": "bb:d17"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:bp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:bn.2",
+        "to": "bb:a1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w2",
+        "from": "bb:bp.3",
+        "to": "bb:a2",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D9",
+        "to": "bb:a3",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:bp.6",
+        "to": "bb:a6",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w5",
+        "from": "uno:D7",
+        "to": "bb:a7",
+        "color": "#30d158"
+      },
+      {
+        "id": "w6",
+        "from": "uno:D6",
+        "to": "bb:a8",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w7",
+        "from": "bb:a9",
+        "to": "bb:bn.9",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w8",
+        "from": "uno:D4",
+        "to": "bb:a12",
+        "color": "#30d158"
+      },
+      {
+        "id": "w9",
+        "from": "bb:a17",
+        "to": "bb:bn.16",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "on",
+      "text": {
+        "zh-CN": "盖子开着的时候，绿灯亮"
+      }
+    },
+    {
+      "id": "off",
+      "text": {
+        "zh-CN": "盖子关着的时候，绿灯不亮"
+      }
+    },
+    {
+      "id": "still",
+      "text": {
+        "zh-CN": "盖子照常开关"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "light",
+      "name": {
+        "zh-CN": "通电 7 秒：开头桶前没东西（80 厘米），第 2 秒手伸到 8 厘米，第 3.5 秒手拿开"
+      },
+      "run": 7,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 80
+        },
+        {
+          "at": 2,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 8
+        },
+        {
+          "at": 3.5,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 80
+        }
+      ],
+      "explain": {
+        "on": {
+          "look": "点右边「代码」：绿灯（LIGHT）在 4 号脚。板上 4 号脚的线接到哪了？是不是经过电阻到了绿灯的长脚，短脚回到蓝色电源轨？",
+          "think": "一条路：4 号脚 → 220Ω 电阻 → 绿灯长脚，绿灯短脚 → 地。",
+          "part": "led1"
+        },
+        "off": {
+          "look": "盖子关着灯还亮。绿灯是不是接到了 5V 上，而不是 4 号脚？",
+          "think": "灯要由 4 号脚来控制。",
+          "part": "led1"
+        },
+        "still": {
+          "look": "加灯的时候，是不是碰掉了舵机或者超声波模块的线？",
+          "think": "对着原理图把原来的线检查一遍。"
+        },
+        "safe": {
+          "look": "是哪个元件坏了？灯前面有没有电阻？",
+          "think": "灯要有自己的 220Ω 电阻。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "off",
+          "active": "led1",
+          "at": 1.5,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "on",
+          "active": "led1",
+          "at": 3,
+          "name": "绿灯"
+        },
+        {
+          "promise": "on",
+          "active": "led1",
+          "at": 5,
+          "name": "绿灯"
+        },
+        {
+          "promise": "off",
+          "active": "led1",
+          "at": 6.8,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "still",
+          "servo_at": {
+            "id": "servo1",
+            "at": [
+              [
+                1.5,
+                0
+              ],
+              [
+                3,
+                90
+              ],
+              [
+                6.8,
+                0
+              ]
+            ],
+            "tolerance": 10
+          }
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序在开盖的同时让 4 号脚输出高电平。搭一条路：4 号脚 → 220Ω 电阻 → 绿灯长脚，绿灯短脚 → 蓝色电源轨。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：电阻插在第 12 列和第 16 列（c 行），绿灯长脚第 16 列、短脚第 17 列（d 行）。两根线：开发板 4 号脚 → 第 12 列；第 17 列 → 蓝色电源轨。"
+      },
+      "point": "bb:c16"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看绿灯这一路是怎么接的。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "程序里只有一个判断：「现在该不该开着」。舵机转到 90° 还是 0°、4 号脚是高还是低，都照着这一个判断来，所以灯和盖子永远同步。给一个会动的东西配一盏状态灯很有用：隔着老远、或者盖子卡住的时候，看灯就知道程序「以为」自己在干什么。"
+  },
+  "quiz": [
+    {
+      "q": "绿灯亮着，但盖子没打开。最可能是哪里出了问题？",
+      "options": [
+        "超声波模块",
+        "舵机这一路：电源、地或者信号线",
+        "程序"
+      ],
+      "answer": 1,
+      "why": "绿灯亮说明程序已经判断「该开」了，传感器和程序都没问题。剩下的就是舵机没有照做。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：加一盏状态灯"
+      },
+      "text": {
+        "zh-CN": "这一步加一盏绿灯：盖子开着的时候它亮，关着的时候它灭。程序已经换好了，绿灯在 4 号脚。"
+      },
+      "view": "desk"
+    }
+  ]
+}

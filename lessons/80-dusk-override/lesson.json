@@ -1,0 +1,379 @@
+{
+  "id": "80-dusk-override",
+  "project": {
+    "name": "天黑自动亮的灯",
+    "stage": 5,
+    "of": 5,
+    "carry": true,
+    "demo": "80-dusk-override"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json"
+  },
+  "title": {
+    "zh-CN": "加码挑战：白天也能手动开灯"
+  },
+  "learn": [
+    "开关和三极管并排接：谁通了灯都亮",
+    "不动原来的自动电路，只多加一条路",
+    "只给要求、不给步骤，自己把前面学的拼起来"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 33000
+      },
+      "count": 1
+    },
+    {
+      "part": "ldr-gl5528",
+      "count": 1
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "switch-slide",
+      "count": 1
+    },
+    {
+      "part": "battery-3aa",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "bat",
+        "type": "battery-3aa",
+        "at": {
+          "POS": "bb:bp.1",
+          "NEG": "bb:bn.1"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c8",
+          "2": "bb:c12"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d12",
+          "K": "bb:d13"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:c16",
+          "B": "bb:c17",
+          "C": "bb:c18"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 33000
+        },
+        "at": {
+          "1": "bb:d17",
+          "2": "bb:d21"
+        }
+      },
+      {
+        "id": "ldr1",
+        "type": "ldr-gl5528",
+        "at": {
+          "1": "bb:c27",
+          "2": "bb:c28"
+        }
+      },
+      {
+        "id": "pot1",
+        "type": "pot-10k",
+        "at": {
+          "A": "bb:c1",
+          "W": "bb:d2",
+          "B": "bb:c3"
+        }
+      },
+      {
+        "id": "sw1",
+        "type": "switch-slide",
+        "at": {
+          "1": "bb:c4",
+          "2": "bb:c6",
+          "C": "bb:c5"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": "bb:bp.6",
+        "to": "bb:a8",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a13",
+        "to": "bb:a18",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w3",
+        "from": "bb:a16",
+        "to": "bb:bn.14",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w4",
+        "from": "bb:b21",
+        "to": "bb:b25",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:bp.24",
+        "to": "bb:a25",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w6",
+        "from": "bb:a17",
+        "to": "bb:a27",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w7",
+        "from": "bb:a28",
+        "to": "bb:a1",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a2",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w9",
+        "from": "bb:a5",
+        "to": "bb:b18",
+        "color": "#30d158"
+      },
+      {
+        "id": "w10",
+        "from": "bb:a4",
+        "to": "bb:bn.5",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "auto",
+      "text": {
+        "zh-CN": "开关拨到「自动」：白天灯灭，天黑灯亮，和原来一样"
+      }
+    },
+    {
+      "id": "manual",
+      "text": {
+        "zh-CN": "开关拨到「常亮」：白天灯也亮"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "override",
+      "name": {
+        "zh-CN": "通电 6 秒：开头是白天、开关在「自动」；第 1.5 秒拨到「常亮」，第 3 秒拨回「自动」，第 4.5 秒天黑"
+      },
+      "run": 6,
+      "steps": [
+        {
+          "at": 0,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 300
+        },
+        {
+          "at": 0,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "low"
+        },
+        {
+          "at": 0,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "off"
+        },
+        {
+          "at": 1.5,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "on"
+        },
+        {
+          "at": 3,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "off"
+        },
+        {
+          "at": 4.5,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 2
+        }
+      ],
+      "explain": {
+        "manual": {
+          "look": "开关拨过去灯没亮。点开关看它的脚接到了哪两点。",
+          "think": "三极管打开的时候，做的事情是把灯的短脚那一头接到负极。开关也可以做同样的事：一只脚接到灯的短脚（也就是集电极）那一列，中间脚……想一想另一头该去哪。拨动开关用中间脚和旁边的一只脚。",
+          "part": "sw1"
+        },
+        "auto": {
+          "look": "开关在「自动」时灯的表现和原来不一样了。新加的线是不是动到了基极那一列？",
+          "think": "开关只应该碰两个地方：集电极那一列，和蓝色电源轨。别的都不动。",
+          "part": "sw1"
+        },
+        "safe": {
+          "look": "是哪个元件坏了？开关是不是把红色电源轨直接接到了基极，或者直接接到了蓝色电源轨？",
+          "think": "开关接通时，电流要仍然经过 220Ω 电阻和灯。绕开它们直接把正负极接在一起，就是短路。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "auto",
+          "active": "led1",
+          "at": 1,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "manual",
+          "active": "led1",
+          "at": 2.2,
+          "name": "黄灯"
+        },
+        {
+          "promise": "auto",
+          "active": "led1",
+          "at": 3.8,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "auto",
+          "active": "led1",
+          "at": 5.4,
+          "name": "黄灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步不给步骤，只给要求：加一只拨动开关。拨到一边，灯常亮（白天也亮）；拨回来，恢复自动。原来的电路一根线都不用拆。想一想：三极管「打开」的时候，它替灯接通了哪两点？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "三极管打开时，是把集电极和发射极接通，也就是把灯的短脚那一头接到了负极。让开关和它并排做同一件事：开关的中间脚接到集电极那一列，旁边一只脚接蓝色电源轨。开关接通，电流绕过三极管直接回负极，灯就亮；开关断开，又只剩三极管说了算。"
+      },
+      "part": "q1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "想看答案的话，可以换成标准接法：开关插在第 4、5、6 列；一根线从第 5 列（中间脚）接到第 18 列（集电极），一根线从第 4 列接到蓝色电源轨。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "开关和三极管并排接在「灯的短脚」和「负极」之间：两条路只要有一条通，灯就亮。开关断开时，一切照旧，还是光线说了算。很多带「手动 / 自动」档的灯和水泵都是这样做的：自动的那一套不动，旁边并一只手动开关。到这里，这盏灯从头到尾没有用开发板，也没有一行程序。"
+  },
+  "quiz": [
+    {
+      "q": "如果把开关串在灯和三极管之间（而不是并排），它会变成什么功能？",
+      "options": [
+        "常亮开关",
+        "总开关：断开以后天黑也不亮",
+        "没有任何作用"
+      ],
+      "answer": 1,
+      "why": "串进去以后，电流必须先后经过开关和三极管。开关一断，整条路就断了。并排是「谁通都行」，串起来是「都通才行」。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "最后一步：加码挑战"
+      },
+      "text": {
+        "zh-CN": "灯已经能自己判断天黑了。最后加一个功能：白天有时候也想开灯。加一只拨动开关，拨到一边灯常亮，拨回来恢复自动。元件盒里多了一只拨动开关。自己先想、先试；实在卡住，提示里还是有答案。"
+      },
+      "view": "desk"
+    }
+  ]
+}

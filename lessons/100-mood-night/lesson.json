@@ -1,0 +1,440 @@
+{
+  "id": "100-mood-night",
+  "board": "arduino-uno",
+  "project": {
+    "name": "调色氛围灯",
+    "stage": 5,
+    "of": 5,
+    "carry": true,
+    "demo": "100-mood-night"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "加码挑战：天黑了才亮"
+  },
+  "learn": [
+    "光敏电阻和一只固定电阻串起来，中间那一点的电压随光线变",
+    "程序读的是「越亮数越大」：光敏电阻要在 5V 那一侧，固定电阻在地那一侧",
+    "只给要求、不给步骤，自己把前面学的拼起来"
+  ],
+  "box": [
+    {
+      "part": "led-rgb",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 1
+    },
+    {
+      "part": "ldr-gl5528",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 10000
+      },
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "rgb1",
+        "type": "led-rgb",
+        "at": {
+          "R": "bb:c10",
+          "K": "bb:c11",
+          "B": "bb:c12",
+          "G": "bb:c13"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h2",
+          "2": "bb:h6"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h9",
+          "2": "bb:h13"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h16",
+          "2": "bb:h20"
+        }
+      },
+      {
+        "id": "pot1",
+        "type": "pot-10k",
+        "at": {
+          "A": "bb:c20",
+          "W": "bb:d21",
+          "B": "bb:c22"
+        }
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e25",
+          "1b": "bb:f25",
+          "2a": "bb:e27",
+          "2b": "bb:f27"
+        }
+      },
+      {
+        "id": "ldr1",
+        "type": "ldr-gl5528",
+        "at": {
+          "1": "bb:h23",
+          "2": "bb:h24"
+        }
+      },
+      {
+        "id": "r4",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 10000
+        },
+        "at": {
+          "1": "bb:i24",
+          "2": "bb:i28"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:a11",
+        "to": "bb:bn.11",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D9",
+        "to": "bb:j2",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w3",
+        "from": "bb:j6",
+        "to": "bb:a10",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w4",
+        "from": "uno:D11",
+        "to": "bb:j9",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w5",
+        "from": "bb:j13",
+        "to": "bb:a12",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w6",
+        "from": "uno:D10",
+        "to": "bb:j16",
+        "color": "#30d158"
+      },
+      {
+        "id": "w7",
+        "from": "bb:j20",
+        "to": "bb:a13",
+        "color": "#30d158"
+      },
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:bp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:bp.20",
+        "to": "bb:a20",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w9",
+        "from": "uno:A0",
+        "to": "bb:a21",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w10",
+        "from": "bb:a22",
+        "to": "bb:bn.22",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w11",
+        "from": "uno:D2",
+        "to": "bb:a25",
+        "color": "#bf5af2"
+      },
+      {
+        "id": "w12",
+        "from": "bb:a27",
+        "to": "bb:bn.26",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w13",
+        "from": "bb:bp.23",
+        "to": "bb:j23",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w14",
+        "from": "uno:A1",
+        "to": "bb:j24",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w15",
+        "from": "bb:j28",
+        "to": "bb:bn.28",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "day",
+      "text": {
+        "zh-CN": "白天（光线强）灯不亮"
+      }
+    },
+    {
+      "id": "night",
+      "text": {
+        "zh-CN": "天黑了灯自己亮"
+      }
+    },
+    {
+      "id": "button",
+      "text": {
+        "zh-CN": "天黑时按一下按钮，还是能关灯"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "night",
+      "name": {
+        "zh-CN": "通电 5 秒：开头是白天（300 勒克斯），第 2 秒天黑（2 勒克斯），第 4 秒按一下按钮"
+      },
+      "run": 5,
+      "steps": [
+        {
+          "at": 0,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "down"
+        },
+        {
+          "at": 0,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 300
+        },
+        {
+          "at": 2,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 2
+        },
+        {
+          "at": 4,
+          "press": "btn1",
+          "for": 0.2
+        }
+      ],
+      "explain": {
+        "day": {
+          "look": "白天灯还亮着。点右边「代码」：程序读的是 A1，而且写着「越亮读数越大」。A1 接到光敏电阻和 10kΩ 电阻中间那一点了吗？",
+          "think": "两只电阻串在 5V 和地之间，中间那一点接 A1。要让「越亮读数越大」，光敏电阻得在 5V 那一侧：亮的时候它电阻小，中间那一点被拉向 5V。A1 什么都没接，或者两只电阻放反了，程序读到的就不对。",
+          "part": "ldr1"
+        },
+        "night": {
+          "look": "天黑了灯不亮。光敏电阻和 10kΩ 电阻是不是放反了（光敏电阻在接地那一侧）？",
+          "think": "放反以后是「越亮读数越小」，程序会在白天亮、晚上灭。把两只电阻对调：光敏电阻一头接 5V，10kΩ 一头接地，两只中间那一点接 A1。",
+          "part": "ldr1"
+        },
+        "button": {
+          "look": "加新东西的时候，是不是碰掉了按钮的线？",
+          "think": "按钮的两根线不用动。",
+          "part": "btn1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "day",
+          "active": "rgb1#r",
+          "at": 1.2,
+          "is": false,
+          "name": "红色"
+        },
+        {
+          "promise": "day",
+          "active": "rgb1#g",
+          "at": 1.2,
+          "is": false,
+          "name": "绿色"
+        },
+        {
+          "promise": "day",
+          "active": "rgb1#b",
+          "at": 1.2,
+          "is": false,
+          "name": "蓝色"
+        },
+        {
+          "promise": "night",
+          "active": "rgb1#r",
+          "at": 3.2,
+          "name": "红色"
+        },
+        {
+          "promise": "button",
+          "active": "rgb1#r",
+          "at": 4.7,
+          "is": false,
+          "name": "红色"
+        },
+        {
+          "promise": "button",
+          "active": "rgb1#g",
+          "at": 4.7,
+          "is": false,
+          "name": "绿色"
+        },
+        {
+          "promise": "button",
+          "active": "rgb1#b",
+          "at": 4.7,
+          "is": false,
+          "name": "蓝色"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步不给步骤，只给要求：让这盏灯白天不亮，天黑了才亮；按钮和旋钮照常管用。程序已经换好了：它读 A1 上的电压，认为「越亮读数越大」，读数低于一定程度就算天黑。元件盒里多了一只光敏电阻和一只 10kΩ 电阻。想一想：怎样接，才能让 A1 上的电压随光线变？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "把光敏电阻和 10kΩ 电阻串起来，一头接 5V，一头接地，中间那一点接 A1。光敏电阻越亮电阻越小：要让「越亮读数越大」，它得放在 5V 那一侧，10kΩ 放在接地那一侧。"
+      },
+      "part": "pot1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "想看答案的话，可以换成标准接法，在下半边：光敏电阻插第 23、24 列，10kΩ 电阻插第 24 列和第 28 列。三根线：红色电源轨 → 第 23 列；开发板 A1 → 第 24 列；第 28 列 → 蓝色电源轨。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "光敏电阻和 10kΩ 电阻把 5V 分成两段，中间那一点的电压由两只电阻的比例决定。白天光敏电阻只有两千欧左右，中间那一点接近 4V，程序读到八百多；天黑它变成几万欧，中间那一点掉到 1V 上下，程序读到两百多，低于 350，就认为天黑了。旋钮也是这样把电压分给 A0 的，只不过旋钮靠手拧，这里靠光线。"
+  },
+  "quiz": [
+    {
+      "q": "把光敏电阻和 10kΩ 电阻的位置对调，这盏灯会变成什么样？",
+      "options": [
+        "没有变化",
+        "白天亮，天黑灭",
+        "永远不亮"
+      ],
+      "answer": 1,
+      "why": "对调以后越亮读数越小，程序的判断正好反过来。程序认的是数，接线决定了这个数是什么意思。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "最后一步：加码挑战"
+      },
+      "text": {
+        "zh-CN": "氛围灯已经能调色、能开关了。最后加一个功能：白天不亮，天黑了才亮。程序已经换好了，它会去读 A1。元件盒里多了一只光敏电阻和一只 10kΩ 电阻，怎么接由你来想。实在卡住，提示里还是有答案。"
+      },
+      "view": "desk"
+    }
+  ]
+}

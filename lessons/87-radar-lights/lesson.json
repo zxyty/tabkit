@@ -1,0 +1,441 @@
+{
+  "id": "87-radar-lights",
+  "board": "arduino-uno",
+  "project": {
+    "name": "倒车雷达",
+    "stage": 2,
+    "of": 5,
+    "carry": true,
+    "demo": "90-radar-mute"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "三盏灯：远、近、太近"
+  },
+  "learn": [
+    "一只引脚管一盏灯：三盏灯用三只脚，各配各的 220Ω 电阻",
+    "程序量到距离以后，决定该亮哪一盏",
+    "哪只脚是哪种颜色，写在程序最上面，接线要对上"
+  ],
+  "box": [
+    {
+      "part": "hcsr04",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "sonar1",
+        "type": "hcsr04",
+        "attrs": {
+          "distance": 80
+        },
+        "at": {
+          "VCC": "bb:c1",
+          "TRIG": "bb:c2",
+          "ECHO": "bb:c3",
+          "GND": "bb:c4"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c6",
+          "2": "bb:c10"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:d10",
+          "K": "bb:d11"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c13",
+          "2": "bb:c17"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d17",
+          "K": "bb:d18"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c20",
+          "2": "bb:c24"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:d24",
+          "K": "bb:d25"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:bp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:bp.2",
+        "to": "bb:a1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D7",
+        "to": "bb:a2",
+        "color": "#30d158"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D6",
+        "to": "bb:a3",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:a4",
+        "to": "bb:bn.4",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w5",
+        "from": "uno:D10",
+        "to": "bb:a6",
+        "color": "#30d158"
+      },
+      {
+        "id": "w6",
+        "from": "bb:a11",
+        "to": "bb:bn.10",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w7",
+        "from": "uno:D9",
+        "to": "bb:a13",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a18",
+        "to": "bb:bn.17",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w9",
+        "from": "uno:D8",
+        "to": "bb:a20",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w10",
+        "from": "bb:a25",
+        "to": "bb:bn.24",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "green",
+      "text": {
+        "zh-CN": "障碍物还远（100 厘米）：只有绿灯亮"
+      }
+    },
+    {
+      "id": "yellow",
+      "text": {
+        "zh-CN": "有点近了（40 厘米）：只有黄灯亮"
+      }
+    },
+    {
+      "id": "red",
+      "text": {
+        "zh-CN": "太近了（10 厘米）：只有红灯亮"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "lights",
+      "name": {
+        "zh-CN": "通电 6 秒：障碍物开头在 100 厘米，第 2 秒到 40 厘米，第 4 秒到 10 厘米"
+      },
+      "run": 6,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 0,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 100
+        },
+        {
+          "at": 2,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 40
+        },
+        {
+          "at": 4,
+          "set": "sonar1",
+          "attr": "distance",
+          "value": 10
+        }
+      ],
+      "explain": {
+        "green": {
+          "look": "点右边「代码」：绿灯是 10 号脚。板上 10 号脚的线接到哪了？是不是经过电阻到了绿灯的长脚，短脚回到蓝色电源轨？",
+          "think": "该亮的时候没亮：那一路没接成一圈，或者接错了脚。不该亮的时候亮了：两盏灯的线接到了对方的脚上。",
+          "part": "led1"
+        },
+        "yellow": {
+          "look": "黄灯是 9 号脚。看看 9 号脚的线到没到黄灯那一路。",
+          "think": "三盏灯各走各的路：引脚 → 电阻 → 灯 → 地线。",
+          "part": "led2"
+        },
+        "red": {
+          "look": "红灯是 8 号脚。",
+          "think": "和另外两盏一样的接法，只是换了一只脚。",
+          "part": "led3"
+        },
+        "safe": {
+          "look": "是哪盏灯坏了？它前面有没有自己的电阻？",
+          "think": "每盏灯都要有自己的 220Ω 电阻。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "green",
+          "active": "led1",
+          "at": 1.5,
+          "name": "绿灯"
+        },
+        {
+          "promise": "green",
+          "active": "led2",
+          "at": 1.5,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "green",
+          "active": "led3",
+          "at": 1.5,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "yellow",
+          "active": "led2",
+          "at": 3.5,
+          "name": "黄灯"
+        },
+        {
+          "promise": "yellow",
+          "active": "led1",
+          "at": 3.5,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "yellow",
+          "active": "led3",
+          "at": 3.5,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "red",
+          "active": "led3",
+          "at": 5.5,
+          "name": "红灯"
+        },
+        {
+          "promise": "red",
+          "active": "led1",
+          "at": 5.5,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "red",
+          "active": "led2",
+          "at": 5.5,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序量完距离，会从三只脚里挑一只输出高电平：10 号（绿，60 厘米以外）、9 号（黄，20 到 60 厘米）、8 号（红，20 厘米以内）。每一盏灯都是同样的一条路：引脚 → 220Ω 电阻 → 灯的长脚，灯的短脚 → 蓝色电源轨。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做。绿灯：电阻插第 6 列和第 10 列（c 行），绿灯长脚第 10 列、短脚第 11 列（d 行）；10 号脚 → 第 6 列，第 11 列 → 蓝色电源轨。黄灯：电阻第 13 列和第 17 列，黄灯长脚第 17 列、短脚第 18 列；9 号脚 → 第 13 列，第 18 列 → 蓝色电源轨。红灯：电阻第 20 列和第 24 列，红灯长脚第 24 列、短脚第 25 列；8 号脚 → 第 20 列，第 25 列 → 蓝色电源轨。"
+      },
+      "point": "bb:c10"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看三路是怎么排开的。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "程序每量一次距离，就和两个数比一比：不到 20 厘米，点亮 8 号脚的红灯；20 到 60 厘米，点亮 9 号脚的黄灯；更远，点亮 10 号脚的绿灯。三盏灯的接法一模一样，各占一只脚，短脚都回到同一排地线。传感器负责「知道」，程序负责「判断」，灯负责「告诉人」，大多数小装置都是这三段。"
+  },
+  "quiz": [
+    {
+      "q": "障碍物明明很远，亮的却是红灯；挪近了反而亮绿灯。最可能是哪里错了？",
+      "options": [
+        "超声波模块坏了",
+        "红灯和绿灯的线接到了对方的脚上",
+        "电阻用错了"
+      ],
+      "answer": 1,
+      "why": "程序认的是脚号。10 号脚上接的是哪盏灯，「远」的时候亮的就是哪盏。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：用三盏灯表示远近"
+      },
+      "text": {
+        "zh-CN": "现在距离只在串口里看得到。这一步加三盏灯：障碍物还远亮绿灯，有点近了亮黄灯，太近了亮红灯。程序已经换成新的了（右边「代码」里能看到）：绿灯在 10 号脚，黄灯在 9 号脚，红灯在 8 号脚。"
+      },
+      "view": "desk"
+    }
+  ]
+}

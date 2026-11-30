@@ -1,0 +1,363 @@
+{
+  "id": "108-notify-arm",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "有人经过发通知",
+    "stage": 3,
+    "of": 5,
+    "carry": true,
+    "demo": "110-notify-two"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "加一只布防开关"
+  },
+  "learn": [
+    "开关一头接引脚、一头接地：拨过去引脚被接到地，读到低",
+    "程序用了板子自带的上拉电阻：开关断开时读到高",
+    "布防时才发通知，撤防时有人经过也不发"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "pir-am312",
+      "count": 1
+    },
+    {
+      "part": "switch-slide",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "esp",
+        "type": "esp32-c3-devkitm-1",
+        "at": {
+          "J1.1": "bb:i17",
+          "J1.2": "bb:i16",
+          "J1.3": "bb:i15",
+          "J1.4": "bb:i14",
+          "J1.5": "bb:i13",
+          "J1.6": "bb:i12",
+          "J1.7": "bb:i11",
+          "J1.8": "bb:i10",
+          "J1.9": "bb:i9",
+          "J1.10": "bb:i8",
+          "J1.11": "bb:i7",
+          "J1.12": "bb:i6",
+          "J1.13": "bb:i5",
+          "J1.14": "bb:i4",
+          "J1.15": "bb:i3",
+          "J3.1": "bb:b17",
+          "J3.2": "bb:b16",
+          "J3.3": "bb:b15",
+          "J3.4": "bb:b14",
+          "J3.5": "bb:b13",
+          "J3.6": "bb:b12",
+          "J3.7": "bb:b11",
+          "J3.8": "bb:b10",
+          "J3.9": "bb:b9",
+          "J3.10": "bb:b8",
+          "J3.11": "bb:b7",
+          "J3.12": "bb:b6",
+          "J3.13": "bb:b5",
+          "J3.14": "bb:b4",
+          "J3.15": "bb:b3"
+        }
+      },
+      {
+        "id": "router",
+        "type": "wifi-router"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:d18",
+          "2": "bb:d22"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:c22",
+          "K": "bb:c23"
+        }
+      },
+      {
+        "id": "pir1",
+        "type": "pir-am312",
+        "at": {
+          "VCC": "bb:h18",
+          "OUT": "bb:h19",
+          "GND": "bb:h20"
+        }
+      },
+      {
+        "id": "sw1",
+        "type": "switch-slide",
+        "at": {
+          "1": "bb:h22",
+          "2": "bb:h24",
+          "C": "bb:h23"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "g1",
+        "from": "bb:a6",
+        "to": "bb:tn.6",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:a8",
+        "to": "bb:a18",
+        "color": "#30d158"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a23",
+        "to": "bb:tn.23",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "v1",
+        "from": "bb:j16",
+        "to": "bb:bp.16",
+        "color": "#ff453a"
+      },
+      {
+        "id": "g2",
+        "from": "bb:j17",
+        "to": "bb:bn.17",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "bb:bp.18",
+        "to": "bb:j18",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:j19",
+        "to": "bb:a7",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w5",
+        "from": "bb:j20",
+        "to": "bb:bn.20",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w6",
+        "from": "bb:j23",
+        "to": "bb:a9",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w7",
+        "from": "bb:j22",
+        "to": "bb:bn.22",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "armed",
+      "text": {
+        "zh-CN": "布防时有人经过：网关收到通知"
+      }
+    },
+    {
+      "id": "off",
+      "text": {
+        "zh-CN": "撤防时有人经过：不发（一共只收到 1 条）"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "arm",
+      "name": {
+        "zh-CN": "通电 11 秒：开头开关在「布防」，第 4 秒有人经过；第 6 秒拨到「撤防」，第 7 秒又有人经过"
+      },
+      "run": 11,
+      "steps": [
+        {
+          "at": 0,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "on"
+        },
+        {
+          "at": 4,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 1
+        },
+        {
+          "at": 5,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 0
+        },
+        {
+          "at": 7,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 1
+        },
+        {
+          "at": 8.5,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 0
+        },
+        {
+          "at": 6,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "off"
+        }
+      ],
+      "explain": {
+        "armed": {
+          "look": "布防了也没发通知。点开关看它的脚：中间脚是不是通到 GPIO6？旁边的一只脚接地了吗？",
+          "think": "程序读 GPIO6：读到低（被接到地）算布防。拨动开关用中间脚和旁边的一只脚：中间脚接 GPIO6（上面那排脚里第 9 列），旁边一只脚接地。开关没接，GPIO6 被板子里面的上拉电阻拉着，一直是高，程序就一直以为是撤防。",
+          "part": "sw1"
+        },
+        "off": {
+          "look": "撤防了还在发通知。GPIO6 是不是被一根线直接接到了地？",
+          "think": "GPIO6 只能通过开关接地。直接接地的话，开关拨到哪边都算布防。",
+          "part": "sw1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "armed",
+          "reports": {
+            "router": "router",
+            "path": "/report",
+            "count": [
+              1,
+              2
+            ],
+            "what": "通知"
+          }
+        },
+        {
+          "promise": "off",
+          "reports": {
+            "router": "router",
+            "path": "/report",
+            "count": [
+              0,
+              1
+            ],
+            "what": "通知"
+          }
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序多读了一只脚：GPIO6。它被接到地，算「布防」；没接到地（开关断开），板子自带的上拉电阻让它读到高，算「撤防」。拨动开关用中间脚和旁边的一只脚：中间脚接 GPIO6，旁边一只脚接地。上面那排脚里，第 9 列是 GPIO6。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：开关插在下半边第 22、23、24 列（h 行），中间脚在第 23 列。两根线：第 23 列（j 行）→ 上半边第 9 列（a 行，GPIO6）；第 22 列（j 行）→ 下边蓝色电源轨。"
+      },
+      "point": "bb:h23"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看开关的脚各接到了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "开关断开时，GPIO6 什么都没接，靠板子里面的上拉电阻保持在 3.3V，程序读到高，当作「撤防」。开关接通，GPIO6 被接到地，读到低，当作「布防」。程序在发通知之前多问了一句「现在布防了吗」。自己在家的时候拨到撤防，免得每走一趟手机都响。"
+  },
+  "quiz": [
+    {
+      "q": "开关的线掉了一根。这个装置会处在什么状态？",
+      "options": [
+        "一直布防",
+        "一直撤防：GPIO6 被上拉电阻拉在高电平",
+        "不确定，随机"
+      ],
+      "answer": 1,
+      "why": "有上拉电阻在，没接的引脚稳稳地读到高。所以设计时要想好：线掉了的时候，宁可它落在哪一边。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：布防和撤防"
+      },
+      "text": {
+        "zh-CN": "自己在家走来走去，不想每次都收到通知。这一步加一只拨动开关：拨到「布防」才发通知，拨到「撤防」就不发。程序已经换好了，开关接 GPIO6。"
+      },
+      "view": "desk"
+    }
+  ]
+}

@@ -1,0 +1,453 @@
+{
+  "id": "110-notify-two",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "有人经过发通知",
+    "stage": 5,
+    "of": 5,
+    "carry": true,
+    "demo": "110-notify-two"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "加码挑战：后门也装一只"
+  },
+  "learn": [
+    "再接一只感应模块，占另一只引脚",
+    "程序在通知里写明是几号门",
+    "只给要求、不给步骤，自己把前面学的拼起来"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    },
+    {
+      "part": "pir-am312",
+      "count": 2
+    },
+    {
+      "part": "switch-slide",
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "buzzer-active",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "esp",
+        "type": "esp32-c3-devkitm-1",
+        "at": {
+          "J1.1": "bb:i17",
+          "J1.2": "bb:i16",
+          "J1.3": "bb:i15",
+          "J1.4": "bb:i14",
+          "J1.5": "bb:i13",
+          "J1.6": "bb:i12",
+          "J1.7": "bb:i11",
+          "J1.8": "bb:i10",
+          "J1.9": "bb:i9",
+          "J1.10": "bb:i8",
+          "J1.11": "bb:i7",
+          "J1.12": "bb:i6",
+          "J1.13": "bb:i5",
+          "J1.14": "bb:i4",
+          "J1.15": "bb:i3",
+          "J3.1": "bb:b17",
+          "J3.2": "bb:b16",
+          "J3.3": "bb:b15",
+          "J3.4": "bb:b14",
+          "J3.5": "bb:b13",
+          "J3.6": "bb:b12",
+          "J3.7": "bb:b11",
+          "J3.8": "bb:b10",
+          "J3.9": "bb:b9",
+          "J3.10": "bb:b8",
+          "J3.11": "bb:b7",
+          "J3.12": "bb:b6",
+          "J3.13": "bb:b5",
+          "J3.14": "bb:b4",
+          "J3.15": "bb:b3"
+        }
+      },
+      {
+        "id": "router",
+        "type": "wifi-router"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:d18",
+          "2": "bb:d22"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:c22",
+          "K": "bb:c23"
+        }
+      },
+      {
+        "id": "pir1",
+        "type": "pir-am312",
+        "at": {
+          "VCC": "bb:h18",
+          "OUT": "bb:h19",
+          "GND": "bb:h20"
+        }
+      },
+      {
+        "id": "sw1",
+        "type": "switch-slide",
+        "at": {
+          "1": "bb:h22",
+          "2": "bb:h24",
+          "C": "bb:h23"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:c24",
+          "B": "bb:c25",
+          "C": "bb:c26"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 1000
+        },
+        "at": {
+          "1": "bb:d25",
+          "2": "bb:d29"
+        }
+      },
+      {
+        "id": "bz1",
+        "type": "buzzer-active",
+        "at": {
+          "POS": "bb:c27",
+          "NEG": "bb:c30"
+        }
+      },
+      {
+        "id": "pir2",
+        "type": "pir-am312",
+        "at": {
+          "VCC": "bb:h26",
+          "OUT": "bb:h27",
+          "GND": "bb:h28"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "g1",
+        "from": "bb:a6",
+        "to": "bb:tn.6",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:a8",
+        "to": "bb:a18",
+        "color": "#30d158"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a23",
+        "to": "bb:tn.23",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "v1",
+        "from": "bb:j16",
+        "to": "bb:bp.16",
+        "color": "#ff453a"
+      },
+      {
+        "id": "g2",
+        "from": "bb:j17",
+        "to": "bb:bn.17",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "bb:bp.18",
+        "to": "bb:j18",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w4",
+        "from": "bb:j19",
+        "to": "bb:a7",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w5",
+        "from": "bb:j20",
+        "to": "bb:bn.20",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w6",
+        "from": "bb:j23",
+        "to": "bb:a9",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w7",
+        "from": "bb:j22",
+        "to": "bb:bn.22",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a10",
+        "to": "bb:a29",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w9",
+        "from": "bb:a24",
+        "to": "bb:tn.24",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w10",
+        "from": "bb:j5",
+        "to": "bb:a27",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w11",
+        "from": "bb:a30",
+        "to": "bb:a26",
+        "color": "#bf5af2"
+      },
+      {
+        "id": "w12",
+        "from": "bb:bp.26",
+        "to": "bb:j26",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w13",
+        "from": "bb:j27",
+        "to": "bb:j7",
+        "color": "#30d158"
+      },
+      {
+        "id": "w14",
+        "from": "bb:j28",
+        "to": "bb:bn.28",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "door1",
+      "text": {
+        "zh-CN": "一号门有人经过：网关收到一条「door=1」"
+      }
+    },
+    {
+      "id": "door2",
+      "text": {
+        "zh-CN": "二号门有人经过：网关收到一条「door=2」"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "two",
+      "name": {
+        "zh-CN": "通电 11 秒：开关在「布防」。第 4 秒一号门有人经过，第 7 秒二号门有人经过"
+      },
+      "run": 11,
+      "steps": [
+        {
+          "at": 0,
+          "set": "sw1",
+          "attr": "pos",
+          "value": "on"
+        },
+        {
+          "at": 4,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 1
+        },
+        {
+          "at": 5,
+          "set": "pir1",
+          "attr": "motion",
+          "value": 0
+        },
+        {
+          "at": 7,
+          "set": "pir2",
+          "attr": "motion",
+          "value": 1
+        },
+        {
+          "at": 8.5,
+          "set": "pir2",
+          "attr": "motion",
+          "value": 0
+        }
+      ],
+      "explain": {
+        "door2": {
+          "look": "点右边「代码」：二号门的感应模块在 GPIO10。第二只模块的三只脚各接到了哪？",
+          "think": "和第一只一样：电源接 3.3V，地接 GND，输出接程序里写的那只脚。GPIO10 在开发板下面那排脚里，第 7 列。这只脚什么都没接的时候，读到的是乱跳的杂讯，程序会以为二号门不停地有人来。",
+          "part": "pir2"
+        },
+        "door1": {
+          "look": "一号门原来是好的。加第二只的时候，是不是把两只模块的输出接到了一起，或者动了第一只的线？",
+          "think": "两只模块的输出各接各的引脚，不能连在一起。",
+          "part": "pir1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "door1",
+          "reports": {
+            "router": "router",
+            "path": "/report",
+            "count": [
+              1,
+              1
+            ],
+            "what": "通知",
+            "has": "door=1"
+          }
+        },
+        {
+          "promise": "door2",
+          "reports": {
+            "router": "router",
+            "path": "/report",
+            "count": [
+              1,
+              1
+            ],
+            "what": "通知",
+            "has": "door=2"
+          }
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步不给步骤，只给要求：后门也装一只人体感应模块，通知里要说清是哪个门。程序已经换好了，点右边「代码」看它把第二只模块放在了哪只脚上。元件盒里多了一只人体感应模块。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "第二只模块和第一只的接法一样：电源接 3.3V（下边红色电源轨），地接 GND（下边蓝色电源轨），输出接 GPIO10。GPIO10 在开发板下面那排脚里第 7 列，线接在 j 行的孔上。"
+      },
+      "part": "pir1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "想看答案的话，可以换成标准接法：第二只模块插在下半边第 26、27、28 列；三根线：下边红色电源轨 → 第 26 列；第 27 列 → 下半边第 7 列（j 行，GPIO10）；第 28 列 → 下边蓝色电源轨。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "两只模块各占一只引脚，程序分得清是谁在响，通知里就能写上「door=1」还是「door=2」。想再加窗户、车库，也是一样：多一只模块，多占一只脚，程序里多两行。到这里，这个装置有了感应、判断、当场提醒和远程通知四样，市面上的门磁报警器、人来灯亮的楼道灯，骨架都是这样。"
+  },
+  "quiz": [
+    {
+      "q": "如果把两只模块的输出脚接在一起，再接到同一只引脚上，会怎样？",
+      "options": [
+        "一样能分清是哪个门",
+        "分不清是哪个门；而且一只输出高、一只输出低的时候，两只模块在互相较劲",
+        "两只都会坏"
+      ],
+      "answer": 1,
+      "why": "想分清来源，就要各走各的引脚。两个输出直接连在一起，本身也不是好接法。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "最后一步：加码挑战"
+      },
+      "text": {
+        "zh-CN": "前门已经装好了。最后把后门也装上：再接一只人体感应模块，通知里要说清是哪个门有人。程序已经换好了，你要先去「代码」里找到第二只模块用的是哪只脚。自己先想、先试；实在卡住，提示里还是有答案。"
+      },
+      "view": "desk"
+    }
+  ]
+}

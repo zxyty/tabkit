@@ -1,0 +1,286 @@
+{
+  "id": "106-notify-online",
+  "board": "esp32-c3-devkitm-1",
+  "project": {
+    "name": "有人经过发通知",
+    "stage": 1,
+    "of": 5,
+    "carry": true,
+    "demo": "110-notify-two"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "micropython": "./main.py"
+    }
+  },
+  "title": {
+    "zh-CN": "先连上网，亮一盏灯"
+  },
+  "learn": [
+    "程序连 Wi-Fi 的时候让绿灯闪，连上了让它常亮：一眼就知道网通不通",
+    "ESP32 的引脚输出 3.3V：GPIO5 → 220Ω 电阻 → 绿灯 → 地",
+    "开发板两排脚都插在面包板里，每只脚只露出最外面一个孔"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "esp",
+        "type": "esp32-c3-devkitm-1",
+        "at": {
+          "J1.1": "bb:i17",
+          "J1.2": "bb:i16",
+          "J1.3": "bb:i15",
+          "J1.4": "bb:i14",
+          "J1.5": "bb:i13",
+          "J1.6": "bb:i12",
+          "J1.7": "bb:i11",
+          "J1.8": "bb:i10",
+          "J1.9": "bb:i9",
+          "J1.10": "bb:i8",
+          "J1.11": "bb:i7",
+          "J1.12": "bb:i6",
+          "J1.13": "bb:i5",
+          "J1.14": "bb:i4",
+          "J1.15": "bb:i3",
+          "J3.1": "bb:b17",
+          "J3.2": "bb:b16",
+          "J3.3": "bb:b15",
+          "J3.4": "bb:b14",
+          "J3.5": "bb:b13",
+          "J3.6": "bb:b12",
+          "J3.7": "bb:b11",
+          "J3.8": "bb:b10",
+          "J3.9": "bb:b9",
+          "J3.10": "bb:b8",
+          "J3.11": "bb:b7",
+          "J3.12": "bb:b6",
+          "J3.13": "bb:b5",
+          "J3.14": "bb:b4",
+          "J3.15": "bb:b3"
+        }
+      },
+      {
+        "id": "router",
+        "type": "wifi-router"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:d18",
+          "2": "bb:d22"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:c22",
+          "K": "bb:c23"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "g1",
+        "from": "bb:a6",
+        "to": "bb:tn.6",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:a8",
+        "to": "bb:a18",
+        "color": "#30d158"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a23",
+        "to": "bb:tn.23",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "online",
+      "text": {
+        "zh-CN": "板子连上了 Wi-Fi"
+      }
+    },
+    {
+      "id": "lit",
+      "text": {
+        "zh-CN": "连上以后绿灯常亮"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "online",
+      "name": {
+        "zh-CN": "通电 8 秒"
+      },
+      "run": 8,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        }
+      },
+      "steps": [],
+      "explain": {
+        "lit": {
+          "look": "点右边「代码」：绿灯在 GPIO5。点开发板看 GPIO5 是哪只脚，它外面那个孔（a 行）有没有线通到电阻？灯的短脚有没有回到板子的地（GND）？",
+          "think": "一圈：GPIO5 → 220Ω 电阻 → 绿灯长脚，绿灯短脚 → GND。开发板的脚插在 b 行，同一列只剩 a 行那一个孔可以接线。",
+          "part": "led1"
+        },
+        "online": {
+          "look": "点路由器，看板子有没有来连。",
+          "think": "程序一通电就去连名叫 Tabkit-Lab 的 Wi-Fi，这一步不用接任何线。",
+          "part": "router"
+        },
+        "safe": {
+          "look": "是哪个元件坏了？灯前面有没有电阻？",
+          "think": "灯前面要串 220Ω 电阻。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "online",
+          "wifi": "router"
+        },
+        {
+          "promise": "lit",
+          "active": "led1",
+          "at": 7,
+          "name": "绿灯"
+        },
+        {
+          "promise": "lit",
+          "active": "led1",
+          "at": 7.45,
+          "name": "绿灯"
+        },
+        {
+          "promise": "lit",
+          "active": "led1",
+          "at": 7.9,
+          "name": "绿灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "程序已经写好了：连 Wi-Fi 的时候让 GPIO5 一高一低，连上以后一直输出高电平。你要搭的是这条路：GPIO5 → 220Ω 电阻 → 绿灯长脚，绿灯短脚 → 开发板的 GND。开发板上面那排脚里，第 8 列是 GPIO5，第 6 列是 GND。建议先把 GND 引到面包板最上面那排蓝色电源轨上，以后别的东西就近接地。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：电阻插在第 18 列和第 22 列（d 行），绿灯长脚第 22 列、短脚第 23 列（c 行）。三根线：第 6 列（a 行，GND）→ 上边蓝色电源轨；第 8 列（a 行，GPIO5）→ 第 18 列；第 23 列 → 上边蓝色电源轨。接线：点元件盒里的「导线」，再先后点两个孔。"
+      },
+      "point": "bb:d22"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不亮的话，可以先换成标准接法，对着看自己差在哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "板子通电以后先去找名叫 Tabkit-Lab 的 Wi-Fi。连上之前，程序每 0.1 秒把 GPIO5 反过来一次，绿灯就在闪；连上以后 GPIO5 一直是高电平，绿灯常亮。要联网的小装置几乎都有这样一盏灯：它不亮或者一直闪，就先别查别的，网还没通。"
+  },
+  "quiz": [
+    {
+      "q": "装好以后发现绿灯一直在闪，不肯常亮。说明什么？",
+      "options": [
+        "灯坏了",
+        "板子一直没连上 Wi-Fi",
+        "电阻太大"
+      ],
+      "answer": 1,
+      "why": "程序只有连上以后才让灯常亮。一直闪，就是一直在连、一直没连上。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "项目：有人经过发通知"
+      },
+      "text": {
+        "zh-CN": "门口有人经过，手机上就收到一条通知。这个项目分 5 步做出来：先让板子连上网，再接人体感应模块，然后加布防开关、蜂鸣器，最后是一个加码挑战。用的是 ESP32 开发板，它自己能连 Wi-Fi。每一步的程序都已经写好了，不用你写；你要做的，是把电路接成程序要的样子。板子会一直带着走，下一步接着你自己搭的往上加。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "桌上有什么"
+      },
+      "text": {
+        "zh-CN": "一块面包板，ESP32 开发板已经插在上面了；旁边是一台路由器，它在这里代替你家的 Wi-Fi 和收通知的手机：板子发出的通知会到它那里，点它就能看到。元件在左边的元件盒里：点一下拿起来，再点面包板上的孔放下。接线：点元件盒里的「导线」，再先后点两个孔。"
+      },
+      "view": "desk"
+    },
+    {
+      "title": {
+        "zh-CN": "照着图做"
+      },
+      "text": {
+        "zh-CN": "点桌面上方的「原理图」，那就是这一步要接成的样子。接好了点「通电运行」。卡住了，左边「卡住了？」里有提示，最后一条可以直接换成标准接法。"
+      },
+      "view": "desk"
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "rgb1",
+      "type": "led-rgb",
+      "at": {
+        "R": "bb:c10",
+        "K": "bb:c11",
+        "B": "bb:c12",
+        "G": "bb:c13"
+      }
+    },
+    {
+      "id": "r1",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:h2",
+        "2": "bb:h6"
+      }
+    },
+    {
+      "id": "r2",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:h9",
+        "2": "bb:h13"
+      }
+    },
+    {
+      "id": "r3",
+      "type": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "at": {
+        "1": "bb:h16",
+        "2": "bb:h20"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wg",
+      "from": "uno:GND",
+      "to": "bb:bn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w1",
+      "from": "bb:a11",
+      "to": "bb:bn.11",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w2",
+      "from": "uno:D9",
+      "to": "bb:j2",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w3",
+      "from": "bb:j6",
+      "to": "bb:a10",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w4",
+      "from": "uno:D11",
+      "to": "bb:j9",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "w5",
+      "from": "bb:j13",
+      "to": "bb:a12",
+      "color": "#0a84ff"
+    },
+    {
+      "id": "w6",
+      "from": "uno:D10",
+      "to": "bb:j16",
+      "color": "#30d158"
+    },
+    {
+      "id": "w7",
+      "from": "bb:j20",
+      "to": "bb:a13",
+      "color": "#30d158"
+    }
+  ]
+}

@@ -1,0 +1,347 @@
+{
+  "id": "79-dusk-knob",
+  "project": {
+    "name": "天黑自动亮的灯",
+    "stage": 4,
+    "of": 5,
+    "carry": true,
+    "demo": "80-dusk-override"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json"
+  },
+  "title": {
+    "zh-CN": "加一个旋钮：调多暗才亮"
+  },
+  "learn": [
+    "电位器用一头和中间脚，就是一只能拧的电阻（0 到 10kΩ）",
+    "把它和光敏电阻串起来：这一段的总电阻变大，灯就会在更亮的时候提前亮",
+    "同样的光线，旋钮在不同位置，结果不一样"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 33000
+      },
+      "count": 1
+    },
+    {
+      "part": "ldr-gl5528",
+      "count": 1
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    },
+    {
+      "part": "battery-3aa",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "bat",
+        "type": "battery-3aa",
+        "at": {
+          "POS": "bb:bp.1",
+          "NEG": "bb:bn.1"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c8",
+          "2": "bb:c12"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d12",
+          "K": "bb:d13"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:c16",
+          "B": "bb:c17",
+          "C": "bb:c18"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 33000
+        },
+        "at": {
+          "1": "bb:d17",
+          "2": "bb:d21"
+        }
+      },
+      {
+        "id": "ldr1",
+        "type": "ldr-gl5528",
+        "at": {
+          "1": "bb:c27",
+          "2": "bb:c28"
+        }
+      },
+      {
+        "id": "pot1",
+        "type": "pot-10k",
+        "at": {
+          "A": "bb:c1",
+          "W": "bb:d2",
+          "B": "bb:c3"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "from": "bb:bp.6",
+        "to": "bb:a8",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a13",
+        "to": "bb:a18",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w3",
+        "from": "bb:a16",
+        "to": "bb:bn.14",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w4",
+        "from": "bb:b21",
+        "to": "bb:b25",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w5",
+        "from": "bb:bp.24",
+        "to": "bb:a25",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w6",
+        "from": "bb:a17",
+        "to": "bb:a27",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w7",
+        "from": "bb:a28",
+        "to": "bb:a1",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a2",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "late",
+      "text": {
+        "zh-CN": "傍晚的光线（100 勒克斯）：旋钮拧到电阻最小那头，灯还不亮"
+      }
+    },
+    {
+      "id": "early",
+      "text": {
+        "zh-CN": "同样的光线：旋钮拧到另一头，灯就亮了"
+      }
+    },
+    {
+      "id": "night",
+      "text": {
+        "zh-CN": "天全黑时，旋钮在哪头灯都亮"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "knob",
+      "name": {
+        "zh-CN": "通电 6 秒：光线一直是傍晚（100 勒克斯）。开头旋钮在电阻最小那头，第 2 秒拧到另一头，第 4 秒拧回来同时天全黑"
+      },
+      "run": 6,
+      "steps": [
+        {
+          "at": 0,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 100
+        },
+        {
+          "at": 0,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "low"
+        },
+        {
+          "at": 2,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "high"
+        },
+        {
+          "at": 4,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "low"
+        },
+        {
+          "at": 4,
+          "set": "ldr1",
+          "attr": "light",
+          "value": 2
+        }
+      ],
+      "explain": {
+        "early": {
+          "look": "旋钮拧过去灯没有变化。点旋钮看它的三只脚：用的是不是「一头 + 中间脚」？它是串在光敏电阻和蓝色电源轨之间吗？",
+          "think": "光敏电阻原来有一只脚直接接蓝色电源轨。把这根线改接到旋钮的一头，再从旋钮的中间脚接回蓝色电源轨。这样基极到负极之间是「光敏电阻 + 旋钮」两段串起来，拧旋钮就能把这一段的电阻加大。",
+          "part": "pot1"
+        },
+        "late": {
+          "look": "旋钮在电阻最小那头，傍晚灯就亮了。光敏电阻那一路是不是断了，或者旋钮接成了两头（整整 10kΩ，拧不动）？",
+          "think": "旋钮拧到电阻最小时，这一段应该和上一步一样，只剩光敏电阻。",
+          "part": "pot1"
+        },
+        "night": {
+          "look": "天全黑了灯不亮。加旋钮的时候，是不是碰掉了 33kΩ 或者三极管的线？",
+          "think": "对着原理图把上一步的几根线检查一遍。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "late",
+          "active": "led1",
+          "at": 1.2,
+          "is": false,
+          "name": "黄灯"
+        },
+        {
+          "promise": "early",
+          "active": "led1",
+          "at": 3.2,
+          "name": "黄灯"
+        },
+        {
+          "promise": "night",
+          "active": "led1",
+          "at": 5.2,
+          "name": "黄灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": []
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "想让灯在天还没全黑的时候就亮，就要让「基极到负极」这一段的电阻大一些：它越大，分走的电流越少，三极管越容易打开。办法：在光敏电阻和负极之间串一只旋钮。旋钮用一头和中间脚，拧它，电阻在 0 到 10kΩ 之间变。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：旋钮放在第 1 列（它占第 1、2、3 列，中间脚在第 2 列）。把光敏电阻第 28 列到蓝色电源轨的那根线，蓝色电源轨那一头拔起来改插到第 1 列。再接一根线：第 2 列（中间脚）→ 蓝色电源轨。"
+      },
+      "point": "bb:c1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看旋钮串在了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "基极到负极之间现在是光敏电阻和旋钮串起来。傍晚光敏电阻大约 3.8kΩ：旋钮拧到 0 时，这一段只有 3.8kΩ，电流大多被引走，灯不亮；旋钮拧到 10kΩ 时，这一段有 13.8kΩ，引走的少了，基极得到的电流够了，灯提前亮。买来的光控灯上那个调「灵敏度」的小旋钮，做的就是这件事。"
+  },
+  "quiz": [
+    {
+      "q": "想让灯更晚一点亮（天要更黑才亮），应该怎么拧？",
+      "options": [
+        "往电阻大的方向拧",
+        "往电阻小的方向拧",
+        "怎么拧都一样"
+      ],
+      "answer": 1,
+      "why": "这一段的电阻越小，引走的电流越多，要等光敏电阻自己变得更大（天更黑）灯才亮。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：调灵敏度"
+      },
+      "text": {
+        "zh-CN": "现在灯要到天很黑才亮。有的地方希望傍晚就亮。这一步加一个旋钮，用来调「多暗才亮」。情景里光线会一直停在傍晚的亮度，只动旋钮，看灯在两头是不是一个亮、一个不亮。"
+      },
+      "view": "desk"
+    }
+  ]
+}

@@ -1,0 +1,373 @@
+{
+  "id": "98-mood-knob",
+  "board": "arduino-uno",
+  "project": {
+    "name": "调色氛围灯",
+    "stage": 3,
+    "of": 5,
+    "carry": true,
+    "demo": "100-mood-night"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "拧旋钮换颜色"
+  },
+  "learn": [
+    "旋钮两头一头接 5V、一头接地，中间脚接 A0",
+    "程序读到旋钮的位置，算出红、绿、蓝各该多亮",
+    "引脚可以输出「半亮」：很快地一亮一灭，亮的时间占多少，看上去就有多亮"
+  ],
+  "box": [
+    {
+      "part": "led-rgb",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    },
+    {
+      "part": "pot-10k",
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "rgb1",
+        "type": "led-rgb",
+        "at": {
+          "R": "bb:c10",
+          "K": "bb:c11",
+          "B": "bb:c12",
+          "G": "bb:c13"
+        }
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h2",
+          "2": "bb:h6"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h9",
+          "2": "bb:h13"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h16",
+          "2": "bb:h20"
+        }
+      },
+      {
+        "id": "pot1",
+        "type": "pot-10k",
+        "at": {
+          "A": "bb:c20",
+          "W": "bb:d21",
+          "B": "bb:c22"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "wg",
+        "from": "uno:GND",
+        "to": "bb:bn.1",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "bb:a11",
+        "to": "bb:bn.11",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w2",
+        "from": "uno:D9",
+        "to": "bb:j2",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w3",
+        "from": "bb:j6",
+        "to": "bb:a10",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w4",
+        "from": "uno:D11",
+        "to": "bb:j9",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w5",
+        "from": "bb:j13",
+        "to": "bb:a12",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w6",
+        "from": "uno:D10",
+        "to": "bb:j16",
+        "color": "#30d158"
+      },
+      {
+        "id": "w7",
+        "from": "bb:j20",
+        "to": "bb:a13",
+        "color": "#30d158"
+      },
+      {
+        "id": "wp",
+        "from": "uno:5V",
+        "to": "bb:bp.1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w8",
+        "from": "bb:bp.20",
+        "to": "bb:a20",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w9",
+        "from": "uno:A0",
+        "to": "bb:a21",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w10",
+        "from": "bb:a22",
+        "to": "bb:bn.22",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "low",
+      "text": {
+        "zh-CN": "旋钮拧到一头：只有红色"
+      }
+    },
+    {
+      "id": "mid",
+      "text": {
+        "zh-CN": "旋钮在正中间：只有绿色"
+      }
+    },
+    {
+      "id": "high",
+      "text": {
+        "zh-CN": "旋钮拧到另一头：只有蓝色"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "knob",
+      "name": {
+        "zh-CN": "通电 4.5 秒：旋钮开头在一头，第 1.5 秒拧到正中间，第 3 秒拧到另一头"
+      },
+      "run": 4.5,
+      "steps": [
+        {
+          "at": 0,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "down"
+        },
+        {
+          "at": 1.5,
+          "set": "pot1",
+          "attr": "pos",
+          "value": 0.5
+        },
+        {
+          "at": 3,
+          "set": "pot1",
+          "attr": "pos",
+          "value": "up"
+        }
+      ],
+      "explain": {
+        "mid": {
+          "look": "拧旋钮颜色没有变。点旋钮看三只脚：两头是不是一头接 5V、一头接地？中间脚通到 A0 了吗？",
+          "think": "旋钮三只脚都要用：一头接红色电源轨（5V），另一头接蓝色电源轨（地），中间脚接开发板的 A0。只接了两只脚，或者中间脚没到 A0，程序读到的就是一个不变的数，颜色也就不变。",
+          "part": "pot1"
+        },
+        "high": {
+          "look": "拧到头也没变成蓝色。旋钮接 5V 的那一头真的通到 5V 了吗？开发板的 5V 脚有没有引到红色电源轨上？",
+          "think": "旋钮拧到接 5V 那一头，中间脚应该是 5V，程序读到 1023，算出来只有蓝色。",
+          "part": "pot1"
+        },
+        "low": {
+          "look": "旋钮拧到接地那一头，应该只有红色。",
+          "think": "中间脚是 0V 时程序读到 0，算出来只有红色。",
+          "part": "pot1"
+        }
+      },
+      "expect": [
+        {
+          "promise": "low",
+          "active": "rgb1#r",
+          "at": 1,
+          "name": "红色"
+        },
+        {
+          "promise": "low",
+          "active": "rgb1#g",
+          "at": 1,
+          "is": false,
+          "name": "绿色"
+        },
+        {
+          "promise": "low",
+          "active": "rgb1#b",
+          "at": 1,
+          "is": false,
+          "name": "蓝色"
+        },
+        {
+          "promise": "mid",
+          "active": "rgb1#r",
+          "at": 2.5,
+          "is": false,
+          "name": "红色"
+        },
+        {
+          "promise": "mid",
+          "active": "rgb1#g",
+          "at": 2.5,
+          "name": "绿色"
+        },
+        {
+          "promise": "mid",
+          "active": "rgb1#b",
+          "at": 2.5,
+          "is": false,
+          "name": "蓝色"
+        },
+        {
+          "promise": "high",
+          "active": "rgb1#r",
+          "at": 4,
+          "is": false,
+          "name": "红色"
+        },
+        {
+          "promise": "high",
+          "active": "rgb1#g",
+          "at": 4,
+          "is": false,
+          "name": "绿色"
+        },
+        {
+          "promise": "high",
+          "active": "rgb1#b",
+          "at": 4,
+          "name": "蓝色"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序读 A0 上的电压，决定三种颜色各多亮。旋钮要接成这样：两头一头接 5V、一头接地，中间脚接 A0。开发板的 5V 脚先引到面包板红色那排电源轨上。哪一头接 5V 都可以，只是拧的方向反过来。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做：旋钮放在上半边第 20 列（它占第 20、21、22 列，中间脚在第 21 列）。四根线：开发板 5V → 红色电源轨；红色电源轨 → 第 20 列；开发板 A0 → 第 21 列；第 22 列 → 蓝色电源轨。"
+      },
+      "point": "bb:c20"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看旋钮的三只脚各接到了哪。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "旋钮的中间脚给出 0 到 5V 之间的一个电压，A0 把它读成 0 到 1023 的数。程序把这个数分成两段：前半段红色越来越暗、绿色越来越亮，后半段绿色越来越暗、蓝色越来越亮。「半亮」是这样做出来的：引脚每秒几百次地一亮一灭，亮的时间占一半，看上去就是一半亮。9、10、11 这三只脚旁边印着「~」，表示它们能这样输出。"
+  },
+  "quiz": [
+    {
+      "q": "旋钮拧到四分之一的位置（红和绿各一半亮），灯看上去是什么颜色？",
+      "options": [
+        "一会儿红一会儿绿",
+        "黄色",
+        "白色"
+      ],
+      "answer": 1,
+      "why": "红光和绿光混在一起，眼睛看到的是黄色。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：加一个旋钮调颜色"
+      },
+      "text": {
+        "zh-CN": "这一步加一个旋钮：从一头拧到另一头，颜色从红慢慢变成绿，再慢慢变成蓝，中间还会经过黄色、青色。程序已经换好了，旋钮的中间脚接 A0。通电以后情景会把旋钮拧到三个位置；你也可以点旋钮自己拧着玩。"
+      },
+      "view": "desk"
+    }
+  ]
+}

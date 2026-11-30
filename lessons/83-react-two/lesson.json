@@ -1,0 +1,419 @@
+{
+  "id": "83-react-two",
+  "board": "arduino-uno",
+  "project": {
+    "name": "反应力比赛",
+    "stage": 3,
+    "of": 5,
+    "carry": true,
+    "demo": "85-react-ready"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "二号选手：再来一套"
+  },
+  "learn": [
+    "照着一号选手的样子再接一套：换两只脚就行",
+    "程序先看到谁按下，就判谁赢；后按的不算",
+    "哪只脚对应哪位选手，接线要和程序对上"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 3
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "blue"
+      },
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 2
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c4",
+          "2": "bb:c8"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d8",
+          "K": "bb:d9"
+        }
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e11",
+          "1b": "bb:f11",
+          "2a": "bb:e13",
+          "2b": "bb:f13"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h15",
+          "2": "bb:h19"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:i19",
+          "K": "bb:i20"
+        }
+      },
+      {
+        "id": "btn2",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e22",
+          "1b": "bb:f22",
+          "2a": "bb:e24",
+          "2b": "bb:f24"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h25",
+          "2": "bb:h29"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "blue"
+        },
+        "at": {
+          "A": "bb:i29",
+          "K": "bb:i30"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w0",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "uno:D8",
+        "to": "bb:a4",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a9",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D2",
+        "to": "bb:a11",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w4",
+        "from": "bb:a13",
+        "to": "bb:bn.12",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w5",
+        "from": "uno:D10",
+        "to": "bb:j15",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w6",
+        "from": "bb:j20",
+        "to": "bb:bn.19",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w7",
+        "from": "uno:D3",
+        "to": "bb:a22",
+        "color": "#30d158"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a24",
+        "to": "bb:bn.23",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w9",
+        "from": "uno:D11",
+        "to": "bb:j25",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w10",
+        "from": "bb:j30",
+        "to": "bb:bn.29",
+        "color": "#1c1c1e"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "p1",
+      "text": {
+        "zh-CN": "一号先按：红灯亮，蓝灯不亮"
+      }
+    },
+    {
+      "id": "p2",
+      "text": {
+        "zh-CN": "二号先按：蓝灯亮，红灯不亮（后按的一号不算）"
+      }
+    },
+    {
+      "id": "foul",
+      "text": {
+        "zh-CN": "二号抢跑：这一轮重来（信号灯推迟）"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "two",
+      "name": {
+        "zh-CN": "通电 11 秒：第一轮信号灯第 2 秒亮，一号在第 2.4 秒按；第二轮第 6.9 秒亮，二号第 7.3 秒按、一号第 7.6 秒按；第三轮二号在信号灯亮之前（第 9.3 秒）抢跑"
+      },
+      "run": 11,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "blue"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 2.4,
+          "press": "btn1",
+          "for": 0.3
+        },
+        {
+          "at": 7.3,
+          "press": "btn2",
+          "for": 0.3
+        },
+        {
+          "at": 7.6,
+          "press": "btn1",
+          "for": 0.3
+        },
+        {
+          "at": 9.3,
+          "press": "btn2",
+          "for": 0.2
+        }
+      ],
+      "explain": {
+        "p2": {
+          "look": "二号按了，蓝灯没亮。点右边「代码」：二号的按钮在 3 号脚，蓝灯在 11 号脚。板上这两只脚的线各到了哪？",
+          "think": "和一号一模一样的两条路，只是换了脚：3 号脚 → 按钮 → 地；11 号脚 → 220Ω → 蓝灯 → 地。如果亮的是红灯，说明两个按钮的线接到了对方的脚上。",
+          "part": "btn2"
+        },
+        "p1": {
+          "look": "一号原来是好的。加新东西的时候，是不是碰掉了它的线，或者蓝灯接到了 10 号脚？",
+          "think": "对着原理图把一号选手的两条路检查一遍。",
+          "part": "btn1"
+        },
+        "foul": {
+          "look": "二号在第 9.3 秒抢跑，信号灯第 10.3 秒还是亮了。二号的按钮通到 3 号脚了吗？",
+          "think": "程序等待的时候两个按钮都在读。读不到二号，说明 3 号脚这条路没通。",
+          "part": "btn2"
+        }
+      },
+      "expect": [
+        {
+          "promise": "p1",
+          "active": "led2",
+          "at": 3,
+          "name": "红灯"
+        },
+        {
+          "promise": "p1",
+          "active": "led3",
+          "at": 3,
+          "is": false,
+          "name": "蓝灯"
+        },
+        {
+          "promise": "p2",
+          "active": "led3",
+          "at": 8,
+          "name": "蓝灯"
+        },
+        {
+          "promise": "p2",
+          "active": "led2",
+          "at": 8,
+          "is": false,
+          "name": "红灯"
+        },
+        {
+          "promise": "p2",
+          "active": "led1",
+          "at": 7.1,
+          "name": "信号灯"
+        },
+        {
+          "promise": "foul",
+          "active": "led1",
+          "at": 10.7,
+          "is": false,
+          "name": "信号灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步的程序又多管了两只脚：3 号脚读二号的按钮，11 号脚点蓝灯。照着一号选手的样子再接一套：按钮一侧接 3 号脚、另一侧接地；11 号脚 → 220Ω 电阻 → 蓝灯长脚，短脚接地。"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "照这样做。按钮放在第 22 列（占第 22 列和第 24 列）；两根线：开发板 3 号脚 → 第 22 列；第 24 列 → 蓝色电源轨。蓝灯：电阻插在下半边第 25 列和第 29 列（h 行），蓝灯长脚第 29 列、短脚第 30 列（i 行）；两根线：开发板 11 号脚 → 下半边第 25 列（j 行）；下半边第 30 列（j 行）→ 蓝色电源轨。"
+      },
+      "point": "bb:e22"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "还是不对的话，可以先换成标准接法，看两位选手各占了哪几只脚。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "信号灯亮了以后，程序飞快地轮流看两只脚：先看到谁是 LOW，就记下谁赢，然后不再看了。所以后按的人哪怕只慢了 0.3 秒，他的灯也不会亮。两位选手用的元件和接法完全一样，区别只在接到哪只脚，而哪只脚是谁，写在程序最上面那几行里。"
+  },
+  "quiz": [
+    {
+      "q": "比赛时发现：一号按下去，亮的却是蓝灯。最可能是哪里错了？",
+      "options": [
+        "蓝灯坏了",
+        "两个按钮的线接到了对方的脚上（或者两盏灯的线接反了）",
+        "程序错了"
+      ],
+      "answer": 1,
+      "why": "程序认的是脚号，不认人。2 号脚上接的是谁的按钮，谁就是「一号」。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "这一步：加上二号选手"
+      },
+      "text": {
+        "zh-CN": "一个人玩没意思。这一步给二号选手也装上按钮和灯（蓝色）：信号灯亮了，谁先按，谁的灯亮。程序已经换好了：二号的按钮在 3 号脚，蓝灯在 11 号脚。"
+      },
+      "view": "desk"
+    }
+  ]
+}

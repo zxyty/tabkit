@@ -1,0 +1,533 @@
+{
+  "id": "85-react-ready",
+  "board": "arduino-uno",
+  "project": {
+    "name": "反应力比赛",
+    "stage": 5,
+    "of": 5,
+    "carry": true,
+    "demo": "85-react-ready"
+  },
+  "build": true,
+  "movable": true,
+  "compare": false,
+  "signals": true,
+  "start": {
+    "diagram": "./start.json",
+    "code": {
+      "arduino": "./sketch.ino"
+    }
+  },
+  "title": {
+    "zh-CN": "加码挑战：一盏「预备」灯"
+  },
+  "learn": [
+    "灯不一定接在引脚和地之间：接在 5V 和引脚之间，引脚输出低电平时它才亮",
+    "一只引脚、不改程序，带两盏「一亮一灭」的灯",
+    "只给要求、不给步骤，自己把前面学的拼起来"
+  ],
+  "box": [
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 220
+      },
+      "count": 4
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "yellow"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "red"
+      },
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "blue"
+      },
+      "count": 1
+    },
+    {
+      "part": "button-6mm",
+      "count": 2
+    },
+    {
+      "part": "npn-s8050",
+      "count": 1
+    },
+    {
+      "part": "resistor",
+      "attrs": {
+        "ohms": 1000
+      },
+      "count": 1
+    },
+    {
+      "part": "buzzer-active",
+      "count": 1
+    },
+    {
+      "part": "led-5mm",
+      "attrs": {
+        "color": "green"
+      },
+      "count": 1
+    }
+  ],
+  "target": {
+    "parts": [
+      {
+        "id": "uno",
+        "type": "arduino-uno"
+      },
+      {
+        "id": "bb",
+        "type": "breadboard-half"
+      },
+      {
+        "id": "r1",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:c4",
+          "2": "bb:c8"
+        }
+      },
+      {
+        "id": "led1",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "yellow"
+        },
+        "at": {
+          "A": "bb:d8",
+          "K": "bb:d9"
+        }
+      },
+      {
+        "id": "btn1",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e11",
+          "1b": "bb:f11",
+          "2a": "bb:e13",
+          "2b": "bb:f13"
+        }
+      },
+      {
+        "id": "r2",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h15",
+          "2": "bb:h19"
+        }
+      },
+      {
+        "id": "led2",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "red"
+        },
+        "at": {
+          "A": "bb:i19",
+          "K": "bb:i20"
+        }
+      },
+      {
+        "id": "btn2",
+        "type": "button-6mm",
+        "at": {
+          "1a": "bb:e22",
+          "1b": "bb:f22",
+          "2a": "bb:e24",
+          "2b": "bb:f24"
+        }
+      },
+      {
+        "id": "r3",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h25",
+          "2": "bb:h29"
+        }
+      },
+      {
+        "id": "led3",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "blue"
+        },
+        "at": {
+          "A": "bb:i29",
+          "K": "bb:i30"
+        }
+      },
+      {
+        "id": "q1",
+        "type": "npn-s8050",
+        "at": {
+          "E": "bb:c15",
+          "B": "bb:c16",
+          "C": "bb:c17"
+        }
+      },
+      {
+        "id": "bz1",
+        "type": "buzzer-active",
+        "at": {
+          "POS": "bb:c26",
+          "NEG": "bb:c29"
+        }
+      },
+      {
+        "id": "r4",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 1000
+        },
+        "at": {
+          "1": "bb:d16",
+          "2": "bb:d20"
+        }
+      },
+      {
+        "id": "r5",
+        "type": "resistor",
+        "attrs": {
+          "ohms": 220
+        },
+        "at": {
+          "1": "bb:h1",
+          "2": "bb:h5"
+        }
+      },
+      {
+        "id": "led4",
+        "type": "led-5mm",
+        "attrs": {
+          "color": "green"
+        },
+        "at": {
+          "A": "bb:i5",
+          "K": "bb:i6"
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "w0",
+        "from": "uno:GND",
+        "to": "bb:bn.3",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w1",
+        "from": "uno:D8",
+        "to": "bb:a4",
+        "color": "#ffd60a"
+      },
+      {
+        "id": "w2",
+        "from": "bb:a9",
+        "to": "bb:bn.8",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w3",
+        "from": "uno:D2",
+        "to": "bb:a11",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w4",
+        "from": "bb:a13",
+        "to": "bb:bn.12",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w5",
+        "from": "uno:D10",
+        "to": "bb:j15",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w6",
+        "from": "bb:j20",
+        "to": "bb:bn.19",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w7",
+        "from": "uno:D3",
+        "to": "bb:a22",
+        "color": "#30d158"
+      },
+      {
+        "id": "w8",
+        "from": "bb:a24",
+        "to": "bb:bn.23",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w9",
+        "from": "uno:D11",
+        "to": "bb:j25",
+        "color": "#0a84ff"
+      },
+      {
+        "id": "w10",
+        "from": "bb:j30",
+        "to": "bb:bn.29",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w11",
+        "from": "uno:5V",
+        "to": "bb:a26",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w12",
+        "from": "bb:a29",
+        "to": "bb:a17",
+        "color": "#bf5af2"
+      },
+      {
+        "id": "w13",
+        "from": "bb:a15",
+        "to": "bb:bn.15",
+        "color": "#1c1c1e"
+      },
+      {
+        "id": "w14",
+        "from": "uno:D6",
+        "to": "bb:a20",
+        "color": "#ff9f0a"
+      },
+      {
+        "id": "w15",
+        "from": "bb:b26",
+        "to": "bb:j1",
+        "color": "#ff453a"
+      },
+      {
+        "id": "w16",
+        "from": "bb:j6",
+        "to": "bb:b4",
+        "color": "#ffd60a"
+      }
+    ]
+  },
+  "promises": [
+    {
+      "id": "ready",
+      "text": {
+        "zh-CN": "等待的时候绿灯亮着（表示「预备」）"
+      }
+    },
+    {
+      "id": "gone",
+      "text": {
+        "zh-CN": "信号灯一亮，绿灯就灭"
+      }
+    },
+    {
+      "id": "pin",
+      "text": {
+        "zh-CN": "8 号脚的电流不超过 20mA"
+      }
+    },
+    {
+      "id": "still",
+      "text": {
+        "zh-CN": "原来的功能照常"
+      }
+    },
+    {
+      "id": "safe",
+      "text": {
+        "zh-CN": "什么都不损坏"
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "ready",
+      "name": {
+        "zh-CN": "通电 6 秒：信号灯第 2 秒亮，一号在第 2.4 秒按；第 3.9 秒开始下一轮"
+      },
+      "run": 6,
+      "roles": {
+        "led1": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "yellow"
+          }
+        },
+        "led2": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "red"
+          }
+        },
+        "led3": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "blue"
+          }
+        },
+        "led4": {
+          "type": "led-5mm",
+          "attrs": {
+            "color": "green"
+          }
+        }
+      },
+      "steps": [
+        {
+          "at": 2.4,
+          "press": "btn1",
+          "for": 0.3
+        }
+      ],
+      "explain": {
+        "ready": {
+          "look": "等待的时候绿灯没亮。点绿灯看它两只脚各通到哪：等待的时候 8 号脚是 0V，绿灯两头的电压一样的话，它是不会亮的。",
+          "think": "8 号脚输出低电平时就是 0V，和地一样。想让绿灯这时候亮，它的另一头得是高的：从 5V 出发 → 220Ω 电阻 → 绿灯长脚，绿灯短脚 → 8 号脚那一列。8 号脚是 0V 时电流流进引脚，绿灯亮。",
+          "part": "led4"
+        },
+        "gone": {
+          "look": "信号灯亮了，绿灯还亮着。绿灯的短脚是不是接到了地上？",
+          "think": "短脚接地的话它就一直亮了。短脚要接到 8 号脚那一列：8 号脚变成 5V 以后，绿灯两头都是 5V，没有电压差，就灭了。",
+          "part": "led4"
+        },
+        "pin": {
+          "look": "8 号脚的电流太大了。绿灯前面有没有自己的 220Ω 电阻？",
+          "think": "绿灯这一路也要有电阻。"
+        },
+        "still": {
+          "look": "加新东西的时候，是不是碰掉了原来的线？",
+          "think": "对着原理图把原来的几路检查一遍。"
+        }
+      },
+      "expect": [
+        {
+          "promise": "ready",
+          "active": "led4",
+          "at": 1,
+          "name": "绿灯"
+        },
+        {
+          "promise": "gone",
+          "active": "led4",
+          "at": 2.2,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "gone",
+          "active": "led4",
+          "at": 3.5,
+          "is": false,
+          "name": "绿灯"
+        },
+        {
+          "promise": "ready",
+          "active": "led4",
+          "at": 4.5,
+          "name": "绿灯"
+        },
+        {
+          "promise": "pin",
+          "current_max": {
+            "id": "uno:D8",
+            "amps": 0.02
+          }
+        },
+        {
+          "promise": "still",
+          "active": "led1",
+          "at": 2.2,
+          "name": "信号灯"
+        },
+        {
+          "promise": "still",
+          "active": "led2",
+          "at": 3,
+          "name": "红灯"
+        },
+        {
+          "promise": "safe",
+          "damaged": [],
+          "running": true
+        }
+      ]
+    }
+  ],
+  "hints": [
+    {
+      "level": 1,
+      "text": {
+        "zh-CN": "这一步不给步骤，只给要求：加一盏绿色的「预备」灯。信号灯没亮的时候它亮着，信号灯一亮它就灭。程序不许改，也不许多用引脚。元件盒里多了一盏绿灯和一只 220Ω 电阻。想一想：8 号脚不输出高电平的时候，它是多少伏？"
+      }
+    },
+    {
+      "level": 2,
+      "text": {
+        "zh-CN": "引脚输出低电平时是 0V，相当于接到了地。所以灯可以「倒过来」接：从 5V 出发，经过 220Ω 电阻到绿灯长脚，绿灯短脚接到 8 号脚那一列。8 号脚是 0V 时，电流从 5V 流过绿灯、流进 8 号脚，绿灯亮；8 号脚变成 5V，绿灯两头一样高，就灭了。5V 脚的针脚上已经插着线了，可以从蜂鸣器正极那一列（它通着 5V）取电。"
+      },
+      "part": "led1"
+    },
+    {
+      "level": 3,
+      "text": {
+        "zh-CN": "想看答案的话，可以换成标准接法：电阻插在下半边第 1 列和第 5 列，绿灯长脚第 5 列、短脚第 6 列；一根线从第 26 列（5V）接到下半边第 1 列，一根线从下半边第 6 列接到上半边第 4 列（8 号脚那一列）。"
+      },
+      "fix": {
+        "target": true
+      }
+    }
+  ],
+  "explain_pass": {
+    "zh-CN": "引脚输出高电平时是 5V，输出低电平时是 0V。黄灯接在引脚和地之间：引脚是 5V 时亮。绿灯接在 5V 和引脚之间：引脚是 0V 时亮，这时电流是流进引脚的。同一只脚带了两盏灯，一亮一灭，程序一个字没动。很多设备上「待机红灯、工作绿灯」就是这么省出来的。"
+  },
+  "quiz": [
+    {
+      "q": "绿灯亮的时候，电流是从哪里流到哪里？",
+      "options": [
+        "从 8 号脚流出来，经过绿灯到地",
+        "从 5V 出来，经过电阻和绿灯，流进 8 号脚",
+        "绿灯不需要电流"
+      ],
+      "answer": 1,
+      "why": "8 号脚这时是 0V，它在「吸」电流。引脚既能往外送电流，也能往里收电流。"
+    }
+  ],
+  "guide": [
+    {
+      "title": {
+        "zh-CN": "最后一步：加码挑战"
+      },
+      "text": {
+        "zh-CN": "游戏已经能玩了。最后加一个小功能：一盏绿色的「预备」灯。等待的时候它亮着，告诉选手「盯好了」；信号灯一亮它就灭。程序和上一步一模一样，不许改，开发板上也不许多用引脚。自己先想、先试；实在卡住，提示里还是有答案。"
+      },
+      "view": "desk"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "parts": [
+    {
+      "id": "uno",
+      "type": "arduino-uno"
+    },
+    {
+      "id": "bb",
+      "type": "breadboard-half"
+    },
+    {
+      "id": "sonar1",
+      "type": "hcsr04",
+      "attrs": {
+        "distance": 80
+      },
+      "at": {
+        "VCC": "bb:c1",
+        "TRIG": "bb:c2",
+        "ECHO": "bb:c3",
+        "GND": "bb:c4"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "wp",
+      "from": "uno:5V",
+      "to": "bb:bp.1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "wg",
+      "from": "uno:GND",
+      "to": "bb:bn.1",
+      "color": "#1c1c1e"
+    },
+    {
+      "id": "w1",
+      "from": "bb:bp.2",
+      "to": "bb:a1",
+      "color": "#ff453a"
+    },
+    {
+      "id": "w2",
+      "from": "uno:D7",
+      "to": "bb:a2",
+      "color": "#30d158"
+    },
+    {
+      "id": "w3",
+      "from": "uno:D6",
+      "to": "bb:a3",
+      "color": "#ffd60a"
+    },
+    {
+      "id": "w4",
+      "from": "bb:a4",
+      "to": "bb:bn.4",
+      "color": "#1c1c1e"
+    }
+  ]
+}

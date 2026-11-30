@@ -48,11 +48,77 @@
       ]
     },
     {
+      "title": "项目 · 天黑自动亮的灯",
+      "project": "天黑自动亮的灯",
+      "lessons": [
+        "76-dusk-light",
+        "77-dusk-transistor",
+        "78-dusk-sensor",
+        "79-dusk-knob",
+        "80-dusk-override"
+      ]
+    },
+    {
+      "title": "项目 · 反应力比赛",
+      "project": "反应力比赛",
+      "lessons": [
+        "81-react-signal",
+        "82-react-one",
+        "83-react-two",
+        "84-react-beep",
+        "85-react-ready"
+      ]
+    },
+    {
+      "title": "项目 · 调色氛围灯",
+      "project": "调色氛围灯",
+      "lessons": [
+        "96-mood-red",
+        "97-mood-three",
+        "98-mood-knob",
+        "99-mood-button",
+        "100-mood-night"
+      ]
+    },
+    {
       "title": "三 · 马达和继电器",
       "lessons": [
         "15-motor",
         "18-pwm-flyback",
         "16-relay"
+      ]
+    },
+    {
+      "title": "项目 · 倒车雷达",
+      "project": "倒车雷达",
+      "lessons": [
+        "86-radar-measure",
+        "87-radar-lights",
+        "88-radar-beep",
+        "89-radar-knob",
+        "90-radar-mute"
+      ]
+    },
+    {
+      "title": "项目 · 感应垃圾桶",
+      "project": "感应垃圾桶",
+      "lessons": [
+        "91-bin-lid",
+        "92-bin-sense",
+        "93-bin-light",
+        "94-bin-button",
+        "95-bin-lamp"
+      ]
+    },
+    {
+      "title": "项目 · 温控小风扇",
+      "project": "温控小风扇",
+      "lessons": [
+        "101-fan-temp",
+        "102-fan-motor",
+        "103-fan-diode",
+        "104-fan-knob",
+        "105-fan-light"
       ]
     },
     {
@@ -72,6 +138,17 @@
         "05-esp32-http",
         "06-esp32-wpa2",
         "07-esp32-sensor"
+      ]
+    },
+    {
+      "title": "项目 · 有人经过发通知",
+      "project": "有人经过发通知",
+      "lessons": [
+        "106-notify-online",
+        "107-notify-sense",
+        "108-notify-arm",
+        "109-notify-beep",
+        "110-notify-two"
       ]
     },
     {
@@ -363,6 +440,66 @@
     ],
     "73-traffic-button": [
       "60-button-pullup"
+    ],
+    "76-dusk-light": [
+      "00-breadboard"
+    ],
+    "77-dusk-transistor": [
+      "14-transistor"
+    ],
+    "81-react-signal": [
+      "01-light-an-led"
+    ],
+    "82-react-one": [
+      "60-button-pullup"
+    ],
+    "84-react-beep": [
+      "21-doorbell"
+    ],
+    "86-radar-measure": [
+      "17-ultrasonic"
+    ],
+    "88-radar-beep": [
+      "21-doorbell"
+    ],
+    "89-radar-knob": [
+      "61-knob-divider"
+    ],
+    "91-bin-lid": [
+      "22-servo"
+    ],
+    "92-bin-sense": [
+      "17-ultrasonic"
+    ],
+    "94-bin-button": [
+      "60-button-pullup"
+    ],
+    "95-bin-lamp": [
+      "14-transistor"
+    ],
+    "96-mood-red": [
+      "01-light-an-led"
+    ],
+    "98-mood-knob": [
+      "61-knob-divider"
+    ],
+    "99-mood-button": [
+      "60-button-pullup"
+    ],
+    "101-fan-temp": [
+      "61-knob-divider"
+    ],
+    "102-fan-motor": [
+      "15-motor"
+    ],
+    "103-fan-diode": [
+      "18-pwm-flyback"
+    ],
+    "106-notify-online": [
+      "05-esp32-http"
+    ],
+    "109-notify-beep": [
+      "21-doorbell"
     ]
   }
 }
