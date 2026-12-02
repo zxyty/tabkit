@@ -2,14 +2,16 @@
 // 协议在 packages/mcu-avr/src/stk500.ts；虚拟板子在 packages/mcu-avr/src/bootloader.ts（仿真里跑真的 Optiboot）。
 import { flashUno, FlashError, UNO, type SerialLink, type FlashProgress } from '../../../packages/mcu-avr/src/stk500.ts';
 import { VirtualUno } from '../../../packages/mcu-avr/src/bootloader.ts';
+import { describeUsb, usbMismatch } from './boardid.ts';
 
 export { FlashError, UNO, type FlashProgress };
 export const canSerial = () => typeof navigator !== 'undefined' && 'serial' in navigator;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** 浏览器串口 → 烧录用的那条线。打开时用引导程序的波特率 */
-async function openPort(port: any): Promise<SerialLink & { close(): Promise<void> }> {
-  await port.open({ baudRate: UNO.baud, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none' });
+async function openPort(port: any, baud: number = UNO.baud): Promise<SerialLink & { close(): Promise<void> }> {
+  if (port.readable || port.writable) { try { await port.close(); } catch { /* 上一次没关干净的：关不掉就让下面的 open 去报 */ } }
+  await port.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none' });
   const reader = port.readable.getReader(), writer = port.writable.getWriter(); let buf: number[] = [], wake: (() => void) | null = null, closed = false;
   (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (value) { buf.push(...value); wake?.(); } } } catch { /* 拔线、关闭 */ } closed = true; wake?.(); })();
   return {
@@ -24,8 +26,20 @@ async function openPort(port: any): Promise<SerialLink & { close(): Promise<void
 /** 让人选一个串口，把 hex 烧进去。用户没选（点了取消）返回 null */
 export async function flashReal(hex: string, onProgress: (p: FlashProgress) => void): Promise<{ bytes: number; pages: number } | null> {
   let port: any; try { port = await (navigator as any).serial.requestPort(); } catch { return null; }
-  let link; try { link = await openPort(port); } catch (e: any) { throw new FlashError('open', '打不开这个串口：' + (/in use|already open|Failed to open/i.test(String(e?.message)) ? '别的程序（串口监视器、另一个网页）正占着它，先关掉' : String(e?.message ?? e))); }
-  try { return await flashUno(link, hex, onProgress); } finally { await link.close(); }
+  // 先认一下选中的是什么：明显不是 Uno 的（ESP32、Mega、Leonardo……）当场说，不去试
+  const usb = describeUsb(port.getInfo?.());
+  onProgress({ stage: 'reset', done: 0, total: 0, text: `选中的串口：${usb.name}${usb.id ? '（' + usb.id + '）' : ''}` });
+  const wrong = usbMismatch(usb, 'uno'); if (wrong) throw new FlashError('open', wrong);
+  const open = async (baud: number) => { try { return await openPort(port, baud); } catch (e: any) { throw new FlashError('open', '打不开这个串口：' + (/in use|already open|Failed to open/i.test(String(e?.message)) ? '别的程序（串口监视器、另一个网页）正占着它，先关掉' : String(e?.message ?? e))); } };
+  let link = await open(UNO.baud);
+  try { return await flashUno(link, hex, onProgress); }
+  catch (e) {
+    // 没人回应：老一点的板子（旧引导程序的 Nano、Duemilanove 这类）引导程序用的是 57600，换这个速度再试一遍
+    if (!(e instanceof FlashError) || e.stage !== 'sync') throw e;
+    await link.close(); onProgress({ stage: 'reset', done: 0, total: 0, text: '115200 没有回应，换成老引导程序用的 57600 再试' });
+    link = await open(57600);
+    try { return await flashUno(link, hex, onProgress); } catch (e2) { throw e2 instanceof FlashError && e2.stage === 'sync' ? e : e2; }
+  } finally { await link.close(); }
 }
 
 /** 烧进虚拟板子：同一套烧录代码，对面是仿真里的真引导程序。烧完让它跑 2 秒，看新程序起没起来 */

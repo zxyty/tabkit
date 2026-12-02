@@ -9,6 +9,7 @@
   },
   "description": "主应用：任务、3D 工作台、检查器、AI 老师。",
   "dependencies": {
+    "esptool-js": "0.6.1",
     "three": "^0.170.0"
   },
   "devDependencies": {

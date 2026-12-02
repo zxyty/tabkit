@@ -1,0 +1,15 @@
+[
+ {
+  "name": "esp-dialog",
+  "goto": "?lesson=07&noguide=1",
+  "wait": 4000,
+  "js": "tk.setRight('code'); await new Promise(r => setTimeout(r, 300)); document.getElementById('flashBtn').click(); await new Promise(r => setTimeout(r, 1500)); const d = document.getElementById('flash'); return { open: d?.open, title: d?.querySelector('h3')?.textContent, files: d?.querySelector('p.dim')?.textContent, warn: d?.querySelector('.warn')?.textContent?.slice(0, 40), buttons: [...d.querySelectorAll('button.go')].map(b => b.textContent + (b.disabled ? '(不可点)' : '')), overflow: document.documentElement.scrollWidth - innerWidth };",
+  "wait2": 0
+ },
+ {
+  "name": "uno-dialog",
+  "goto": "?lesson=01&noguide=1",
+  "wait": 4000,
+  "js": "tk.setRight('code'); await new Promise(r => setTimeout(r, 300)); document.getElementById('flashBtn').click(); await new Promise(r => setTimeout(r, 600)); return { title: document.querySelector('#flash h3')?.textContent };"
+ }
+]

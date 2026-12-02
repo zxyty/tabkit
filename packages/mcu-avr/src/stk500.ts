@@ -14,6 +14,8 @@ export interface SerialLink {
 export const UNO = { name: 'Arduino Uno（ATmega328P）', signature: [0x1e, 0x95, 0x0f], page: 128, flash: 32256, baud: 115200 };
 const SYNC = 0x30, EOP = 0x20, INSYNC = 0x14, OK = 0x10, ENTER = 0x50, LEAVE = 0x51, LOAD_ADDRESS = 0x55, PROG_PAGE = 0x64, READ_PAGE = 0x74, READ_SIGN = 0x75;
 
+/** 和 Uno 的 ATmega328P 同一族、能跑同一份固件的芯片：签名第三个字节 → 名字 */
+export const SAME_FAMILY: Record<number, string> = { 0x0f: 'ATmega328P（Uno 用的就是它）', 0x14: 'ATmega328', 0x16: 'ATmega328PB' };
 export class FlashError extends Error { stage: string; constructor(stage: string, message: string) { super(message); this.stage = stage; } }
 
 /** Intel HEX → 从地址 0 开始的一整块字节（没写到的地方是 0xFF）。校验每一行的校验和 */
@@ -62,7 +64,10 @@ export async function flashUno(link: SerialLink, hex: string, onProgress: (p: Fl
   // 2. 认一下芯片
   say('check', '读芯片的签名');
   const sig = await cmd([READ_SIGN], 3, 800, 'check');
-  if (sig[0] !== UNO.signature[0] || sig[1] !== UNO.signature[1] || sig[2] !== UNO.signature[2]) throw new FlashError('check', `这块板子的芯片签名是 ${[...sig].map((x) => x.toString(16).padStart(2, '0')).join(' ')}，不是 Uno 的 1e 95 0f。这份固件是给 Uno 编的，烧进别的板子跑不了。`);
+  // Uno 用的是 ATmega328P（1e 95 0f）。兼容板上常见的还有 ATmega328（1e 95 14）和 ATmega328PB（1e 95 16）：同一族，同一份固件能跑
+  const chip = sig[0] === 0x1e && sig[1] === 0x95 ? SAME_FAMILY[sig[2]] : undefined;
+  if (!chip) throw new FlashError('check', `这块板子的芯片签名是 ${[...sig].map((x) => x.toString(16).padStart(2, '0')).join(' ')}，不是 Uno 用的 ATmega328 这一族（1e 95 0f）。这份固件是给 Uno 编的，烧进别的板子跑不了。`);
+  say('check', `芯片是 ${chip}`);
   await cmd([ENTER], 0, 800, 'check');
   // 3. 一页一页写（每页 128 字节）
   const pages = Math.ceil(image.length / UNO.page), pageOf = (k: number) => { const p = new Uint8Array(UNO.page).fill(0xff); p.set(image.subarray(k * UNO.page, (k + 1) * UNO.page)); return p; };
